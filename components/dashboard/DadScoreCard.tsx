@@ -188,11 +188,6 @@ function DadScoreCard({
         </View>
       </View>
 
-      {scoreUnavailable ? (
-        <Text accessibilityLiveRegion="polite" className="font-body text-dark/75 text-[14px] leading-[20px] mt-sm text-center">
-          Dad Health Score unavailable. Pull to refresh.
-        </Text>
-      ) : null}
       {!scoreUnavailable && baselineBuilding ? (
         <Text accessibilityLiveRegion="polite" className="font-heading-bold text-dark/70 text-[14px] leading-[20px] tracking-label uppercase mt-sm text-center">
           Building first 7 day trend
