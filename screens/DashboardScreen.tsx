@@ -736,7 +736,7 @@ useEffect(() => {
             activeSection={activeSection}
             onSelectSection={onSelectSection}
           />
-          <GlobalErrorToastReporter message={dashboardError && !data && !isOffline ? "We couldn't bring in today's check-in, score and plan. Try again in a moment." : data?.scoreError} />
+          <GlobalErrorToastReporter message={dashboardError && !data && !isOffline ? "We couldn't bring in today's check-in, score and plan. Try again in a moment." : null} />
           <GlobalErrorToastReporter message={syncError} />
 
           {!data ? (
