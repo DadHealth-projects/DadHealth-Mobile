@@ -177,7 +177,7 @@ test('actual Free teaser renders no Pro badge and invokes only the report-openin
 const report={access:'free',weekStart:'2026-11-09',weekEndExclusive:'2026-11-16',comparisonAvailable:true,
   totalScore:{state:'available',value:42},pillars:[{name:'Mind',score:{state:'available',value:83.12345},change:{state:'available',value:2}}],
   details:{workouts:{state:'available',value:987654},focus:{text:'PRIVATE FOCUS'}}};
-test('Free sheet and PDF exclude injected restricted details and pillar scores while retaining total and changes',()=>{
+test('Free sheet and PDF exclude injected restricted details and pillar scores while retaining only the total',()=>{
   const native=Object.fromEntries(['Modal','Pressable','ScrollView','Text','View'].map(x=>[x,x]));
   const Sheet=load('components/dashboard/WeeklyReportSheet.tsx',{
     react:{...react,default:react},'@expo/vector-icons':{Feather:'Feather',MaterialCommunityIcons:'MaterialCommunityIcons'},
@@ -187,10 +187,10 @@ test('Free sheet and PDF exclude injected restricted details and pillar scores w
     './DadScoreCard':{__esModule:true,default:'DadScoreCard'},'./SectionHeader':{__esModule:true,default:'SectionHeader'},
   }).default;
   const view=JSON.stringify(Sheet({visible:true,report,userId:'a'}));
-  assert.doesNotMatch(view,/987654|PRIVATE FOCUS/);assert.match(view,/See my full week/);assert.match(view,/"42"/);assert.doesNotMatch(view,/83\.12345/);
+  assert.doesNotMatch(view,/987654|PRIVATE FOCUS/);assert.match(view,/See my full week/);assert.match(view,/"42"/);assert.doesNotMatch(view,/83\.12345|↑ 2 pts|Up 2 points/);
   const sharing=load('lib/weeklyReportSharing.ts',{...fontMocks,'./weeklyReport':api,'./weeklyReportPresentation':presentation,'expo-print':{},'expo-sharing':{}});
   const html=sharing.buildWeeklyReportHtml(report);
-  assert.doesNotMatch(html,/987654|PRIVATE FOCUS/);assert.match(html,/>42<\/text>/);assert.match(html,/\u2191 2 pts/);assert.doesNotMatch(html,/83\.12345|83 \/100/);
+  assert.doesNotMatch(html,/987654|PRIVATE FOCUS/);assert.match(html,/>42<\/text>/);assert.doesNotMatch(html,/\u2191 2 pts/);assert.doesNotMatch(html,/83\.12345|83 \/100/);
 });
 test('export stops before native sharing after account/visibility invalidation and reports no false completion',async()=>{
   let current=true,shares=0,resolve; const removed=[];
@@ -260,8 +260,8 @@ test('sheet shows loading, distinct empty states and neutral recovery; protectio
   const render=props=>JSON.stringify(Sheet({visible:true,userId:'a',report:null,loading:false,empty:false,error:null,...props}));
   assert.match(render({loading:true}),/Preparing weekly report/);
   assert.doesNotMatch(render({loading:true}),/Reports are published|Pull down|Report unavailable/);
-  assert.match(render({empty:true}),/Reports are published Sundays at 6am UK time/);
-  assert.match(render({empty:true,emptyReason:'not_released'}),/ready on Sunday at 6am UK time/);
+  assert.match(render({empty:true}),/Reports are published Sundays at 6pm UK time/);
+  assert.match(render({empty:true,emptyReason:'not_released'}),/ready on Sunday at 6pm UK time/);
   assert.match(render({empty:true,emptyReason:'snapshot_missing'}),/once your report has been published/);
   assert.doesNotMatch(render({empty:true,emptyReason:'snapshot_missing'}),/ready on Sunday/);
   assert.match(render({error:'PRIVATE_ERROR'}),/Your weekly summary will appear here when ready/);
