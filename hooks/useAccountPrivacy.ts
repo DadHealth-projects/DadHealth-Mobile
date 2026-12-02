@@ -9,6 +9,7 @@ export function useAccountPrivacy(owner: string | undefined, kind: PrivacyKind |
   const writing = useRef(false);
   const reading = useRef<AbortController | null>(null);
   const hydrated = useRef(false);
+  const preparingNewExport = useRef(false);
   const operation = useRef<PrivacyOperation | null>(null);
   const [view, setView] = useState<{ key: string; status: PrivacyStatus | null; busy: boolean; error: string | null; destination: string | null; confirmation: string | null; subscriptionProviders?: string[] | null }>
     ({ key: '', status: null, busy: false, error: null, destination: null, confirmation: null });
@@ -38,6 +39,7 @@ export function useAccountPrivacy(owner: string | undefined, kind: PrivacyKind |
     setView(v => ({ ...v, key, status, confirmation: null, error: null }));
   }, [owner, kind, key, storageKey]);
   const refresh = useCallback(async () => {
+    if (preparingNewExport.current) return;
     const op = operation.current;
     if ((!op && kind !== 'export') || current.current !== key || writing.current || reading.current && !reading.current.signal.aborted) return;
     active.current?.abort(); const controller = new AbortController(); active.current = controller; reading.current = controller;
@@ -59,7 +61,7 @@ export function useAccountPrivacy(owner: string | undefined, kind: PrivacyKind |
     finally { if (reading.current === controller) reading.current = null; }
   }, [key, kind, recoverExport]);
   useEffect(() => {
-    writing.current = false; hydrated.current = false; operation.current = null; active.current?.abort();
+    writing.current = false; hydrated.current = false; preparingNewExport.current = false; operation.current = null; active.current?.abort();
     setView({ key, status: null, busy: false, error: null, destination: null, confirmation: null });
     if (!owner || !kind) return;
     let alive = true;
@@ -166,9 +168,11 @@ await SecureStore.setItemAsync(storageKey, JSON.stringify(op));
       if (current.current !== key || controller.signal.aborted) return;
       const result = await privacyRequest(op.owner, op.kind, controller.signal, { operationId: op.id, confirmation: view.confirmation, recovery: op.recovery });
       const status = parsePrivacyStatus(result, op);
+      if (current.current === key && !controller.signal.aborted) preparingNewExport.current = false;
       if (current.current === key && !controller.signal.aborted && op.kind === 'delete') await rememberPrivacyRecovery(op, true, () => current.current === key && !controller.signal.aborted);
       if (current.current === key && !controller.signal.aborted) setView(v => ({ ...v, status, confirmation: null }));
     } catch (error) {
+      if (current.current === key && !controller.signal.aborted) preparingNewExport.current = false;
       const limited = op.kind === 'export' && error instanceof PrivacyRequestError && error.reason === 'export_limit';
       // A rejected new export was not accepted; never reconcile its ID.
       if (limited) {
@@ -202,6 +206,7 @@ await SecureStore.setItemAsync(storageKey, JSON.stringify(op));
       if (current.current !== key) return;
       await SecureStore.deleteItemAsync(storageKey);
       if (current.current !== key) return;
+      preparingNewExport.current = true;
       operation.current = null;
       setView({ key, status: null, busy: false, error: null, destination: null, confirmation: null });
     } finally {
