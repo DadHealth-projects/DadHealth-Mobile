@@ -236,7 +236,7 @@ export default function ProSubscriptionScreen() {
             ) : null}
             {user && optionReady && trialTerms ? (
               <Text className="font-body text-white text-[14px] leading-[20px] text-center">
-                {`Your free trial ends on ${trialTerms.trialEndsOn}. Your first payment of ${trialTerms.price} is taken on ${trialTerms.firstPaymentOn}, then ${trialTerms.price} every ${trialTerms.period} unless you cancel.`}
+                {`Payment details are required to start your free trial. Your trial ends on ${trialTerms.trialEndsOn}. Unless you cancel before it ends, your first payment of ${trialTerms.price} will be taken on ${trialTerms.firstPaymentOn}, then ${trialTerms.price} every ${trialTerms.period} until you cancel.`}
               </Text>
             ) : null}
             {user && !subscriptions.storeSupported && !subscriptions.loading ? (
