@@ -5,7 +5,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { Barlow_400Regular } from '@expo-google-fonts/barlow';
 import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed';
 import { reportDates, type SavedWeeklyReport } from './weeklyReport';
-import { displayReportValue, reportHeadline, reportChange, overallReportChange, reportFocus, reportActivity, reportProtection, hasReportChanges, reportStreakLabel } from './weeklyReportPresentation';
+import { displayReportValue, reportHeadline, reportChange, overallReportChange, reportFocus, reportActivity, reportProtection, reportStreakLabel } from './weeklyReportPresentation';
 
 function escapeHtml(value: unknown): string {
   const replacements: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -52,7 +52,7 @@ export function buildWeeklyReportHtml(report: SavedWeeklyReport, fontCss = ''): 
     h1,h2,h3 { break-after: avoid; } p { orphans: 3; widows: 3; }
   </style></head><body>
     <p class="eyebrow">YOUR WEEK IN DAD HEALTH</p><p>${escapeHtml(dates)}</p>
-    <h1>${escapeHtml(headline.title)}</h1>${headline.body ? `<p>${escapeHtml(headline.body)}</p>` : ''}
+    ${report.access === 'pro' ? `<h1>${escapeHtml(headline.title)}</h1>${headline.body ? `<p>${escapeHtml(headline.body)}</p>` : ''}` : ''}
     <div class="card hero"><div class="circle">
       <svg width="150" height="150" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
         <circle cx="60" cy="60" r="52" stroke="#303030" stroke-width="9" fill="none"/>
@@ -61,7 +61,7 @@ export function buildWeeklyReportHtml(report: SavedWeeklyReport, fontCss = ''): 
         <text x="60" y="84" text-anchor="middle" fill="#FFFFFF" font-size="12">/100</text>
       </svg></div><div class="hero-copy"><h3>Dad Health score</h3>
       ${overall ? `<p class="change ${report.overallChange?.state === 'available' && report.overallChange.value > 0 ? 'rise' : ''}">${escapeHtml(overall)}</p>` : ''}</div></div>
-            ${report.access === 'pro' || hasReportChanges(report) ? `<div class="card"><table><tbody>${pillars}</tbody></table></div>` : ''}
+            ${report.access === 'pro' ? `<div class="card"><table><tbody>${pillars}</tbody></table></div>` : ''}
     ${details ? `<div class="tiles">${activities}</div><div class="card">
           <h2>${escapeHtml(reportStreakLabel(details.streak.days))}</h2><p>At report time</p>
       ${details.streak.protectedDates.length ? `<h3 class="protected">&#10052; Streak protected</h3>` : ''}
