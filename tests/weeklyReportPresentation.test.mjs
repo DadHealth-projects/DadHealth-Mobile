@@ -24,7 +24,11 @@ for (const [changes, title] of [
 ]) test(`exact changes select headline ${changes}`, () => {
   const saved = report(changes), before = JSON.stringify(saved);
   assert.equal(reportHeadline(saved).title, title);
-  assert.equal(reportHeadline({ ...saved, access: 'free' }).title, title);
+  const free = { ...saved, access: 'free', overallChange: available(5) };
+  assert.equal(reportHeadline(free).title, 'Your week, Dad.');
+  assert.equal(reportHeadline(free).body, undefined);
+  assert.equal(reportChange(free, available(3)), '');
+  assert.equal(overallReportChange(free), null);
   assert.equal(JSON.stringify(saved), before);
 });
 test('unavailable history, model transitions, other incompatibility and missing scores are distinct', () => {
