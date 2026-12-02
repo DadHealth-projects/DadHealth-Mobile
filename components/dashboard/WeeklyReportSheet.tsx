@@ -5,7 +5,7 @@ import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../../theme';
 import { trackEvent } from '../../lib/analytics';
-import { displayReportValue, reportHeadline, reportChange, overallReportChange, reportFocus, reportProtection, hasReportChanges, reportStreakLabel, type ReportFocusPillar } from '../../lib/weeklyReportPresentation';
+import { displayReportValue, reportHeadline, reportChange, overallReportChange, reportFocus, reportProtection, reportStreakLabel, type ReportFocusPillar } from '../../lib/weeklyReportPresentation';
 import { reportDates, type SavedWeeklyReport } from '../../lib/weeklyReport';
 import type { EmptyReason } from '../../hooks/useWeeklyReport';
 
@@ -111,23 +111,23 @@ export default function WeeklyReportSheet({ visible, report, loading, empty, emp
                 </Text>
                 <Text className="font-body text-white text-[14px] leading-[20px] text-center">
                   {emptyReason === 'not_released'
-                    ? 'Your next weekly report will be ready on Sunday at 6am UK time.'
+                    ? 'Your next weekly report will be ready on Sunday at 6pm UK time.'
                     : emptyReason === 'snapshot_missing'
                       ? 'Your weekly summary will appear here once your report has been published.'
                       : 'Your weekly summary will appear here when ready.'}
                 </Text>
                 {emptyReason !== 'not_released' ? (
                   <Text className="font-body text-muted-text text-[12px] text-center">
-                    Reports are published Sundays at 6am UK time.
+                    Reports are published Sundays at 6pm UK time.
                   </Text>
                 ) : null}
               </View>
             )}
           </View> : <>
-            <View className="gap-sm">
+            {report.access === 'pro' ? <View className="gap-sm">
               <Text className="font-heading-bold text-white text-[22px] leading-[26px] tracking-[0.5px] uppercase">{headlineTitle}</Text>
               {headline?.body ? <Text className="font-body text-white text-[14px] leading-[20px]">{headline.body}</Text> : null}
-            </View>
+            </View> : null}
             <View className="rounded-[24px] bg-card p-md flex-row items-center gap-md">
               <View className="w-[120px] h-[120px] items-center justify-center" accessibilityLabel={`Dad Health score ${displayReportValue(report.totalScore)} out of 100`}>
                 <ReportRing score={total} />
@@ -139,9 +139,9 @@ export default function WeeklyReportSheet({ visible, report, loading, empty, emp
                 {overall ? <Text className="font-heading-bold text-[16px] leading-[20px]" style={{ color: report.overallChange?.state === 'available' && report.overallChange.value > 0 ? colors.lime : colors.text }}>{overall}</Text> : null}
               </View>
             </View>
-                              {report.access === 'pro' || hasReportChanges(report) ? <View className={report.access === 'free' ? 'flex-row gap-sm' : 'rounded-[24px] bg-card px-md'}>
+                              {report.access === 'pro' ? <View className="rounded-[24px] bg-card px-md">
               {report.pillars.map(pillar => { const change = reportChange(report, pillar.change); return <View key={pillar.name}
-                className={report.access === 'free' ? 'flex-1 rounded-[20px] bg-card p-sm items-center gap-sm' : 'flex-row items-center gap-md py-md border-b border-border'}>
+                className="flex-row items-center gap-md py-md border-b border-border">
                 <Text className="font-heading-bold text-white text-[13px] uppercase flex-1">{pillar.name}</Text>
                 {report.access === 'pro' ? <Text className="font-heading-bold text-white text-[18px]">{displayReportValue(pillar.score)}<Text className="font-body text-[11px]"> /100</Text></Text> : null}
                 {change ? <Text className="font-body-semibold text-[14px]" style={{ color: pillar.change.state === 'available' && pillar.change.value > 0 ? colors.lime : colors.text }}>{change}</Text> : null}
