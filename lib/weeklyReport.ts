@@ -135,6 +135,27 @@ export function parseSavedReport(value: unknown): SavedWeeklyReport {
   if (envelope.state !== 'available' || !['free', 'pro'].includes(String(envelope.access)) || report.version !== 2
     || !isReportWeek(period.weekStart) || !isReportWeek(period.weekEndExclusive)
     || Date.parse(period.weekEndExclusive) - Date.parse(period.weekStart) !== 7 * 86400000) throw new Error('Invalid saved report');
+  if (envelope.access === 'free') {
+    const totalScore: SavedMeasurement = report.totalScore === undefined
+      ? { state: 'unavailable' }
+      : savedMeasurement(report.totalScore);
+
+    if (totalScore.state === 'available' &&
+      (!Number.isInteger(totalScore.value) ||
+        totalScore.value < 0 || totalScore.value > 100)) {
+      throw new Error('Invalid overall score');
+    }
+
+    return {
+      access: 'free',
+      weekStart: period.weekStart,
+      weekEndExclusive: period.weekEndExclusive,
+      comparisonAvailable: false,
+      totalScore,
+      pillars: [],
+    };
+  }
+
   const pillars = record(report.pillars);
   const result: SavedWeeklyReport = { access: envelope.access as 'free' | 'pro', weekStart: period.weekStart,
     weekEndExclusive: period.weekEndExclusive,
