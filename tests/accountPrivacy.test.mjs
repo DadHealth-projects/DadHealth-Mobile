@@ -253,7 +253,14 @@ function exportHook() {
  'expo-secure-store':{getItemAsync:async k=>h.values.get(k)??null,setItemAsync:async(k,v)=>h.values.set(k,v),deleteItemAsync:async k=>h.values.delete(k)},
  '../lib/accountPrivacy':{...api,newPrivacyOperation:async()=>({...fresh,owner:h.owner}),privacyRequest:async(who,path,_signal,body)=>{
  h.calls.push({who,path,body});if(path==='privacy-verification')return {confirmation:'fixture',destination:'fixture@example.invalid'};
- if(path==='export'&&body){if(h.postError)throw new api.PrivacyRequestError(h.postError);throw Error('lost response');}
+ if(path==='export'&&body){
+ if(h.postError)throw new api.PrivacyRequestError(h.postError);
+ if(h.acceptPost){
+  h.latest={...h.sent(),id:body.operationId,state:'queued'};
+  return h.latest;
+ }
+ throw Error('lost response');
+ }
  if(path==='export')return typeof h.latest==='function'?await h.latest():{status:h.latest};
  if(path.startsWith('operations/')){if(h.latest?.id===path.slice(11))return h.latest;throw new api.PrivacyRequestError('operation_not_found');}
  }}};
@@ -272,6 +279,38 @@ test('new export preserves receipt; export limit restores sent export without po
  await h.hook.prepare();h.render();h.postError='export_limit';h.calls=[];const message=await h.hook.submit();await h.settle();
  assert.match(message,/last 24 hours/);assert.equal(h.hook.status.id,id);assert.equal(h.hook.busy,false);
  assert.ok(!h.calls.some(c=>c.path.startsWith('operations/')));assert.equal(h.calls.filter(c=>c.body).length,1);
+});
+test('repeat export blocks old status recovery until new submission is accepted',async()=>{
+ const h=exportHook();h.latest=h.sent();await h.settle();
+ assert.equal(h.hook.status.state,'sent_for_delivery');
+
+ await h.hook.newExport();h.render();
+ h.calls=[];
+ await h.hook.refresh();await h.settle();
+ assert.equal(h.hook.status,null);
+ assert.equal(h.calls.length,0);
+
+ await h.hook.prepare();h.render();
+ assert.equal(h.hook.confirmation,'fixture');
+
+ h.calls=[];
+ await h.hook.refresh();await h.settle();
+ assert.equal(h.hook.status,null);
+ assert.equal(h.hook.confirmation,'fixture');
+ assert.equal(h.calls.length,0);
+
+ h.acceptPost=true;
+ await h.hook.submit();await h.settle();
+ const posts=h.calls.filter(c=>c.path==='export'&&c.body);
+ assert.equal(posts.length,1);
+ assert.notEqual(posts[0].body.operationId,id);
+ assert.equal(h.hook.status.id,posts[0].body.operationId);
+ assert.equal(h.hook.status.state,'queued');
+
+ h.latest={...h.latest,state:'sent_for_delivery'};
+ await h.hook.refresh();await h.settle();
+ assert.equal(h.hook.status.id,posts[0].body.operationId);
+ assert.equal(h.hook.status.state,'sent_for_delivery');
 });
 test('lost older receipt and rejected candidate recover latest export after reopening',async()=>{
  const h=exportHook();await h.settle();await h.hook.prepare();h.render();h.latest=h.sent();await h.hook.refresh();await h.settle();
