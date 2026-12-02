@@ -1,12 +1,12 @@
 import type { SavedMeasurement, SavedWeeklyReport } from './weeklyReport';
 
 export const TREND_FALLBACK = 'Building first 7 day trend';
-export const UNRELEASED_REPORT_MESSAGE = 'Reports are published Sundays at 6am UK time.';
+export const UNRELEASED_REPORT_MESSAGE = 'Reports are published Sundays at 6pm UK time.';
 /**
  * The server found no saved report for a released week. This is also the normal
  * state before an account's first report, so it never implies one should exist.
  */
-export const MISSING_REPORT_MESSAGE = 'There’s no saved report for this week yet. Reports are published Sundays from 6am UK time.';
+export const MISSING_REPORT_MESSAGE = 'There’s no saved report for this week yet. Reports are published Sundays from 6pm UK time.';
 
 /** Plain-language read failure. Raw reasons, codes and server text are never shown. */
 export function reportReadMessage(reason: string): string {
@@ -23,19 +23,20 @@ const points = (n: number) => `${n} point${n === 1 ? '' : 's'}`;
 
 /** Empty string means show nothing. */
 export function reportChange(report: SavedWeeklyReport, change?: SavedMeasurement): string {
-  if (!report.comparisonAvailable || change?.state !== 'available') return '';
+  if (report.access !== 'pro' || !report.comparisonAvailable || change?.state !== 'available') return '';
   const n = change.value, rounded = Math.round(Math.abs(n));
   if (n !== 0 && rounded === 0) return n > 0 ? '↑ Edged up' : '↓ Edged down';
   return `${n > 0 ? '↑ ' : n < 0 ? '↓ ' : ''}${rounded} pts`;
 }
 
 export const hasReportChanges = (report: SavedWeeklyReport) =>
-  report.comparisonAvailable && report.pillars.some(p => p.change.state === 'available');
+  report.access === 'pro' && report.comparisonAvailable && report.pillars.some(p => p.change.state === 'available');
 
 export const reportStreakLabel = (value?: SavedMeasurement) =>
   value?.state === 'available' ? `${Math.round(value.value)}-day streak` : 'Streak';
 
 export function reportHeadline(report: SavedWeeklyReport): { title: string; body?: string } {
+  if (report.access === 'free') return { title: 'Your week, Dad.' };
   if (report.pillars.length !== 3 || report.pillars.some(p => p.score.state !== 'available')) {
     return { title: 'Your week, Dad.' };
   }
@@ -62,7 +63,7 @@ export function reportHeadline(report: SavedWeeklyReport): { title: string; body
 }
 
 export function overallReportChange(report: SavedWeeklyReport): string | null {
-  if (!report.comparisonAvailable || report.overallChange?.state !== 'available') return null;
+  if (report.access !== 'pro' || !report.comparisonAvailable || report.overallChange?.state !== 'available') return null;
   const change = report.overallChange.value;
     return change > 0 ? `Up ${points(Math.round(change))} on last week`
     : change < 0 ? `Down ${points(Math.round(Math.abs(change)))}` : 'Held steady';
