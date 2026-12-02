@@ -22,7 +22,7 @@ const TYPES: Array<{ type: NotificationType; title: string; description: string;
   { type: 'trial_ending', title: 'Trial reminder', description: 'A reminder to review your plan before your trial ends.', linkLabel: 'Your plan' },
   { type: 'bedtime_story', title: 'Bedtime story reminder', description: '30 minutes before your set bedtime - Bedtime in 30 minutes. Story time?', linkLabel: 'Bond', needsTime: true, timeHint: 'Bedtime' },
   { type: 'workout_window', title: 'Workout window', description: 'At your set time - Your workout window is now. 20 minutes is enough.', linkLabel: 'Body', needsTime: true, timeHint: 'Workout time' },
-  { type: 'weekly_score', title: 'Weekly report ready', description: 'Your report is available Sunday at 6am UK time. Alerts arrive outside quiet hours.', linkLabel: 'Weekly report' },
+  { type: 'weekly_score', title: 'Weekly report ready', description: 'Your report is available Sunday at 6pm UK time. Alerts arrive outside quiet hours.', linkLabel: 'Weekly report' },
   { type: 'streak_at_risk', title: 'Streak at risk', description: 'The previous 21:00 reminder is paused during quiet hours.', linkLabel: 'Home' },
   { type: 'weekly_challenge', title: 'Weekly challenge', description: 'A new challenge to try each Monday.', linkLabel: 'Home' },
   { type: 'journal_prompt', title: 'Journal prompt', description: 'A little encouragement to reflect on your day.', linkLabel: 'Mind', needsTime: true, timeHint: 'Evening time' },
