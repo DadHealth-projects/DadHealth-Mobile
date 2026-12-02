@@ -47,8 +47,15 @@ function payload(access = 'pro') {
       narrative: 'private', focus: { pillar: 'mind', action: 'mind_breathing', text: 'Saved focus' } } } };
 }
 test('saved Free projection cannot retain injected Pro details', () => {
-  const result = api.parseSavedReport(payload('free'));
-  assert.equal(result.details, undefined); assert.equal(result.pillars.length,3);
+  const data = payload('free');
+  data.report.totalScore = number(42);
+  data.report.overallChange = number(5);
+  const result = api.parseSavedReport(data);
+  assert.equal(result.totalScore.value, 42);
+  assert.notEqual(result.overallChange?.state, 'available');
+  assert.equal(result.details, undefined);
+  assert.equal(result.pillars.length, 0);
+  assert.equal(result.comparisonAvailable, false);
   assert.doesNotMatch(JSON.stringify(result), /private|workouts|protectedDates|focus/);
 });
 
@@ -371,7 +378,7 @@ test('unreleased and missing saved reports are distinct states', () => {
   const Sheet = t02Sheet();
   const render = props => t02Nodes(Sheet({ visible: true, userId: 'a', report: null, loading: false, error: null, empty: true, onRetry() {}, ...props }));
   const unreleased = render({ emptyReason: 'not_released' });
-  assert.ok(t02Texts(unreleased).includes('Your next weekly report will be ready on Sunday at 6am UK time.'));
+  assert.ok(t02Texts(unreleased).includes('Your next weekly report will be ready on Sunday at 6pm UK time.'));
   const missing = render({ emptyReason: 'snapshot_missing' });
   assert.ok(t02Texts(missing).includes('Your weekly summary will appear here once your report has been published.'));
   assert.ok(!t02Texts(missing).some(text => /ready on Sunday/.test(text)));
