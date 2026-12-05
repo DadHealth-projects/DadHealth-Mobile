@@ -62,7 +62,7 @@ test('private caches and queued writes are namespaced and cleared before Supabas
   assert.ok(auth.includes('pauseAndClearOfflineUser(previousUserId)'));
 });
 
-test('Home queues a deduplicated daily check-in and protects newer wearable sleep data', async () => {
+test('Home queues a deduplicated daily check-in and preserves manual sleep correction timestamps', async () => {
   const [dashboard, screen, storage, sync] = await Promise.all([
     source('hooks/useDashboard.ts'),
     source('screens/DashboardScreen.tsx'),
@@ -74,8 +74,8 @@ test('Home queues a deduplicated daily check-in and protects newer wearable slee
   assert.ok(dashboard.includes('await enqueueOfflineWrite(item)'));
   assert.ok(dashboard.includes('await writeDashboardCache(userId, nextData)'));
   assert.ok(storage.includes('existing.payload.date === item.payload.date'));
-  assert.ok(sync.includes("new Set(['garmin', 'fitbit', 'apple_health', 'health_connect'])"));
-  assert.ok(sync.includes(".eq('source', 'manual')"));
+  assert.ok(sync.includes("supabase.rpc('save_manual_sleep'"));
+  assert.ok(sync.includes('p_recorded_at: recordedAt'));
   assert.doesNotMatch(sync, /recomputeStreak\(item\.userId\)/);
   assert.match(sync, /daily_checkin/);
   // The queued-check-in confirmation moved into the check-in modal (1bd6210).
