@@ -15,6 +15,11 @@
  *   including genuine zeros, so corrections and deleted records are reflected.
  */
 
+import {
+  checkInDate,
+  type CheckInCalendar,
+} from './checkInCalendar';
+
 export type Interval = readonly [number, number];
 export type DailyMetric = { metric_type: 'steps' | 'active_mins'; value: number; recorded_at: string };
 export type DailySleep = { date: string; hours: number };
@@ -76,6 +81,318 @@ export function dayKeysBetween(timeZone: string, startMs: number, endMs: number)
   const last = dayKeyIn(timeZone, endMs);
   for (let key = dayKeyIn(timeZone, startMs); key <= last && keys.length < 400; key = nextDayKey(key)) keys.push(key);
   return keys;
+}
+
+/**
+ * Exact account-calendar window, including today.
+ * Calendar arithmetic avoids DST-related 23/25-hour day errors.
+ */
+export function healthWindowDays(
+  timeZone: string,
+  endMs: number,
+  days: number,
+): string[] {
+  if (!Number.isInteger(days) || days < 1 || days > 400) {
+    throw new RangeError('Invalid health window length');
+  }
+
+  const today = dayKeyIn(timeZone, endMs);
+  const [y, m, d] = today.split('-').map(Number);
+
+  const first = new Date(
+    Date.UTC(y, m - 1, d - days + 1)
+  ).toISOString().slice(0, 10);
+
+  const keys: string[] = [];
+
+  for (
+    let key = first;
+    key <= today;
+    key = nextDayKey(key)
+  ) {
+    keys.push(key);
+  }
+
+  return keys;
+}
+
+/**
+ * Start of an account scoring day, respecting historical
+ * timezone changes and the scheduled Monday boundary.
+ */
+export function scoringHealthBoundary(
+  calendar: CheckInCalendar,
+  day: string,
+): number {
+  let zone = calendar.timezone;
+
+  for (const change of calendar.changes) {
+    if (change.weekStart === day) {
+      return Date.parse(change.at);
+    }
+
+    if (change.weekStart < day) {
+      zone = change.timezone;
+    } else {
+      // An extreme eastward change can skip a calendar date.
+      return Math.min(
+        startOfDayIn(zone, day),
+        Date.parse(change.at),
+      );
+    }
+  }
+
+  return startOfDayIn(zone, day);
+}
+
+/** Exact scoring-calendar window, including today. */
+export function scoringHealthWindow(
+  calendar: CheckInCalendar,
+  endMs: number,
+  days: number,
+) {
+  const today = checkInDate(calendar, new Date(endMs));
+
+  if (!today) {
+    throw new Error('health_calendar_unavailable');
+  }
+
+  const keys = healthWindowDays(
+    'UTC',
+    Date.parse(today + 'T12:00:00Z'),
+    days
+  );
+
+  const validDays = keys.filter((day) => {
+    const start = scoringHealthBoundary(calendar, day);
+    const end = scoringHealthBoundary(calendar, nextDayKey(day));
+
+    if (!Number.isFinite(start)
+      || !Number.isFinite(end)
+      || end < start) {
+      throw new Error('health_calendar_invalid_boundary');
+    }
+
+    return end > start;
+  });
+
+  if (validDays.length === 0) {
+    throw new Error('health_calendar_unavailable');
+  }
+
+  return {
+    days: validDays,
+    startMs: scoringHealthBoundary(calendar, validDays[0]),
+    endMs,
+  };
+}
+
+/** Merge and clip workout intervals to the scoring window. */
+export function scoringWorkoutMinutes(
+  intervals: readonly Interval[],
+  calendar: CheckInCalendar,
+  startMs: number,
+  endMs: number,
+): Map<string, number> {
+  const totals = new Map<string, number>();
+
+  for (const [start, end] of mergeIntervals(intervals)) {
+    let cursor = Math.max(start, startMs);
+    const limit = Math.min(end, endMs);
+
+    while (cursor < limit) {
+      const day = checkInDate(calendar, new Date(cursor));
+
+      if (!day) {
+        throw new Error('health_calendar_unavailable');
+      }
+
+      const boundary = scoringHealthBoundary(
+        calendar,
+        nextDayKey(day)
+      );
+
+      if (boundary <= cursor) {
+        throw new Error('health_calendar_invalid_boundary');
+      }
+
+      const sliceEnd = Math.min(limit, boundary);
+
+      totals.set(
+        day,
+        (totals.get(day) ?? 0) + sliceEnd - cursor
+      );
+
+      cursor = sliceEnd;
+    }
+  }
+
+  return new Map(
+    Array.from(totals, ([day, ms]) => [
+      day,
+      Math.round(ms / MINUTE)
+    ])
+  );
+}
+
+/**
+ * Attribute native step buckets to the historical scoring calendar.
+ */
+export async function readScoringStepTotals(
+  calendar: CheckInCalendar,
+  days: readonly string[],
+  endMs: number,
+  read: (
+    start: Date,
+    end: Date,
+  ) => Promise<ReadonlyArray<{ start: number; value: number }>>,
+): Promise<Map<string, number>> {
+  const totals = new Map<string, number>();
+
+  // Sequential native reads avoid flooding the health provider.
+  for (const day of days) {
+    const start = scoringHealthBoundary(calendar, day);
+    const end = Math.min(
+      scoringHealthBoundary(calendar, nextDayKey(day)),
+      endMs,
+    );
+
+    if (!Number.isFinite(start) || !Number.isFinite(end)) {
+      throw new Error('health_calendar_invalid_boundary');
+    }
+
+    if (end <= start) {
+      totals.set(day, 0);
+      continue;
+    }
+
+    const slices = await read(new Date(start), new Date(end));
+    let total = 0;
+
+    for (const slice of slices) {
+      if (!Number.isFinite(slice.start)
+        || !Number.isFinite(slice.value)
+        || slice.value < 0
+        || slice.start < start
+        || slice.start >= end) continue;
+
+      total += slice.value;
+    }
+
+    totals.set(day, total);
+  }
+
+  return totals;
+}
+
+/**
+ * Attribute merged sleep intervals to their scoring wake day.
+ */
+export function scoringSleepHours(
+  intervals: readonly Interval[],
+  calendar: CheckInCalendar,
+  startMs: number,
+  endMs: number,
+  sessions: readonly Interval[] = [],
+): Map<string, number> {
+  const totals = new Map<string, number>();
+
+  // Brief awake gaps can separate stages of the same night's sleep.
+  // Group those stages without counting the awake time as sleep.
+  const MAX_STAGE_GAP_MS = 60 * 60_000;
+
+  const merged = mergeIntervals(intervals);
+  const sessionWindows = mergeIntervals(sessions);
+
+  // An unfinished session cannot prove that existing sleep
+  // totals should be corrected or deleted.
+  if (sessionWindows.some(([start, end]) =>
+    start < endMs && end > endMs
+  )) {
+    throw new Error('health_sleep_session_incomplete');
+  }
+
+  if (sessionWindows.length > 0) {
+    for (const [sessionStart, sessionEnd] of sessionWindows) {
+      if (sessionEnd <= startMs || sessionEnd > endMs) continue;
+
+      const day = checkInDate(
+        calendar,
+        new Date(sessionEnd - 1),
+      );
+
+      if (!day) {
+        throw new Error('health_calendar_unavailable');
+      }
+
+      let asleepMs = 0;
+
+      for (const [start, end] of merged) {
+        asleepMs += Math.max(
+          0,
+          Math.min(end, sessionEnd)
+            - Math.max(start, sessionStart),
+        );
+      }
+
+      totals.set(day, (totals.get(day) ?? 0) + asleepMs);
+    }
+
+    return new Map(
+      Array.from(totals, ([day, ms]) => [
+        day,
+        Math.round(ms / 3_600_000 * 10) / 10,
+      ])
+    );
+  }
+
+  const episodes: Array<{
+    end: number;
+    asleepMs: number;
+  }> = [];
+
+  for (const [start, end] of merged) {
+    const previous = episodes[episodes.length - 1];
+
+    if (previous && start - previous.end <= MAX_STAGE_GAP_MS) {
+      previous.end = end;
+      previous.asleepMs += end - start;
+    } else {
+      episodes.push({
+        end,
+        asleepMs: end - start,
+      });
+    }
+  }
+
+  for (const episode of episodes) {
+    if (episode.end > endMs) {
+      throw new Error('health_sleep_session_incomplete');
+    }
+
+    if (episode.end <= startMs) continue;
+
+    const day = checkInDate(
+      calendar,
+      new Date(episode.end - 1),
+    );
+
+    if (!day) {
+      throw new Error('health_calendar_unavailable');
+    }
+
+    totals.set(
+      day,
+      (totals.get(day) ?? 0) + episode.asleepMs,
+    );
+  }
+
+  return new Map(
+    Array.from(totals, ([day, ms]) => [
+      day,
+      Math.round(ms / 3_600_000 * 10) / 10,
+    ])
+  );
 }
 
 /** Union of intervals: overlapping or touching records count once. */
@@ -177,6 +494,10 @@ export function invalidateHealthSyncs(): void {
   for (const cancel of invalidationListeners) cancel();
 }
 
+export function getHealthSyncGeneration(): number {
+  return healthGeneration;
+}
+
 export class StaleHealthSyncError extends Error {
   constructor() { super('health_sync_stale'); this.name = 'StaleHealthSyncError'; }
 }
@@ -191,13 +512,24 @@ export function createHealthSyncGuard(userId: string, currentSessionUserId: () =
   return {
     userId,
     onInvalidate(cancel: () => void) {
-      if (generation !== healthGeneration) cancel();
+      if (generation !== healthGeneration) {
+        cancel();
+        return () => {};
+      }
       invalidationListeners.add(cancel);
       return () => { invalidationListeners.delete(cancel); };
     },
-    isCurrent: async () => generation === healthGeneration && (await currentSessionUserId()) === userId,
+    isCurrent: async () => {
+      if (generation !== healthGeneration) return false;
+      const currentUserId = await currentSessionUserId();
+      return generation === healthGeneration && currentUserId === userId;
+    },
     async assertCurrent() {
-      if (generation !== healthGeneration || (await currentSessionUserId()) !== userId) throw new StaleHealthSyncError();
+      if (generation !== healthGeneration) throw new StaleHealthSyncError();
+      const currentUserId = await currentSessionUserId();
+      if (generation !== healthGeneration || currentUserId !== userId) {
+        throw new StaleHealthSyncError();
+      }
     },
   };
 }
