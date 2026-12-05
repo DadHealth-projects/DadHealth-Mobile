@@ -1,18 +1,21 @@
+import { notifyHealthDataChanged } from './healthDataChanges';
+import {
+  parseCheckInCalendar,
+} from './checkInCalendar';
 import { Platform, TurboModuleRegistry } from 'react-native';
 
 import { supabase } from './supabase';
 import { healthTransport } from './healthTransport';
 import { markDashboardStale } from './dashboardFreshness';
 import {
-  dayKeysBetween,
+  scoringHealthWindow,
   invalidateHealthSyncs,
-  isValidTimeZone,
-  minutesByDay,
+  getHealthSyncGeneration,
+  scoringWorkoutMinutes,
   reconcileMetric,
   reconcileSleep,
-  sleepHoursByWakeDay,
-  startOfDayIn,
-  sumSlicesByDay,
+  scoringSleepHours,
+  readScoringStepTotals,
   type Interval,
   type ReadOutcome,
 } from './healthSyncCore';
@@ -60,7 +63,10 @@ const READ_TYPES = [
 const APPLE_HEALTH_PROVIDER = 'apple_health';
 const AUTO_SYNC_INTERVAL_MS = 15 * 60 * 1000;
 let healthKitModule: HealthKitModule | null | undefined;
-const activeSyncs = new Map<string, Promise<AppleHealthSyncResult>>();
+const activeSyncs = new Map<string, {
+  generation: number;
+  promise: Promise<AppleHealthSyncResult>;
+}>();
 
 function loadHealthKit(): HealthKitModule | null {
   if (Platform.OS !== 'ios') return null;
@@ -137,19 +143,26 @@ export async function connectAppleHealth(userId: string): Promise<AppleHealthSyn
   );
 
   if (error) throw error;
+  await guard.assertCurrent();
   return syncAppleHealth(userId, 31);
 }
 
 export async function syncAppleHealth(userId: string, days = 7): Promise<AppleHealthSyncResult> {
+  const generation = getHealthSyncGeneration();
   const existingSync = activeSyncs.get(userId);
-  if (existingSync) return existingSync;
+
+  if (existingSync && existingSync.generation === generation) {
+    return existingSync.promise;
+  }
 
   const sync = performAppleHealthSync(userId, clampDays(days));
-  activeSyncs.set(userId, sync);
+  const entry = { generation, promise: sync };
+  activeSyncs.set(userId, entry);
+
   try {
     return await sync;
   } finally {
-    if (activeSyncs.get(userId) === sync) activeSyncs.delete(userId);
+    if (activeSyncs.get(userId) === entry) activeSyncs.delete(userId);
   }
 }
 
@@ -157,9 +170,11 @@ export async function syncAppleHealthIfConnected(
   userId: string,
   options: { force?: boolean; days?: number } = {},
 ): Promise<AppleHealthSyncResult | null> {
+  const { guard } = await healthTransport(userId);
   if (getAppleHealthCapability() !== 'available') return null;
 
   const integration = await getAppleHealthIntegration(userId);
+  await guard.assertCurrent();
   if (!integration) return null;
 
   if (!options.force && integration.last_sync_at) {
@@ -168,8 +183,16 @@ export async function syncAppleHealthIfConnected(
   }
 
   const days = options.days ?? await nextRefreshDays('apple_health', userId);
+  await guard.assertCurrent();
+
   const result = await syncAppleHealth(userId, days);
-  if (result.syncedAt) await markRefreshCompleted('apple_health', userId, days);
+  await guard.assertCurrent();
+
+  if (result.syncedAt) {
+    await markRefreshCompleted('apple_health', userId, days);
+    await guard.assertCurrent();
+  }
+
   return result;
 }
 
@@ -189,27 +212,39 @@ async function performAppleHealthSync(userId: string, days: number): Promise<App
     .select('id').eq('user_id', userId).eq('provider', 'apple_health').maybeSingle();
   if (connectionError) throw connectionError;
   if (!connection) throw new AppleHealthError('not_connected', 'The health connection is no longer linked.');
-  const timeZone = await accountTimeZone(userId, healthClient);
+  const calendar = await accountCalendar(healthClient);
   const endMs = Date.now();
-  const windowDays = dayKeysBetween(timeZone, endMs - (days - 1) * 86_400_000, endMs);
-  const startDate = new Date(startOfDayIn(timeZone, windowDays[0]));
+  const window = scoringHealthWindow(calendar, endMs, days);
+  const windowDays = window.days;
+  const startDate = new Date(window.startMs);
   const endDate = new Date(endMs);
 
   const [steps, workouts, sleep] = await Promise.all([
-    readOutcome(() => queryStepSlices(healthKit, startDate, endDate).then((slices) => sumSlicesByDay(slices, timeZone))),
-    readOutcome(() => queryWorkoutIntervals(healthKit, startDate, endDate).then((intervals) => minutesByDay(intervals, timeZone))),
-    readOutcome(() => querySleepIntervals(healthKit, startDate, endDate).then((intervals) => sleepHoursByWakeDay(intervals, timeZone))),
+    readOutcome(() => readScoringStepTotals(calendar, windowDays, endMs, (start, end) => queryStepSlices(healthKit, start, end))),
+    readOutcome(() => queryWorkoutIntervals(healthKit, startDate, endDate).then((intervals) => scoringWorkoutMinutes(intervals, calendar, window.startMs, endMs))),
+    readOutcome(() => querySleepIntervals(healthKit, startDate, endDate).then((intervals) => scoringSleepHours(intervals, calendar, window.startMs, endMs))),
   ]);
 
   // Imported workouts feed the existing active-minutes metric only (one scoring path, no duplicate credit).
   const metrics = [...reconcileMetric('steps', steps, windowDays), ...reconcileMetric('active_mins', workouts, windowDays)];
+  // Do not upload totals calculated against an outdated calendar.
+  const latestCalendar = await accountCalendar(healthClient);
+
+  if (JSON.stringify(latestCalendar) !== JSON.stringify(calendar)) {
+    throw new Error('health_calendar_changed');
+  }
+
   const sleepRows = reconcileSleep(sleep, windowDays);
   const readableData = metrics.length > 0 || sleepRows.some((row) => row.hours > 0);
 
   // The server takes the owner from the session token; never upload under a different session.
   await guard.assertCurrent();
   const failed = [steps, workouts, sleep].some(outcome => outcome.state === 'failed');
-  const complete = !failed && [steps, workouts, sleep].every(outcome => outcome.state === 'read' && [...outcome.values.values()].some(value => value > 0));
+  // Empty health categories are valid. A completed read does not
+  // prove Apple Health read authorization, but it is not a read failure.
+  const complete = [steps, workouts, sleep].every(
+    outcome => outcome.state === 'read',
+  );
   const { data, error } = await healthClient.rpc('sync_native_health_daily_data', {
     p_provider: 'apple_health',
     p_connection_id: connection.id,
@@ -220,12 +255,13 @@ async function performAppleHealthSync(userId: string, days: number): Promise<App
   // The server rejects uploads without this member's live connection (disconnected
   // elsewhere, or account deletion in progress): stop and show "not linked", don't retry.
   if (error?.message === 'integration_not_connected') {
-    activeSyncs.delete(userId);
+    await guard.assertCurrent();
     throw new AppleHealthError('not_connected', 'The health connection is no longer linked.');
   }
   if (error) throw error;
   await guard.assertCurrent();
   markDashboardStale(userId);
+  notifyHealthDataChanged(userId);
   if (failed) throw new Error('health_read_incomplete');
   const counts = (data ?? {}) as { metrics_written?: number; sleep_written?: number; synced_at?: string | null };
   const syncedAt = counts.synced_at ?? null;
@@ -252,13 +288,14 @@ export async function disconnectAppleHealth(userId: string): Promise<void> {
 }
 
 /** Failed profile reads must never reinterpret history in the phone timezone. */
-async function accountTimeZone(userId: string, client: typeof supabase): Promise<string> {
-  const { data, error } = await client.from('user_profile').select('timezone').eq('user_id', userId).maybeSingle();
+async function accountCalendar(client: typeof supabase) {
+  const { data, error } = await client.rpc('get_scoring_calendar');
   if (error) throw error;
-  if (!data) throw new Error('health_calendar_unavailable');
-  const saved = data.timezone ?? 'UTC';
-  if (!isValidTimeZone(saved)) throw new Error('health_calendar_invalid');
-  return saved;
+
+  const calendar = parseCheckInCalendar(data);
+  if (!calendar) throw new Error('health_calendar_unavailable');
+
+  return calendar;
 }
 
 async function readOutcome(read: () => Promise<Map<string, number>>): Promise<ReadOutcome> {
