@@ -1,18 +1,21 @@
+import { notifyHealthDataChanged } from './healthDataChanges';
+import {
+  parseCheckInCalendar,
+} from './checkInCalendar';
 import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
 
 import { supabase } from './supabase';
 import { healthTransport } from './healthTransport';
 import { markDashboardStale } from './dashboardFreshness';
 import {
-  dayKeysBetween,
+  scoringHealthWindow,
   invalidateHealthSyncs,
-  isValidTimeZone,
-  minutesByDay,
+  getHealthSyncGeneration,
+  scoringWorkoutMinutes,
   reconcileMetric,
   reconcileSleep,
-  sleepHoursByWakeDay,
-  startOfDayIn,
-  sumSlicesByDay,
+  scoringSleepHours,
+  readScoringStepTotals,
   type Interval,
   type ReadOutcome,
 } from './healthSyncCore';
@@ -69,7 +72,10 @@ const MAX_PAGE_SIZE = 1000;
 const ASLEEP_STAGE_TYPES = new Set([2, 4, 5, 6]);
 
 let healthConnectModule: HealthConnectModule | null | undefined;
-const activeSyncs = new Map<string, Promise<HealthConnectSyncResult>>();
+const activeSyncs = new Map<string, {
+  generation: number;
+  promise: Promise<HealthConnectSyncResult>;
+}>();
 
 function loadHealthConnect(): HealthConnectModule | null {
   if (Platform.OS !== 'android') return null;
@@ -129,8 +135,9 @@ export async function getHealthConnectIntegration(userId: string): Promise<Healt
 }
 
 export async function connectHealthConnect(userId: string): Promise<HealthConnectSyncResult> {
-  const healthConnect = await initializeAvailableHealthConnect();
   const { client: healthClient, guard } = await healthTransport(userId);
+  const healthConnect = await initializeAvailableHealthConnect();
+  await guard.assertCurrent();
   const granted = await healthConnect.requestPermission(READ_PERMISSIONS);
   if (getGrantedRecordTypes(granted).size === 0) {
     throw new HealthConnectError('permission_denied', 'Health Connect access was not enabled.');
@@ -151,19 +158,26 @@ export async function connectHealthConnect(userId: string): Promise<HealthConnec
   );
 
   if (error) throw error;
+  await guard.assertCurrent();
   return syncHealthConnect(userId, 30);
 }
 
 export async function syncHealthConnect(userId: string, days = 7): Promise<HealthConnectSyncResult> {
+  const generation = getHealthSyncGeneration();
   const existingSync = activeSyncs.get(userId);
-  if (existingSync) return existingSync;
+
+  if (existingSync && existingSync.generation === generation) {
+    return existingSync.promise;
+  }
 
   const sync = performHealthConnectSync(userId, clampDays(days));
-  activeSyncs.set(userId, sync);
+  const entry = { generation, promise: sync };
+  activeSyncs.set(userId, entry);
+
   try {
     return await sync;
   } finally {
-    if (activeSyncs.get(userId) === sync) activeSyncs.delete(userId);
+    if (activeSyncs.get(userId) === entry) activeSyncs.delete(userId);
   }
 }
 
@@ -171,9 +185,11 @@ export async function syncHealthConnectIfConnected(
   userId: string,
   options: { force?: boolean; days?: number } = {},
 ): Promise<HealthConnectSyncResult | null> {
+  const { guard } = await healthTransport(userId);
   if (await getHealthConnectCapability() !== 'available') return null;
 
   const integration = await getHealthConnectIntegration(userId);
+  await guard.assertCurrent();
   if (!integration) return null;
 
   if (!options.force && integration.last_sync_at) {
@@ -182,15 +198,23 @@ export async function syncHealthConnectIfConnected(
   }
 
   const days = options.days ?? await nextRefreshDays('health_connect', userId);
+  await guard.assertCurrent();
+
   const result = await syncHealthConnect(userId, days);
-  if (result.syncedAt) await markRefreshCompleted('health_connect', userId, days);
+  await guard.assertCurrent();
+
+  if (result.syncedAt) {
+    await markRefreshCompleted('health_connect', userId, days);
+    await guard.assertCurrent();
+  }
+
   return result;
 }
 
 export function openHealthConnectSettings() {
   const healthConnect = loadHealthConnect();
   if (!healthConnect) return;
-  healthConnect.openHealthConnectSettings();
+  return healthConnect.openHealthConnectSettings();
 }
 
 async function performHealthConnectSync(userId: string, days: number): Promise<HealthConnectSyncResult> {
@@ -205,46 +229,73 @@ async function performHealthConnectSync(userId: string, days: number): Promise<H
     .select('id').eq('user_id', userId).eq('provider', 'health_connect').maybeSingle();
   if (connectionError) throw connectionError;
   if (!connection) throw new HealthConnectError('not_connected', 'The health connection is no longer linked.');
-  const timeZone = await accountTimeZone(userId, healthClient);
+  const calendar = await accountCalendar(healthClient);
   const endMs = Date.now();
-  const windowDays = dayKeysBetween(timeZone, endMs - (days - 1) * 86_400_000, endMs);
-  const startDate = new Date(startOfDayIn(timeZone, windowDays[0]));
+  const window = scoringHealthWindow(calendar, endMs, days);
+  const windowDays = window.days;
+  const startDate = new Date(window.startMs);
   const endDate = new Date(endMs);
   const notPermitted: ReadOutcome = { state: 'not_permitted' };
 
   let [steps, exercise, sleep] = await Promise.all([
     granted.has('Steps')
-      ? readOutcome(() => queryStepSlices(healthConnect, startDate, endDate).then((slices) => sumSlicesByDay(slices, timeZone)))
+      ? readOutcome(() => readScoringStepTotals(calendar, windowDays, endMs, (start, end) => queryStepSlices(healthConnect, start, end)))
       : Promise.resolve(notPermitted),
     granted.has('ExerciseSession')
-      ? readOutcome(() => queryExerciseIntervals(healthConnect, startDate, endDate).then((intervals) => minutesByDay(intervals, timeZone)))
+      ? readOutcome(() => queryExerciseIntervals(healthConnect, startDate, endDate).then((intervals) => scoringWorkoutMinutes(intervals, calendar, window.startMs, endMs)))
       : Promise.resolve(notPermitted),
     granted.has('SleepSession')
-      ? readOutcome(() => querySleepIntervals(healthConnect, startDate, endDate).then((intervals) => sleepHoursByWakeDay(intervals, timeZone)))
+      ? readOutcome(() => querySleepIntervals(healthConnect, startDate, endDate).then((intervals) => scoringSleepHours(intervals.intervals, calendar, window.startMs, endMs, intervals.sessions)))
       : Promise.resolve(notPermitted),
   ]);
 
-  // Permission may have been withdrawn while the native reads were pending.
-  // Discard that type before upload; never turn revoked access into zero totals.
-  const stillGranted = getGrantedRecordTypes(await healthConnect.getGrantedPermissions());
+  // Do not upload totals calculated against an outdated calendar.
+  const latestCalendar = await accountCalendar(healthClient);
+
+  if (JSON.stringify(latestCalendar) !== JSON.stringify(calendar)) {
+    throw new Error('health_calendar_changed');
+  }
+
+  // Recheck permissions after the calendar request, as close
+  // to the upload as possible.
+  const stillGranted = getGrantedRecordTypes(
+    await healthConnect.getGrantedPermissions()
+  );
+
   if (!stillGranted.has('Steps')) steps = notPermitted;
   if (!stillGranted.has('ExerciseSession')) exercise = notPermitted;
   if (!stillGranted.has('SleepSession')) sleep = notPermitted;
+
   if (stillGranted.size === 0) {
-    throw new HealthConnectError('permission_denied', 'Health Connect access is not enabled.');
+    throw new HealthConnectError(
+      'permission_denied',
+      'Health Connect access is not enabled.'
+    );
   }
 
-  // Health Connect confirms each granted read permission, so an empty successful read is a genuine zero.
   const metrics = [
     ...reconcileMetric('steps', steps, windowDays, true),
     ...reconcileMetric('active_mins', exercise, windowDays, true),
   ];
+
   const sleepRows = reconcileSleep(sleep, windowDays, true);
 
   // The server takes the owner from the session token; never upload under a different session.
   await guard.assertCurrent();
-  const failed = [steps, exercise, sleep].some(outcome => outcome.state === 'failed');
-  const complete = !failed;
+  const outcomes = [steps, exercise, sleep];
+  const failed = outcomes.some(outcome => outcome.state === 'failed');
+  const hasSuccessfulRead = outcomes.some(outcome => outcome.state === 'read');
+
+  const permissionsChanged = [
+    'Steps',
+    'ExerciseSession',
+    'SleepSession',
+  ].some(type =>
+    granted.has(type as Parameters<typeof granted.has>[0])
+      !== stillGranted.has(type as Parameters<typeof stillGranted.has>[0])
+  );
+
+  const complete = !failed && hasSuccessfulRead && !permissionsChanged;
   const { data, error } = await healthClient.rpc('sync_native_health_daily_data', {
     p_provider: 'health_connect',
     p_connection_id: connection.id,
@@ -255,13 +306,16 @@ async function performHealthConnectSync(userId: string, days: number): Promise<H
   // The server rejects uploads without this member's live connection (disconnected
   // elsewhere, or account deletion in progress): stop and show "not linked", don't retry.
   if (error?.message === 'integration_not_connected') {
-    activeSyncs.delete(userId);
+    await guard.assertCurrent();
     throw new HealthConnectError('not_connected', 'The health connection is no longer linked.');
   }
   if (error) throw error;
   await guard.assertCurrent();
   markDashboardStale(userId);
-  if (failed) throw new Error('health_read_incomplete');
+  notifyHealthDataChanged(userId);
+  if (failed || !hasSuccessfulRead || permissionsChanged) {
+    throw new Error('health_read_incomplete');
+  }
   const counts = (data ?? {}) as { metrics_written?: number; sleep_written?: number; synced_at?: string | null };
   const syncedAt = counts.synced_at ?? null;
   return {
@@ -287,13 +341,14 @@ export async function disconnectHealthConnect(userId: string): Promise<void> {
 }
 
 /** Failed profile reads must never reinterpret history in the phone timezone. */
-async function accountTimeZone(userId: string, client: typeof supabase): Promise<string> {
-  const { data, error } = await client.from('user_profile').select('timezone').eq('user_id', userId).maybeSingle();
+async function accountCalendar(client: typeof supabase) {
+  const { data, error } = await client.rpc('get_scoring_calendar');
   if (error) throw error;
-  if (!data) throw new Error('health_calendar_unavailable');
-  const saved = data.timezone ?? 'UTC';
-  if (!isValidTimeZone(saved)) throw new Error('health_calendar_invalid');
-  return saved;
+
+  const calendar = parseCheckInCalendar(data);
+  if (!calendar) throw new Error('health_calendar_unavailable');
+
+  return calendar;
 }
 
 async function readOutcome(read: () => Promise<Map<string, number>>): Promise<ReadOutcome> {
@@ -328,18 +383,60 @@ async function queryExerciseIntervals(healthConnect: HealthConnectModule, startD
   });
 }
 
-async function querySleepIntervals(healthConnect: HealthConnectModule, startDate: Date, endDate: Date): Promise<Interval[]> {
+async function querySleepIntervals(
+  healthConnect: HealthConnectModule,
+  startDate: Date,
+  endDate: Date,
+): Promise<{ intervals: Interval[]; sessions: Interval[] }> {
   const queryStart = new Date(startDate.getTime() - 86_400_000);
-  const records = await readAllRecords(healthConnect, 'SleepSession', queryStart, endDate);
-  return records.flatMap((record) => {
+  const records = await readAllRecords(
+    healthConnect, 'SleepSession', queryStart, endDate
+  );
+
+  const intervals: Interval[] = [];
+  const sessions: Interval[] = [];
+
+  for (const record of records) {
+    const start = new Date(record.startTime).getTime();
+    const end = new Date(record.endTime).getTime();
+
+    if (!Number.isFinite(start)
+      || !Number.isFinite(end)
+      || end <= start) continue;
+
+    sessions.push([start, end]);
+
     const stages = record.stages ?? [];
-    const asleep = stages.filter((stage) => ASLEEP_STAGE_TYPES.has(Number(stage.stage)));
-    const intervals = stages.length > 0
-      ? asleep.map((stage) => [new Date(stage.startTime).getTime(), new Date(stage.endTime).getTime()] as Interval)
-      : [[new Date(record.startTime).getTime(), new Date(record.endTime).getTime()] as Interval];
-    return intervals.filter(([start, end]) => Number.isFinite(start) && Number.isFinite(end) && end > start);
-  });
+
+    if (stages.length === 0) {
+      intervals.push([start, end]);
+      continue;
+    }
+
+    for (const stage of stages) {
+      if (!ASLEEP_STAGE_TYPES.has(Number(stage.stage))) continue;
+
+      const stageStart = Math.max(
+        start,
+        new Date(stage.startTime).getTime(),
+      );
+
+      const stageEnd = Math.min(
+        end,
+        new Date(stage.endTime).getTime(),
+      );
+
+      if (Number.isFinite(stageStart)
+        && Number.isFinite(stageEnd)
+        && stageEnd > stageStart) {
+        intervals.push([stageStart, stageEnd]);
+      }
+    }
+  }
+
+  return { intervals, sessions };
 }
+
 
 async function readAllRecords(
   healthConnect: HealthConnectModule,
