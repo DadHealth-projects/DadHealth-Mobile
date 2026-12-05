@@ -1,0 +1,260 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+
+const read = path =>
+  readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+
+const source = read('lib/dailyHealthBreakdown.ts');
+const hook = read('hooks/useDailyHealthBreakdown.ts');
+const component = read('components/DailyHealthBreakdown.tsx');
+const screen = read('screens/subscreens/DailyHealthDataScreen.tsx');
+const body = read('screens/FitnessScreen.tsx');
+
+const compiled = ts.transpileModule(source, {
+  compilerOptions: {
+    module: ts.ModuleKind.CommonJS,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText;
+
+let generation = 0;
+let sessionOwner = 'account-a';
+let rpcHandler;
+
+const exports = {};
+
+vm.runInNewContext(compiled, {
+  exports,
+  require(name) {
+    if (name === './healthSyncCore') {
+      return {
+        getHealthSyncGeneration: () => generation,
+      };
+    }
+
+    if (name === './supabase') {
+      return {
+        supabase: {
+          auth: {
+            getSession: async () => ({
+              data: {
+                session: {
+                  user: { id: sessionOwner },
+                },
+              },
+              error: null,
+            }),
+          },
+          rpc: (...args) => rpcHandler(...args),
+        },
+      };
+    }
+
+    throw new Error('Unexpected import: ' + name);
+  },
+});
+
+const {
+  parseDailyHealthBreakdown: parse,
+  getDailyHealthBreakdown: get,
+} = exports;
+
+function fixture() {
+  return Array.from({ length: 7 }, (_, i) => ({
+    activity_date: new Date(
+      Date.UTC(2026, 11, 4 - i)
+    ).toISOString().slice(0, 10),
+    steps: null,
+    steps_source: null,
+    sleep_hours: null,
+    sleep_source: null,
+    imported_minutes: null,
+    imported_source: null,
+    manual_minutes: 0,
+    workout_minutes: 0,
+    effective_minutes: 0,
+    movement_points: 0,
+    sleep_points: 0,
+    activity_points: 0,
+  }));
+}
+
+test('health breakdown preserves missing and recorded zero', () => {
+  const rows = fixture();
+
+  rows[0].steps = 0;
+  rows[0].steps_source = 'manual';
+
+  const result = parse(rows);
+
+  assert.equal(result.length, 7);
+  assert.equal(result[0].steps, 0);
+  assert.equal(result[1].steps, null);
+  assert.equal(result[0].sleep_hours, null);
+});
+
+test('health breakdown accepts valid server numeric values', () => {
+  const rows = fixture();
+
+  Object.assign(rows[0], {
+    steps: '8000',
+    steps_source: 'apple_health',
+    sleep_hours: '7.5',
+    sleep_source: 'apple_health',
+    imported_minutes: '60',
+    imported_source: 'apple_health',
+    effective_minutes: '60',
+    movement_points: '2',
+    sleep_points: '1.875',
+    activity_points: '3.875',
+  });
+
+  const [row] = parse(rows);
+
+  assert.equal(row.steps, 8000);
+  assert.equal(row.sleep_hours, 7.5);
+  assert.equal(row.activity_points, 3.875);
+});
+
+test('health breakdown rejects invalid numeric values', () => {
+  for (const value of [-1, Infinity, NaN, '', true, undefined]) {
+    const rows = fixture();
+    rows[0].steps = value;
+
+    assert.throws(
+      () => parse(rows),
+      /invalid_health_breakdown/
+    );
+  }
+});
+
+test('health breakdown rejects invalid dates and ordering', () => {
+  for (const date of [
+    '2026-02-30',
+    '2026-12-03',
+    '2026-12-10',
+    'invalid',
+  ]) {
+    const rows = fixture();
+    rows[0].activity_date = date;
+
+    assert.throws(
+      () => parse(rows),
+      /invalid_health_breakdown/
+    );
+  }
+
+  assert.throws(
+    () => parse(fixture().slice(0, 6)),
+    /invalid_health_breakdown/
+  );
+});
+
+test('health breakdown rejects invalid points and sleep bounds', () => {
+  for (const [key, value] of [
+    ['movement_points', 2.1],
+    ['sleep_points', 2.1],
+    ['activity_points', 4.1],
+    ['activity_points', 1],
+    ['sleep_hours', 25],
+  ]) {
+    const rows = fixture();
+    rows[0][key] = value;
+
+    assert.throws(
+      () => parse(rows),
+      /invalid_health_breakdown/
+    );
+  }
+});
+
+test('health breakdown RPC does not accept a client account ID', async () => {
+  generation = 0;
+  sessionOwner = 'account-a';
+
+  rpcHandler = async (...args) => {
+    assert.deepEqual(args, ['get_daily_health_breakdown']);
+    return { data: fixture(), error: null };
+  };
+
+  assert.equal((await get('account-a')).length, 7);
+});
+
+test('health breakdown rejects a mismatched initial session', async () => {
+  sessionOwner = 'account-b';
+
+  rpcHandler = async () => {
+    assert.fail('RPC must not execute for a mismatched session');
+  };
+
+  await assert.rejects(
+    get('account-a'),
+    /health_breakdown_session_changed/
+  );
+});
+
+test('health breakdown rejects an account change during RPC', async () => {
+  sessionOwner = 'account-a';
+
+  rpcHandler = async () => {
+    sessionOwner = 'account-b';
+    return { data: fixture(), error: null };
+  };
+
+  await assert.rejects(
+    get('account-a'),
+    /health_breakdown_session_changed/
+  );
+});
+
+test('health breakdown rejects A/B/A generation invalidation', async () => {
+  sessionOwner = 'account-a';
+  generation = 0;
+
+  rpcHandler = async () => {
+    sessionOwner = 'account-b';
+    generation += 1;
+
+    sessionOwner = 'account-a';
+    generation += 1;
+
+    return { data: fixture(), error: null };
+  };
+
+  await assert.rejects(
+    get('account-a'),
+    /health_breakdown_session_changed/
+  );
+});
+
+test('health breakdown hook guards stale responses and snapshots', () => {
+  assert.ok(hook.includes('request.current === id'));
+  assert.ok(hook.includes('owner.current === userId'));
+  assert.ok(hook.includes('generation === getHealthSyncGeneration()'));
+  assert.ok(hook.includes('snapshot?.owner === userId'));
+  assert.ok(hook.includes('if (!isCurrent()) return;'));
+});
+
+test('health breakdown screen integrates refresh and account key', () => {
+  assert.ok(screen.includes('useDailyHealthBreakdown(user?.id)'));
+  assert.ok(hook.includes('useFocusEffect(useCallback('));
+  assert.ok(hook.includes('subscribeHealthDataChanges'));
+  assert.ok(!body.includes('useDailyHealthBreakdown'));
+  assert.ok(body.includes("navigation.navigate('DailyHealthData')"));
+  assert.ok(read('navigation/AppNavigator.tsx').includes('component={DailyHealthDataScreen}'));
+  assert.ok(screen.includes('key={user.id}'));
+  assert.ok(screen.includes('healthBreakdown.refresh()'));
+});
+
+test('health breakdown UI hides proposed scoring points', () => {
+  assert.ok(component.includes('Not recorded'));
+  assert.ok(component.includes('Apple Health'));
+  assert.ok(component.includes('Health Connect'));
+  assert.ok(component.includes('Manually logged'));
+  assert.ok(!component.includes('movement_points'));
+  assert.ok(!component.includes('sleep_points'));
+  assert.ok(!component.includes('activity_points'));
+});
