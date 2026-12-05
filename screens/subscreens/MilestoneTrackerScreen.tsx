@@ -1,5 +1,6 @@
+import { FormScrollView as ScrollView } from '../../components/FormKeyboard';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Keyboard, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Keyboard, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
