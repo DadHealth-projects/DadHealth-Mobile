@@ -8,7 +8,7 @@ const compile = file => ts.transpileModule(readFileSync(new URL('../lib/' + file
 }).outputText;
 function harness() {
   const core = {};
-  vm.runInNewContext(compile('healthSyncCore.ts'), { exports: core });
+  vm.runInNewContext(compile('healthSyncCore.ts'), { require: loadCalendarDependency, exports: core });
   const h = { owner: 'a', token: 'fixture-a', calls: [] };
   const exports = {};
   vm.runInNewContext(compile('healthTransport.ts'), {
@@ -66,3 +66,29 @@ test('transport rejects missing or foreign initial session without creating clie
   await assert.rejects(api.healthTransport('a'), e => e.name === 'StaleHealthSyncError');
   assert.equal(h.options, undefined);
 });
+
+
+function loadCalendarDependency(name) {
+  assert.equal(name, './checkInCalendar');
+
+  const calendarExports = {};
+  const source = readFileSync(
+    new URL('../lib/checkInCalendar.ts', import.meta.url),
+    'utf8'
+  );
+
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+
+  vm.runInNewContext(compiled, {
+    exports: calendarExports,
+    Intl,
+    Date,
+  });
+
+  return calendarExports;
+}
