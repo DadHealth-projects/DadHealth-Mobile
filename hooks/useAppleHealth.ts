@@ -23,8 +23,21 @@ export function useAppleHealth(userId?: string) {
   // Results that arrive after an account switch must never reach this account's screen.
   const owner = useRef(userId);
   owner.current = userId;
+  const mounted = useRef(true);
+  const operation = useRef(false);
+  const refreshRequest = useRef(0);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      refreshRequest.current += 1;
+    };
+  }, []);
 
   const refresh = useCallback(async () => {
+    if (!mounted.current || owner.current !== userId) return;
+    const request = ++refreshRequest.current;
     setCapability(getAppleHealthCapability());
     if (!userId) {
       setIntegration(null);
@@ -42,54 +55,77 @@ export function useAppleHealth(userId?: string) {
           ? getAppleHealthAuthorization()
           : Promise.resolve<AppleHealthAuthorization>('unknown'),
       ]);
-      if (owner.current !== userId) return;
+      if (!mounted.current || owner.current !== userId || request !== refreshRequest.current) return;
       setIntegration(nextIntegration);
       setAuthorization(nextAuthorization);
       setError(null);
     } catch {
-      if (owner.current !== userId) return;
+      if (!mounted.current || owner.current !== userId || request !== refreshRequest.current) return;
       setError('We couldn’t load your Apple Health connection. Please try again.');
     } finally {
-      if (owner.current === userId) setLoading(false);
+      if (mounted.current && owner.current === userId && request === refreshRequest.current) setLoading(false);
     }
   }, [userId]);
 
   useEffect(() => {
     setIntegration(null);
+    setAuthorization('unknown');
     setError(null);
     setSaving(false);
     void refresh();
   }, [refresh]);
 
   const connect = useCallback(async () => {
-    if (!userId) return null;
+    if (!userId || !mounted.current || owner.current !== userId || operation.current) return null;
+    operation.current = true;
+    refreshRequest.current += 1;
+    setLoading(false);
     setSaving(true);
     setError(null);
     try {
       const result = await connectAppleHealth(userId);
-      if (owner.current !== userId) return null;
+      if (!mounted.current || owner.current !== userId) return null;
       await refresh();
+      if (!mounted.current || owner.current !== userId) return null;
       return result;
     } catch (caughtError) {
-      if (owner.current !== userId) return null;
+      if (!mounted.current || owner.current !== userId) return null;
+      if (caughtError instanceof Error && caughtError.message === 'health_read_incomplete') {
+        await refresh();
+        if (!mounted.current || owner.current !== userId) return null;
+        setError('Some Apple Health data could not be synced. Available data may have been saved. Check your health permissions and try again.');
+        return null;
+      }
       setError(getAppleHealthConnectionError(caughtError));
       return null;
     } finally {
-      if (owner.current === userId) setSaving(false);
+      operation.current = false;
+      if (mounted.current && owner.current === userId) setSaving(false);
     }
   }, [refresh, userId]);
 
   const sync = useCallback(async () => {
-    if (!userId) return null;
+    if (!userId || !mounted.current || owner.current !== userId || operation.current) return null;
+    operation.current = true;
+    refreshRequest.current += 1;
+    setLoading(false);
     setSaving(true);
     setError(null);
     try {
       const result = await syncAppleHealth(userId, 7);
-      if (owner.current !== userId) return null;
+      if (!mounted.current || owner.current !== userId) return null;
       await refresh();
+      if (!mounted.current || owner.current !== userId) return null;
       return result;
     } catch (caughtError) {
-      if (owner.current !== userId) return null;
+      if (!mounted.current || owner.current !== userId) return null;
+      if (caughtError instanceof Error && caughtError.message === 'health_read_incomplete') {
+        await refresh();
+        if (!mounted.current || owner.current !== userId) return null;
+        setError('Some Apple Health data could not be synced. Available data may have been saved. Check your health permissions and try again.');
+        return null;
+      }
+
       setError(
         caughtError instanceof AppleHealthError && caughtError.code === 'not_connected'
           ? 'Apple Health is no longer linked to this account. Connect again to resume syncing.'
@@ -99,26 +135,41 @@ export function useAppleHealth(userId?: string) {
       );
       // A server "not linked" answer means the link is gone: re-read it so the screen offers Connect.
       if (caughtError instanceof AppleHealthError && caughtError.code === 'not_connected') void refresh();
+
+      if (caughtError instanceof AppleHealthError && caughtError.code === 'permission_denied') {
+        await refresh();
+        if (!mounted.current || owner.current !== userId) return null;
+        setError('Apple Health access is not enabled. Check your health permissions and try again.');
+      }
       return null;
     } finally {
-      if (owner.current === userId) setSaving(false);
+      operation.current = false;
+      if (mounted.current && owner.current === userId) setSaving(false);
     }
   }, [refresh, userId]);
 
   /** App-level disconnect: stops imports and removes the link. It does not change system permissions. */
   const disconnect = useCallback(async () => {
-    if (!userId) return false;
+    if (!userId || !mounted.current || owner.current !== userId || operation.current) return false;
+    operation.current = true;
+    refreshRequest.current += 1;
+    setLoading(false);
     setSaving(true);
     setError(null);
     try {
       await disconnectAppleHealth(userId);
-      if (owner.current === userId) setIntegration(null);
+      if (!mounted.current || owner.current !== userId) return false;
+      refreshRequest.current += 1;
+      setIntegration(null);
+      setAuthorization('unknown');
+      setLoading(false);
       return true;
     } catch {
-      if (owner.current === userId) setError('We couldn’t disconnect Apple Health. Please try again.');
+      if (mounted.current && owner.current === userId) setError('We couldn’t disconnect Apple Health. Please try again.');
       return false;
     } finally {
-      if (owner.current === userId) setSaving(false);
+      operation.current = false;
+      if (mounted.current && owner.current === userId) setSaving(false);
     }
   }, [userId]);
 
