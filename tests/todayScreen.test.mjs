@@ -91,7 +91,8 @@ test('daily check-in uses approved Mind, Body, Bond wording with optional Sleep'
   assert.ok(modal.includes('transparent'));
   assert.ok(modal.includes('bg-black/70'));
   assert.ok(modal.includes('const modalHeight = height * 0.85'));
-  assert.ok(modal.includes('style={{ flexShrink: 1 }}'));
+  assert.ok(modal.includes("maxHeight: '100%', height: modalHeight, flexShrink: 1"));
+  assert.ok(modal.includes('FormKeyboardAvoidingView as KeyboardAvoidingView'));
   assert.equal(modal.includes('contentContainerStyle={{ flexGrow: 1 }}'), false);
   assert.ok(modal.includes('<ScrollView'));
   assert.ok(modal.includes('inputAccessoryViewID={Platform.OS === \'ios\' ? SLEEP_INPUT_ACCESSORY_ID : undefined}'));
@@ -132,7 +133,7 @@ test('online and offline check-in saves preserve omitted fields and replay old q
   assert.ok(sync.includes("if (inserted.error.code !== '23505') throw inserted.error"));
   assert.ok(sync.includes('if (existingMood.data)'));
   assert.ok(sync.includes('if (sleepHours != null) {'));
-  assert.ok(sync.includes('await saveManualSleep(item.userId, date, sleepHours)'));
+  assert.ok(sync.includes('await saveManualSleep(item.userId, date, sleepHours, item.createdAt)'));
   assert.ok(sync.includes('stressLevel == null ? {} : { stress_level: stressLevel }'));
   assert.ok(sync.includes('energyLevel == null ? {} : { energy_level: energyLevel }'));
   assert.ok(sync.includes('connectionLevel == null ? {} : { connection_level: connectionLevel }'));
