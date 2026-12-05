@@ -1,6 +1,7 @@
+import { FormScrollView as ScrollView, FormKeyboardAvoidingView as KeyboardAvoidingView } from '../FormKeyboard';
 ﻿import React, { useEffect, useRef, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
-import { InputAccessoryView, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { InputAccessoryView, Keyboard, Modal, Platform, Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import InlineFormError from '../InlineFormError';
@@ -114,11 +115,16 @@ export default function DailyCheckInModal({ visible, reminderMessage, initialAns
           style={{ paddingHorizontal: compact ? 8 : 16, paddingVertical: compact ? 8 : 16 }}
         >
           <KeyboardAvoidingView
-  behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-  style={{ width: '100%', height: modalHeight }}
+  behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+  style={{
+    flex: 1,
+    width: '100%',
+    justifyContent: 'center',
+  }}
           >
             <View
-  className="w-full flex-1 overflow-hidden rounded-card bg-lime"
+  className="w-full overflow-hidden rounded-card bg-lime"
+  style={{ maxHeight: '100%', height: modalHeight, flexShrink: 1 }}
 >
               {stage === 'intro' ? (
                 <View className={`flex-1 justify-center rounded-card bg-lime px-lg ${compact ? 'py-md' : 'py-xl'}`}>
@@ -195,9 +201,9 @@ export default function DailyCheckInModal({ visible, reminderMessage, initialAns
                 </View>
               ) : (
                 <ScrollView
-                  style={{ flexShrink: 1 }}
+                  style={{ flex: 1 }}
                   keyboardShouldPersistTaps="handled"
-                  keyboardDismissMode="interactive"
+                  keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
                   showsVerticalScrollIndicator={false}
                 >
                 <View className={`rounded-card bg-lime px-lg ${compact ? 'py-md' : 'py-lg'}`}>
@@ -288,8 +294,8 @@ export default function DailyCheckInModal({ visible, reminderMessage, initialAns
               {stage === 'bond' ? (
                 <View className="px-lg pb-sm pt-xs">
                   <View className="flex-row gap-sm">
-                    <ActionButton label="Back" compact={compact} secondary onPress={() => setStage('body')} disabled={saving} />
-                    <ActionButton label="Save check-in" compact={compact} onPress={() => void save()} disabled={connectionLevel === null || saving} loading={saving} />
+                    <ActionButton label="Back" compact={compact} secondary onPress={() => { Keyboard.dismiss(); setStage('body'); }} disabled={saving} />
+                    <ActionButton label="Save check-in" compact={compact} onPress={() => { Keyboard.dismiss(); void save(); }} disabled={connectionLevel === null || saving} loading={saving} />
                   </View>
                 </View>
               ) : null}
