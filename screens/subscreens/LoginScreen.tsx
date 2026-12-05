@@ -1,3 +1,4 @@
+import { FormScrollView as ScrollView, FormKeyboardAvoidingView as KeyboardAvoidingView } from '../../components/FormKeyboard';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -5,8 +6,7 @@ import {
   TextInput,
   type TextInputInstance,
   Pressable,
-  ScrollView,
-  KeyboardAvoidingView,
+
   Keyboard,
   Platform,
   ActivityIndicator,
@@ -89,7 +89,7 @@ export default function LoginScreen() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
-  const [bioLabel, setBioLabel] = useState('Face ID');
+  const [bioLabel, setBioLabel] = useState('Biometrics');
   const [bioEnabled, setBioEnabled] = useState(false);
   const [appleEnabled, setAppleEnabled] = useState(false);
 
