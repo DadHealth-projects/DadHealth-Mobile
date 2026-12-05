@@ -1,3 +1,4 @@
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -25,6 +26,7 @@ import { useDashboard } from '../hooks/useDashboard';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { useFitnessLibrary } from '../hooks/useFitnessLibrary';
 import { useFitnessSummary } from '../hooks/useFitnessSummary';
+import { checkInDate } from '../lib/checkInCalendar';
 import { MOOD_WEEK_LABELS } from '../lib/dashboard.utils';
 import { PRO_LOCKS, PRO_MOMENTS } from '../lib/proMoments';
 import type { AppStackParamList } from '../navigation/AppNavigator';
@@ -92,8 +94,10 @@ export default function FitnessScreen({
   : null;
   const weeklyWorkoutAccess = hasUser && entitlement.can('free_weekly_workout') === true;
   const trendsAccess = entitlement.can('trends');
+  const accountDate = checkInDate(data?.checkInCalendar);
   const { data: fitnessSummary, refresh: refreshSummary } = useFitnessSummary(
     standalone ? user?.id : undefined,
+    accountDate,
   );
   const fitnessLibrary = useFitnessLibrary(user?.id, standalone, standalone, false);
   const refreshLibrary = fitnessLibrary.refresh;
@@ -157,6 +161,7 @@ export default function FitnessScreen({
     [generatedWorkout, navigation],
   );
   const openMealPlanner = useCallback(() => navigation.navigate('MealPlanner'), [navigation]);
+
   const onRefresh = useCallback(async () => {
     if (refreshInFlight.current) return;
     refreshInFlight.current = true;
@@ -168,7 +173,11 @@ export default function FitnessScreen({
         } catch {}
       }
       await refresh();
-      if (standalone) await Promise.all([refreshSummary(), refreshLibrary()]);
+      await Promise.all([
+        ...(standalone
+          ? [refreshSummary(), refreshLibrary()]
+          : []),
+      ]);
     } finally {
       refreshInFlight.current = false;
       setRefreshing(false);
@@ -183,7 +192,7 @@ export default function FitnessScreen({
       ? [
           { label: 'WORKOUTS', value: hasUser && fitnessSummary.monthWorkouts > 0 ? String(fitnessSummary.monthWorkouts) : 'Start one' },
           { label: 'WEIGHT', value: hasUser ? fitnessSummary.weightDisplay ?? 'Log yours' : 'Log yours' },
-          { label: 'STEPS', value: hasUser ? fitnessSummary.stepsDisplay ?? 'Connect' : 'Connect' },
+          { label: 'STEPS TODAY', value: hasUser ? fitnessSummary.stepsDisplay ?? 'Log steps' : 'Log steps' },
           {
             label: 'ACTIVE TODAY',
             value: hasUser ? fitnessSummary.activeDisplay ?? 'Get moving' : 'Get moving',
@@ -529,6 +538,23 @@ export default function FitnessScreen({
 )}
         </FadeInView>
       ) : null}
+
+      <FadeInView delay={210}>
+        <FlatSection className="gap-md">
+          <View>
+            <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">
+              Health overview
+            </Text>
+            <Text className="font-heading-bold text-white text-[22px] leading-[26px] uppercase mt-xs">
+              Daily Health Data
+            </Text>
+            <Text className="font-body text-white text-[14px] leading-[20px] mt-sm">
+              View your steps, sleep and workouts.
+            </Text>
+          </View>
+          <LimeButton label="View health data" onPress={() => navigation.navigate('DailyHealthData')} />
+        </FlatSection>
+      </FadeInView>
 
       {standalone ? (
         <FadeInView delay={225}>

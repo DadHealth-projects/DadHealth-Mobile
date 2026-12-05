@@ -25,11 +25,18 @@ const EMPTY_SUMMARY: FitnessSummary = {
   activeDisplay: null,
 };
 
-export function useFitnessSummary(userId?: string) {
+export function useFitnessSummary(
+  userId?: string,
+  accountDate?: string | null,
+) {
   const { isOffline } = useNetworkStatus();
   const [data, setData] = useState<FitnessSummary>(EMPTY_SUMMARY);
   const [loading, setLoading] = useState(Boolean(userId));
   const refreshGeneration = useRef(0);
+  const [loadedContext, setLoadedContext] = useState<{
+    userId: string;
+    accountDate: string | null;
+  } | null>(null);
 
   const refresh = useCallback(async () => {
     if (!userId) {
@@ -89,11 +96,22 @@ export function useFitnessSummary(userId?: string) {
     const weights = metrics.filter((metric) => metric.metric_type === 'weight');
     const latestWeight = weights[0]?.value;
     const previousWeight = weights[1]?.value;
-    const steps = metrics.find((metric) => metric.metric_type === 'steps')?.value;
+    const steps = accountDate
+      ? metrics.find(
+          (metric) =>
+            metric.metric_type === 'steps'
+            && metric.recorded_at.slice(0, 10) === accountDate,
+        )?.value
+      : undefined;
     const activeMinutes = metrics.find(
       (metric) => metric.metric_type === 'active_mins' && metric.recorded_at.slice(0, 10) === today,
     )?.value;
     const latestLoggedDate = latestBodyActivityDate(workouts, manualActivities, metrics);
+
+    setLoadedContext({
+      userId,
+      accountDate: accountDate ?? null,
+    });
 
     setData({
       latestLoggedDate,
@@ -107,15 +125,24 @@ export function useFitnessSummary(userId?: string) {
       activeDisplay: activeMinutes != null ? `${Math.round(Number(activeMinutes))} min` : null,
     });
     if (generation === refreshGeneration.current) setLoading(false);
-  }, [isOffline, userId]);
+  }, [accountDate, isOffline, userId]);
 
   useEffect(() => {
     void refresh();
+    return () => {
+      refreshGeneration.current += 1;
+    };
   }, [refresh]);
 
   useEffect(() => subscribeManualActivityChanges(() => { void refresh(); }), [refresh]);
 
-  return { data, loading, refresh };
+  const visibleData = loadedContext?.userId !== userId
+    ? EMPTY_SUMMARY
+    : !accountDate || loadedContext?.accountDate !== accountDate
+      ? { ...data, stepsDisplay: null }
+      : data;
+
+  return { data: visibleData, loading, refresh };
 }
 
 function localDateKey(value: Date) {
