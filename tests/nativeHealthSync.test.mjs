@@ -11,13 +11,19 @@ const DAY = 86_400_000;
 
 function loadCore() {
   const exports = {};
-  vm.runInNewContext(compile('lib/healthSyncCore.ts'), { exports, Intl, Date, Math, Number, Map, Object, String, Array, Error });
+  vm.runInNewContext(compile('lib/healthSyncCore.ts'), { require: loadCalendarDependency, exports, Intl, Date, Math, Number, Map, Object, String, Array, Error });
   return exports;
 }
 
 /** Apple Health module with mocked HealthKit and Supabase. All data synthetic. */
-function appleHarness({ steps = 'empty', workouts = [], sleep = [], timezone = 'Europe/London' } = {}) {
+function appleHarness({ steps = 'empty', workouts = [], sleep = [], timezone = 'Europe/London', changes = [], calendarError = false, calendarChangesDuringRead = false, secondCalendarError = false } = {}) {
   const core = loadCore();
+  let calendarReads = 0;
+  const calendar = {};
+  vm.runInNewContext(
+    compile('lib/checkInCalendar.ts'),
+    { exports: calendar, Intl, Date }
+  );
   const h = { session: 'user-a', rpc: [], updates: [], deletes: [], gate: null, core };
   const now = Date.now();
   const healthKit = {
@@ -49,7 +55,29 @@ function appleHarness({ steps = 'empty', workouts = [], sleep = [], timezone = '
   const supabase = {
     auth: { getSession: async () => ({ data: { session: h.session ? { user: { id: h.session } } : null } }) },
     from: table,
-    rpc: async (name, args) => { h.rpc.push([name, plain(args)]); if (h.rpcError) return { data: null, error: { message: h.rpcError } }; return { data: { metrics_written: args.p_metrics.length, sleep_written: args.p_sleep.length }, error: null }; },
+    rpc: async (name, args) => {
+      if (name === 'get_scoring_calendar') {
+        calendarReads += 1;
+
+        if (calendarReads > 1 && secondCalendarError) {
+          return {
+            data: null,
+            error: new Error('calendar unavailable')
+          };
+        }
+
+        if (calendarReads > 1 && calendarChangesDuringRead) {
+          return {
+            data: { timezone: 'Asia/Karachi', changes },
+            error: null
+          };
+        }
+
+        return calendarError
+          ? { data: null, error: new Error('calendar unavailable') }
+          : { data: { timezone, changes }, error: null };
+      }
+      h.rpc.push([name, plain(args)]); if (h.rpcError) return { data: null, error: { message: h.rpcError } }; return { data: { metrics_written: args.p_metrics.length, sleep_written: args.p_sleep.length }, error: null }; },
   };
   const exports = {};
   vm.runInNewContext(compile('lib/appleHealth.ts'), {
@@ -58,8 +86,10 @@ function appleHarness({ steps = 'empty', workouts = [], sleep = [], timezone = '
       'react-native': { Platform: { OS: 'ios' }, TurboModuleRegistry: { get: () => ({}) } },
       './supabase': { supabase },
       './healthTransport': { healthTransport: async (owner) => ({ client: supabase, guard: core.createHealthSyncGuard(owner, async () => h.session) }) },
-      './dashboardFreshness': { markDashboardStale: () => {} },
+      './healthDataChanges': { notifyHealthDataChanged() {} },
+    './dashboardFreshness': { markDashboardStale: () => {} },
       './healthSyncCore': core,
+      './checkInCalendar': calendar,
       './healthRefreshWindow': { nextRefreshDays: async () => 7, markRefreshCompleted: async () => {} },
       '@kingstinct/react-native-healthkit': healthKit,
     })[name] ?? assert.fail(`unexpected import ${name}`),
@@ -99,8 +129,8 @@ test('reconciliation: a failed read never sends values for that metric; an empty
 
   const empty = appleHarness();
   const result = await empty.api.syncAppleHealth('user-a', 7);
-  assert.deepEqual(empty.rpc[0][1], { p_provider: 'apple_health', p_connection_id: 'connection-a', p_complete: false, p_metrics: [], p_sleep: [] }, 'nothing readable: nothing overwritten');
-  assert.equal(result.readableData, false, 'the screen can say no data was readable instead of claiming access');
+  assert.deepEqual(empty.rpc[0][1], { p_provider: 'apple_health', p_connection_id: 'connection-a', p_complete: true, p_metrics: [], p_sleep: [] }, 'completed empty read sends no records to overwrite');
+  assert.equal(result.readableData, false, 'empty reads must not claim readable health data');
 });
 
 test('account isolation: a sync started by A is discarded if B is signed in before the upload', async () => {
@@ -154,16 +184,28 @@ test('wiring: logout/account switch invalidate syncs; hooks ignore stale results
   assert.match(hc, /reconcileMetric\('active_mins', exercise, windowDays, true\)/, 'Health Connect confirms permission, so empty reads are genuine zeros');
   assert.match(hc, /await guard\.assertCurrent\(\);[\s\S]*?const \{ data, error \} = await healthClient\.rpc\('sync_native_health_daily_data'/);
   const screen = read('screens/subscreens/HealthPermissionsScreen.tsx');
-  assert.match(screen, /'Apple Health linked'/);
-  assert.match(screen, /no Apple Health data was readable/);
-  assert.match(screen, /Disconnected\. Dad Health has stopped importing\./);
+  assert.match(screen, /isAndroid \? 'Connected' : 'Linked'/);
+  assert.doesNotMatch(screen, /<InlineFormError/);
+  assert.match(screen, /Disconnecting stops future imports/);
+  assert.match(screen, /Your saved data is kept/);
   assert.doesNotMatch(screen, /Resting heart rate/);
 });
 
 test('wiring: routine syncs pick the window from the per-account schedule and record only successful extended runs', () => {
   for (const [file, provider, fn] of [['lib/appleHealth.ts', 'apple_health', 'syncAppleHealth'], ['lib/healthConnect.ts', 'health_connect', 'syncHealthConnect']]) {
     const src = read(file);
-    const expected = `  const days = options.days ?? await nextRefreshDays('${provider}', userId);\n  const result = await ${fn}(userId, days);\n  if (result.syncedAt) await markRefreshCompleted('${provider}', userId, days);`;
+    const expected = [
+      `  const days = options.days ?? await nextRefreshDays('${provider}', userId);`,
+      '  await guard.assertCurrent();',
+      '',
+      `  const result = await ${fn}(userId, days);`,
+      '  await guard.assertCurrent();',
+      '',
+      '  if (result.syncedAt) {',
+      `    await markRefreshCompleted('${provider}', userId, days);`,
+      '    await guard.assertCurrent();',
+      '  }',
+    ].join('\n');
     assert.ok(src.replace(/\r\n/g, '\n').includes(expected), file);
   }
   const store = read('lib/healthRefreshWindow.ts');
@@ -178,11 +220,178 @@ test('a server "not linked" rejection stops the sync with a clear state instead 
   await assert.rejects(h.api.syncAppleHealth('user-a', 7), (e) => e.name === 'AppleHealthError' && e.code === 'not_connected');
   assert.equal(h.updates.length, 0, 'no "last synced" stamp after a rejected upload');
   const src = read('lib/appleHealth.ts');
-  assert.match(src, /if \(error\?\.message === 'integration_not_connected'\) \{\s*activeSyncs\.delete\(userId\);\s*throw new AppleHealthError\('not_connected'/);
+  assert.match(src, /if \(error\?\.message === 'integration_not_connected'\) \{\s*await guard\.assertCurrent\(\);\s*throw new AppleHealthError\('not_connected'/);
   assert.match(read('lib/healthConnect.ts'), /throw new HealthConnectError\('not_connected'/);
   for (const hook of ['hooks/useAppleHealth.ts', 'hooks/useHealthConnect.ts']) {
     const text = read(hook);
     assert.match(text, /is no longer linked to this account\. Connect again to resume syncing\./, hook);
     assert.match(text, /caughtError\.code === 'not_connected'\) void refresh\(\);/, hook);
   }
+});
+
+
+test('calendar: historical totals survive timezone changes on Apple', async () => {
+  const boundary = new Date(Date.now() - 2 * DAY);
+  boundary.setUTCHours(0, 0, 0, 0);
+  const first = boundary.toISOString().slice(0, 10);
+
+  const h = appleHarness({
+    workouts: [[60 * 60_000, 20]],
+    changes: [{
+      at: boundary.toISOString(),
+      timezone: 'UTC',
+      weekStart: first
+    }]
+  });
+
+  await h.api.syncAppleHealth('user-a', 7);
+
+  const rows = h.rpc[0][1].p_metrics;
+
+  assert.ok(rows.length > 0);
+  // Reconcile dates on both sides of the timezone transition.
+  assert.ok(rows.some(
+    row => row.recorded_at.slice(0, 10) < first
+  ));
+
+  assert.ok(rows.some(
+    row => row.recorded_at.slice(0, 10) >= first
+  ));
+});
+
+test('calendar: failed calendar read prevents Apple upload', async () => {
+  const h = appleHarness({ calendarError: true });
+
+  await assert.rejects(
+    h.api.syncAppleHealth('user-a', 7)
+  );
+
+  assert.equal(h.rpc.length, 0);
+});
+
+test('calendar: invalid timezone prevents Apple upload', async () => {
+  const h = appleHarness({ timezone: 'Invalid/Zone' });
+
+  await assert.rejects(
+    h.api.syncAppleHealth('user-a', 7)
+  );
+
+  assert.equal(h.rpc.length, 0);
+});
+
+
+function loadCalendarDependency(name) {
+  assert.equal(name, './checkInCalendar');
+
+  const calendarExports = {};
+  const source = readFileSync(
+    new URL('../lib/checkInCalendar.ts', import.meta.url),
+    'utf8'
+  );
+
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+
+  vm.runInNewContext(compiled, {
+    exports: calendarExports,
+    Intl,
+    Date,
+  });
+
+  return calendarExports;
+}
+
+
+test('calendar: changed calendar during Apple sync prevents upload', async () => {
+  const h = appleHarness({ calendarChangesDuringRead: true });
+
+  await assert.rejects(
+    h.api.syncAppleHealth('user-a', 7),
+    /health_calendar_changed/
+  );
+
+  assert.equal(h.rpc.length, 0);
+});
+
+test('calendar: failed second calendar read prevents Apple upload', async () => {
+  const h = appleHarness({ secondCalendarError: true });
+
+  await assert.rejects(
+    h.api.syncAppleHealth('user-a', 7)
+  );
+
+  assert.equal(h.rpc.length, 0);
+});
+
+
+test('AppleHealth: concurrent requests share one valid sync', async () => {
+  const h = appleHarness({ workouts: [[DAY, 20]] });
+
+  let release;
+  h.gate = new Promise(resolve => { release = resolve; });
+
+  const first = h.api.syncAppleHealth('user-a', 7);
+  const second = h.api.syncAppleHealth('user-a', 7);
+
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  assert.equal(h.rpc.length, 0);
+
+  release();
+
+  await Promise.all([first, second]);
+
+  assert.equal(h.rpc.length, 1, 'only one upload');
+});
+
+test('AppleHealth: A/B/A starts fresh sync and stale cleanup preserves it', async () => {
+  const h = appleHarness({ workouts: [[DAY, 20]] });
+
+  let releaseOld;
+  h.gate = new Promise(resolve => { releaseOld = resolve; });
+
+  const old = h.api.syncAppleHealth('user-a', 7);
+  const stale = assert.rejects(
+    old,
+    error => error.name === 'StaleHealthSyncError'
+  );
+
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  h.session = 'user-b';
+  h.core.invalidateHealthSyncs();
+
+  h.session = 'user-a';
+  h.core.invalidateHealthSyncs();
+
+  let releaseFresh;
+  h.gate = new Promise(resolve => { releaseFresh = resolve; });
+
+  const fresh = h.api.syncAppleHealth('user-a', 7);
+
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  // Allow old reads to finish without blocking on the fresh gate.
+  const freshGate = h.gate;
+  h.gate = null;
+  releaseOld();
+
+  await stale;
+
+  assert.equal(h.rpc.length, 0, 'stale operation never uploads');
+
+  h.gate = freshGate;
+
+  // Old cleanup must not remove the fresh active operation.
+  const joined = h.api.syncAppleHealth('user-a', 7);
+
+  releaseFresh();
+
+  await Promise.all([fresh, joined]);
+
+  assert.equal(h.rpc.length, 1, 'fresh operation uploads exactly once');
 });
