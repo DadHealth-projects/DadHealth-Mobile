@@ -1,10 +1,10 @@
+import { FormScrollView as ScrollView } from '../../components/FormKeyboard';
 import { useNotificationPresentation } from '../../contexts/NotificationInboxContext';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Keyboard,
   Pressable,
-  ScrollView,
   Text,
   TextInput,
   View,
