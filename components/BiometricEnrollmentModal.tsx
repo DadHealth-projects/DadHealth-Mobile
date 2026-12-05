@@ -8,7 +8,7 @@ import { colors } from '../theme';
 
 export default function BiometricEnrollmentModal() {
   const { pendingBiometricEnrollment, completeBiometricEnrollment } = useAuth();
-  const [label, setLabel] = useState('Face ID');
+  const [label, setLabel] = useState('Biometrics');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {

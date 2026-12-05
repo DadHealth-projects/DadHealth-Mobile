@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
@@ -62,7 +63,7 @@ function mapLocalAuthenticationFailure(
     ? 'Authentication cancelled.'
     : code === 'lockout'
       ? 'Too many attempts. Please sign in with your password.'
-      : 'Face ID could not confirm your identity. Please try again.';
+      : 'Biometric sign-in could not confirm your identity. Please try again.';
   return { success: false, error, code: code ?? undefined };
 }
 
@@ -70,20 +71,20 @@ function mapExchangeError(status: number, code?: string): BiometricResult {
   if (status === 429 || code === 'rate_limited') {
     return {
       success: false,
-      error: 'Too many Face ID sign-in attempts. Wait 15 minutes and try again.',
+      error: 'Too many biometric sign-in attempts. Wait 15 minutes and try again.',
       code: 'rate_limited',
     };
   }
   if (status === 401 || code === 'credential_invalid') {
     return {
       success: false,
-      error: 'Face ID login is no longer active on this device. Sign in with your password to enable it again.',
+      error: 'Biometric login is no longer active on this device. Sign in with your password to enable it again.',
       code: 'credential_invalid',
     };
   }
   return {
     success: false,
-    error: 'Face ID sign-in is temporarily unavailable. Check your connection and try again.',
+    error: 'Biometric sign-in is temporarily unavailable. Check your connection and try again.',
     code: code ?? 'exchange_unavailable',
   };
 }
@@ -107,6 +108,7 @@ export async function isBiometricAvailable(): Promise<boolean> {
 
 export async function getBiometricLabel(): Promise<string> {
   const types = await LocalAuthentication.supportedAuthenticationTypesAsync();
+  if (Platform.OS !== 'ios') return 'Biometrics';
   if (types.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION)) return 'Face ID';
   if (types.includes(LocalAuthentication.AuthenticationType.FINGERPRINT)) return 'Touch ID';
   return 'Biometrics';
@@ -154,7 +156,7 @@ async function enrollCredential(accessToken: string): Promise<BiometricResult> {
   } catch {
     return {
       success: false,
-      error: 'Dad Health could not reach secure sign-in to enable Face ID. Check your connection and try again.',
+      error: 'Dad Health could not reach secure sign-in to enable biometric sign-in. Check your connection and try again.',
       code: 'network_unavailable',
     };
   }
@@ -165,13 +167,13 @@ async function enrollCredential(accessToken: string): Promise<BiometricResult> {
     if (response.status === 401) {
       return {
         success: false,
-        error: 'Your sign-in session ended before Face ID could be enabled. Sign in again and retry.',
+        error: 'Your sign-in session ended before biometric sign-in could be enabled. Sign in again and retry.',
         code: body.code ?? 'auth_required',
       };
     }
     return {
       success: false,
-      error: 'Face ID could not be enabled because secure sign-in did not accept the request. Please try again.',
+      error: 'Biometric sign-in could not be enabled because secure sign-in did not accept the request. Please try again.',
       code: body.code ?? 'enrollment_unavailable',
     };
   }
@@ -193,7 +195,7 @@ async function enrollCredential(accessToken: string): Promise<BiometricResult> {
     if (deviceId) await revokeServerDevice(accessToken, deviceId).catch(() => null);
     return {
       success: false,
-      error: 'Face ID could not be saved securely on this device. Please try enabling it again.',
+      error: 'Biometric sign-in could not be saved securely on this device. Please try enabling it again.',
       code: 'secure_storage_failed',
     };
   }
@@ -236,15 +238,15 @@ export async function disableBiometricLogin(accessToken: string): Promise<Biomet
       } catch {
         return {
           success: false,
-          error: 'Face ID login could not be turned off. Check your connection and try again.',
+          error: 'Biometric login could not be turned off. Check your connection and try again.',
         };
       }
       if (!response.ok) {
         return {
           success: false,
           error: response.status === 401
-            ? 'Your session ended before Face ID login could be turned off. Sign in again and retry.'
-            : 'Face ID login could not be turned off right now. Please try again.',
+            ? 'Your session ended before biometric login could be turned off. Sign in again and retry.'
+            : 'Biometric login could not be turned off right now. Please try again.',
         };
       }
     }
@@ -254,14 +256,14 @@ export async function disableBiometricLogin(accessToken: string): Promise<Biomet
     } catch {
       return {
         success: false,
-        error: 'Face ID login was revoked, but its saved device credential could not be removed. Please try again.',
+        error: 'Biometric login was revoked, but its saved device credential could not be removed. Please try again.',
       };
     }
     return { success: true };
   } catch {
     return {
       success: false,
-      error: 'Face ID login could not be turned off right now. Please try again.',
+      error: 'Biometric login could not be turned off right now. Please try again.',
     };
   }
 }
@@ -290,7 +292,7 @@ async function performBiometricLogin(): Promise<BiometricResult> {
   } catch {
     return {
       success: false,
-      error: 'Dad Health could not read the saved Face ID sign-in from secure storage. Sign in with your password to enable it again.',
+      error: 'Dad Health could not read the saved biometric sign-in from secure storage. Sign in with your password to enable it again.',
       code: 'credential_unavailable',
     };
   }
@@ -299,7 +301,7 @@ async function performBiometricLogin(): Promise<BiometricResult> {
     await clearCurrentDeviceCredential().catch(() => {});
     return {
       success: false,
-      error: 'Face ID login needs to be enabled again. Sign in with your password to continue.',
+      error: 'Biometric login needs to be enabled again. Sign in with your password to continue.',
       code: 'credential_unavailable',
     };
   }
@@ -331,7 +333,7 @@ async function performBiometricLogin(): Promise<BiometricResult> {
   if (error || !data.session) {
     return {
       success: false,
-      error: 'The secure Face ID sign-in code expired. Try Face ID again.',
+      error: 'The secure biometric sign-in code expired. Try biometric sign-in again.',
       code: 'token_exchange_failed',
     };
   }
