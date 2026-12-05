@@ -1,8 +1,9 @@
+import { FormScrollView as ScrollView } from '../../components/FormKeyboard';
 import CommunityActionsMenu from '../../components/community/CommunityActionsMenu';
 import { communityRevision, reconcileCommunityVisibility, subscribeCommunityModeration } from '../../lib/communityModeration';
 import { useNotificationPresentation } from '../../contexts/NotificationInboxContext';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, type AppStateStatus, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, AppState, type AppStateStatus, Pressable, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useIsFocused, useNavigation, useRoute, type NavigationProp, type RouteProp } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
