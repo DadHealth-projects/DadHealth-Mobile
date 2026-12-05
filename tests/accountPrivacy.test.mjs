@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import ts from 'typescript';import {readFileSync} from 'node:fs';
 const id='05000000-0000-4000-8000-000000000011',owner='05000000-0000-4000-8000-000000000001';
 function harness(options={}){const h={session:{user:{id:owner},access_token:'fixture-only'},calls:[],result:null,ok:true,writes:[],logs:[]};const exports={};
-const deps={'expo-crypto':{getRandomBytesAsync:async()=>new Uint8Array(32).fill(7),randomUUID:()=>id},'./supabase':{supabase:{auth:{getSession:async()=>({data:{session:h.session},error:null}),getUser:async()=>({data:{user:h.session?{...h.session.user,email:'private@example.invalid',app_metadata:{provider:'email'}}:null},error:null}),signInWithPassword:async()=>{h.session={user:{id:owner},access_token:'fresh-private-token'};return {error:null};}}}},'./oauth':{},'expo-secure-store':{setItemAsync:async(k,v)=>h.writes.push({k,v})}};
+const deps={'../FormKeyboard':{FormScrollView:'ScrollView',FormKeyboardAvoidingView:'KeyboardAvoidingView'},'expo-crypto':{getRandomBytesAsync:async()=>new Uint8Array(32).fill(7),randomUUID:()=>id},'./supabase':{supabase:{auth:{getSession:async()=>({data:{session:h.session},error:null}),getUser:async()=>({data:{user:h.session?{...h.session.user,email:'private@example.invalid',app_metadata:{provider:'email'}}:null},error:null}),signInWithPassword:async()=>{h.session={user:{id:owner},access_token:'fresh-private-token'};return {error:null};}}}},'./oauth':{},'expo-secure-store':{setItemAsync:async(k,v)=>h.writes.push({k,v})}};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../lib/accountPrivacy.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,Date,Uint8Array,btoa,__DEV__:options.dev??false,console:{info:(...v)=>h.logs.push(v)},process:{env:{EXPO_PUBLIC_WEB_URL:'https://fixture.invalid',EXPO_PUBLIC_PRIVACY_DEBUG:options.debug?'true':'false'}},require:id=>{assert.ok(id in deps,id);return deps[id];},fetch:async(url,init)=>{h.calls.push({url,init});return {ok:h.ok,status:h.ok?200:503,headers:{get:()=>id},json:async()=>h.result};}});return {h,api:exports};}
 const op={id,owner,kind:'delete',recovery:'a'.repeat(43)};
 const status=()=>({id,kind:'delete',state:'cleanup_pending',accountRemoved:true,cleanupCompleted:false,updatedAt:'2026-11-18T10:00:00Z'});
@@ -17,7 +17,7 @@ test('provider acceptance is described as sent for delivery not received',()=>{c
 
 test('biometric deletion cleanup preserves another owner and removes matching credentials',async()=>{
  const values=new Map([['dadhealth.biometric.device.owner','other'],['dadhealth.biometric.device.v4.credential','private']]);
- const removed=[];const exports={};const deps={'expo-crypto':{},'expo-local-authentication':{},'expo-secure-store':{
+ const removed=[];const exports={};const deps={'../FormKeyboard':{FormScrollView:'ScrollView',FormKeyboardAvoidingView:'KeyboardAvoidingView'},'expo-crypto':{},'expo-local-authentication':{},'react-native':{Platform:{OS:'ios'}},'expo-secure-store':{
   WHEN_UNLOCKED_THIS_DEVICE_ONLY:1,getItemAsync:async key=>values.get(key)??null,
   deleteItemAsync:async key=>{removed.push(key);values.delete(key);}},
   './supabase':{supabase:{auth:{getSession:async()=>({data:{session:{user:{id:owner}}}})}}}};
@@ -32,7 +32,7 @@ test('unmounted privacy hook cannot start delayed identity confirmation', async 
  const cleanups=[];const calls=[];const exports={};
  const react={useRef:value=>({current:value}),useState:value=>[value,()=>{}],useCallback:fn=>fn,
   useEffect:fn=>{const cleanup=fn();if(cleanup)cleanups.push(cleanup);}};
- const deps={react,'react-native':{AppState:{addEventListener:()=>({remove(){}})}},
+ const deps={'../FormKeyboard':{FormScrollView:'ScrollView',FormKeyboardAvoidingView:'KeyboardAvoidingView'},react,'react-native':{AppState:{addEventListener:()=>({remove(){}})}},
   'expo-secure-store':{getItemAsync:async()=>null,setItemAsync:async()=>{}},
   '../lib/accountPrivacy':{newPrivacyOperation:async()=>{calls.push('create');return op;},privacyRequest:async()=>{calls.push('request');},PrivacyRequestError:class extends Error{}}};
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../hooks/useAccountPrivacy.ts',import.meta.url),'utf8'),
@@ -55,7 +55,7 @@ test('stale queued recovery writes cannot overwrite another account receipt',asy
 test('deletion capability is persisted before request even when acceptance response is lost',async()=>{
  const calls=[];const exports={};const react={useRef:value=>({current:value}),useState:value=>[{...value,confirmation:'fixture'},()=>{}],useCallback:fn=>fn,useEffect:fn=>fn()};
  class Failure extends Error{constructor(reason){super(reason);this.reason=reason;}}
- const deps={react,'react-native':{AppState:{addEventListener:()=>({remove(){}})}},'expo-secure-store':{getItemAsync:async()=>null,setItemAsync:async()=>{}},
+ const deps={'../FormKeyboard':{FormScrollView:'ScrollView',FormKeyboardAvoidingView:'KeyboardAvoidingView'},react,'react-native':{AppState:{addEventListener:()=>({remove(){}})}},'expo-secure-store':{getItemAsync:async()=>null,setItemAsync:async()=>{}},
  '../lib/accountPrivacy':{PrivacyRequestError:Failure,newPrivacyOperation:async()=>op,rememberPrivacyRecovery:async(value,notify)=>calls.push(['persist',value.id,notify]),
  privacyRequest:async(owner,path)=>{calls.push(['request',path]);if(path==='privacy-verification')return {confirmation:'fixture'};throw new Failure(path==='delete'?'transport_lost':'operation_not_found');}}};
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../hooks/useAccountPrivacy.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,AbortController,require:id=>deps[id]});
@@ -66,7 +66,7 @@ test('deletion capability is persisted before request even when acceptance respo
 test('idle recovery does not exhaust checks before a deletion is submitted',async()=>{
  const callbacks=[];const h={saved:null,listener:null,reads:0,clears:0};const exports={};
  const react={useRef:value=>({current:value}),useState:value=>[value,()=>{}],useEffect:fn=>fn(),createElement:()=>null};
- const deps={react:{...react,default:react},'react-native':{AppState:{currentState:'active',addEventListener:()=>({remove(){}})}},
+ const deps={'../FormKeyboard':{FormScrollView:'ScrollView',FormKeyboardAvoidingView:'KeyboardAvoidingView'},react:{...react,default:react},'react-native':{AppState:{currentState:'active',addEventListener:()=>({remove(){}})}},
  'react-native-safe-area-context':{},'@expo/vector-icons':{},'../LimeButton':{},'../InlineFormError':{},'../../theme':{colors:{}},'../../hooks/useAccountPrivacy':{},
  '../../contexts/AuthContext':{useAuth:()=>({user:{id:owner}})},'expo-secure-store':{getItemAsync:async()=>h.saved},
  '../../lib/accountPrivacyCleanup':{clearPrivacyOwnerData:async()=>h.clears++},'../../lib/supabase':{supabase:{auth:{getSession:async()=>({data:{session:{user:{id:owner}}}}),signOut:async()=>({error:null})}}},
@@ -87,7 +87,7 @@ test('idle recovery does not exhaust checks before a deletion is submitted',asyn
 test('owner cleanup drains writes and prevents delayed persistence without clearing another owner',async()=>{
  const secure=new Map([['other-key.other','keep']]);const local=new Map();let release;
  const blocked=new Promise(r=>release=r);const exports={};
- const deps={'@react-native-async-storage/async-storage':{__esModule:true,default:{getItem:async k=>local.get(k)??null,setItem:async(k,v)=>{local.set(k,v);},getAllKeys:async()=>[...local.keys()],multiRemove:async ks=>ks.forEach(k=>local.delete(k))}},
+ const deps={'../FormKeyboard':{FormScrollView:'ScrollView',FormKeyboardAvoidingView:'KeyboardAvoidingView'},'@react-native-async-storage/async-storage':{__esModule:true,default:{getItem:async k=>local.get(k)??null,setItem:async(k,v)=>{local.set(k,v);},getAllKeys:async()=>[...local.keys()],multiRemove:async ks=>ks.forEach(k=>local.delete(k))}},
  'expo-secure-store':{getItemAsync:async k=>secure.get(k)??null,setItemAsync:async(k,v)=>{if(k===`timer.${owner}`)await blocked;secure.set(k,v);},deleteItemAsync:async k=>{secure.delete(k);}},
  './analytics':{clearAnalyticsOwner:async id=>{assert.equal(id,owner);}},'./offlineSync':{pauseAndClearOfflineUser:async()=>{}},'./biometric':{clearOwnerBiometricCredentials:async()=>{}}};
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../lib/accountPrivacyCleanup.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:id=>deps[id]});
@@ -101,7 +101,7 @@ test('bounded operation polling resumes after foreground and stops after dismiss
  const effects=[];const listeners=[];const timers=new Map();let calls=0;let next=0;const exports={};
  const react={useRef:value=>({current:value}),useCallback:fn=>fn,useEffect:fn=>{const stop=fn();if(stop)effects.push(stop);},
  useState:value=>[{...value,key:`${owner}:delete`,status:{id,kind:'delete',state:'queued',accountRemoved:false,cleanupCompleted:false}},()=>{}]};
- const deps={react,'react-native':{AppState:{currentState:'active',addEventListener:(_,fn)=>{listeners.push(fn);return {remove(){}};}}},
+ const deps={'../FormKeyboard':{FormScrollView:'ScrollView',FormKeyboardAvoidingView:'KeyboardAvoidingView'},react,'react-native':{AppState:{currentState:'active',addEventListener:(_,fn)=>{listeners.push(fn);return {remove(){}};}}},
  'expo-secure-store':{getItemAsync:async()=>JSON.stringify(op)},'../lib/accountPrivacy':{rememberPrivacyRecovery:async()=>{},
  parsePrivacyStatus:v=>v,privacyRequest:async()=>{calls++;return {id,kind:'delete',state:'queued',accountRemoved:false,cleanupCompleted:false};},PrivacyRequestError:class extends Error{}}};
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../hooks/useAccountPrivacy.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,
@@ -131,7 +131,7 @@ function privacyUi(card = false) {
  Keyboard:{dismiss:()=>h.keyboard++,addListener:()=>({remove(){}})},Platform:{OS:'ios'},Linking:{openURL:async()=>{}},findNodeHandle:v=>v?1:null,AccessibilityInfo:{setAccessibilityFocus:n=>h.focus.push(n)}});
  class Failure extends Error{constructor(reason){super(reason);this.reason=reason;}}
  h.Failure=Failure;
- const deps={react,'react-native':native,'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},'@expo/vector-icons':{Feather:'Icon'},
+ const deps={'../FormKeyboard':{FormScrollView:'ScrollView',FormKeyboardAvoidingView:'KeyboardAvoidingView'},react,'react-native':native,'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},'@expo/vector-icons':{Feather:'Icon'},
  '../LimeButton':{__esModule:true,default:'Button'},'../InlineFormError':{__esModule:true,default:'Error'},'../../theme':{colors:{text:'white',lime:'lime'}},
  '../../hooks/useAccountPrivacy':{useAccountPrivacy:()=>h.request},'../../contexts/AuthContext':{useAuth:()=>({user:h.user})},
  '../../lib/accountPrivacy':{PrivacyRequestError:Failure,confirmPrivacyIdentity:async()=>{},privacyStatusMessage:s=>s.state,
@@ -249,7 +249,7 @@ function exportHook() {
  useCallback:(fn,deps)=>{const i=cursor++;if(!slots[i]||!same(slots[i].deps,deps))slots[i]={fn,deps};return slots[i].fn;},
  useEffect:(fn,deps)=>{const i=cursor++;if(!slots[i]||!same(slots[i].deps,deps)){slots[i]?.cleanup?.();slots[i]={deps};effects.push(()=>{slots[i].cleanup=fn();});}}};
  const {api}=harness();const exports={};const fresh={...op,id:'05000000-0000-4000-8000-000000000012',kind:'export'};
- const deps={react,'react-native':{AppState:{currentState:'active',addEventListener:(_,fn)=>{listeners.push(fn);return {remove(){}};}}},
+ const deps={'../FormKeyboard':{FormScrollView:'ScrollView',FormKeyboardAvoidingView:'KeyboardAvoidingView'},react,'react-native':{AppState:{currentState:'active',addEventListener:(_,fn)=>{listeners.push(fn);return {remove(){}};}}},
  'expo-secure-store':{getItemAsync:async k=>h.values.get(k)??null,setItemAsync:async(k,v)=>h.values.set(k,v),deleteItemAsync:async k=>h.values.delete(k)},
  '../lib/accountPrivacy':{...api,newPrivacyOperation:async()=>({...fresh,owner:h.owner}),privacyRequest:async(who,path,_signal,body)=>{
  h.calls.push({who,path,body});if(path==='privacy-verification')return {confirmation:'fixture',destination:'fixture@example.invalid'};
