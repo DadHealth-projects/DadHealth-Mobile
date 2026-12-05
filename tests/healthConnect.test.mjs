@@ -45,7 +45,7 @@ test('Health Connect uses the approved aggregation and sync cadence', async () =
   // exercise-session intervals (overlaps merged) instead of a device-day duration total.
   assert.match(integration, /aggregateGroupByDuration\(\{\s*recordType: 'Steps'[\s\S]*?timeRangeSlicer: \{ duration: 'MINUTES', length: 15 \}/);
   assert.match(integration, /readAllRecords\(healthConnect, 'ExerciseSession'/);
-  assert.match(integration, /minutesByDay\(intervals, timeZone\)/);
+  assert.match(integration, /scoringWorkoutMinutes\(intervals, calendar, window\.startMs, endMs\)/);
   assert.match(integration, /return syncHealthConnect\(userId, 30\)/);
   // Routine syncs re-read 7 days; once a day the window widens to 30 for older corrections (client blocker 3).
   assert.match(integration, /options\.days \?\? await nextRefreshDays\('health_connect', userId\)/);
@@ -69,9 +69,9 @@ test('Health Connect writes only normalized metrics and preserves manual sleep h
   // Client blocker 6: resting heart rate is out of scope (no request, read or upload).
   assert.doesNotMatch(integration, /resting_hr|RestingHeartRate/);
   assert.match(integration, /sync_native_health_daily_data/);
-  assert.match(offlineSync, /WEARABLE_SLEEP_SOURCES\.has/);
-  assert.ok(offlineSync.includes("'health_connect'"));
-  assert.match(offlineSync, /\.eq\('source', 'manual'\)/);
+  assert.ok(offlineSync.includes("supabase.rpc('save_manual_sleep'"));
+  assert.ok(offlineSync.includes('p_user_id: userId'));
+  assert.ok(offlineSync.includes('p_recorded_at: recordedAt'));
   assert.doesNotMatch(integration, /workout_sessions|\.from\('workouts'\)|insertRecords|deleteRecords/);
 });
 

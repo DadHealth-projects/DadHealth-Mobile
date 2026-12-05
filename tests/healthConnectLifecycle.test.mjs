@@ -6,30 +6,86 @@ import ts from 'typescript';
 const compile = file => ts.transpileModule(readFileSync(new URL('../lib/' + file, import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-function harness({ revoked = false, fails = false, partial = false } = {}) {
+function harness({ revoked = false, fails = false, partial = false, changes = [], calendarError = false, calendarChangesDuringRead = false, secondCalendarError = false, initialPermissions = null, finalPermissions = null } = {}) {
   const core = {}, exports = {}, calls = [];
-  vm.runInNewContext(compile('healthSyncCore.ts'), { exports: core });
+  const h = { session: 'a', gate: null, core, calls };
+  vm.runInNewContext(compile('healthSyncCore.ts'), { require: loadCalendarDependency, exports: core });
+  let calendarReads = 0;
+  const calendar = {};
+  vm.runInNewContext(
+    compile('checkInCalendar.ts'),
+    { exports: calendar }
+  );
   let checks = 0;
   const native = {
     SdkAvailabilityStatus: { SDK_AVAILABLE: 3 }, getSdkStatus: async () => 3, initialize: async () => true,
-    getGrantedPermissions: async () => (++checks > 1 && revoked ? [] : partial ? ['Steps'] : ['Steps', 'ExerciseSession', 'SleepSession']).map(recordType => ({ recordType, accessType: 'read' })),
-    aggregateGroupByDuration: async () => { if (fails) throw new Error('native failure'); return []; },
+    getGrantedPermissions: async () => {
+      checks += 1;
+
+      const defaults = partial
+        ? ['Steps']
+        : ['Steps', 'ExerciseSession', 'SleepSession'];
+
+      const permissions = checks > 1
+        ? (revoked ? [] : finalPermissions ?? initialPermissions ?? defaults)
+        : (initialPermissions ?? defaults);
+
+      return permissions.map(recordType => ({
+        recordType,
+        accessType: 'read'
+      }));
+    },
+    aggregateGroupByDuration: async () => {
+      if (h.gate) await h.gate;
+      if (fails) throw new Error('native failure');
+      return [];
+    },
     readRecords: async () => ({ records: [] }),
   };
   const client = {
     from: table => { const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: table === 'user_profile' ? { timezone: 'Europe/London' } : { id: 'fixture-link' }, error: null }) }; return q; },
-    rpc: async (name, args) => { calls.push({ name, args }); return { data: { synced_at: args.p_complete ? '2026-11-26T12:00:00Z' : null }, error: null }; },
+    rpc: async (name, args) => {
+      if (name === 'get_scoring_calendar') {
+        calendarReads += 1;
+
+        if (calendarReads > 1 && secondCalendarError) {
+          return {
+            data: null,
+            error: new Error('calendar unavailable')
+          };
+        }
+
+        if (calendarReads > 1 && calendarChangesDuringRead) {
+          return {
+            data: { timezone: 'Asia/Karachi', changes },
+            error: null
+          };
+        }
+
+        return {
+          data: calendarError
+            ? null
+            : { timezone: 'Europe/London', changes },
+          error: calendarError
+            ? new Error('calendar unavailable')
+            : null
+        };
+      }
+      calls.push({ name, args }); return { data: { synced_at: args.p_complete ? '2026-11-26T12:00:00Z' : null }, error: null }; },
   };
   vm.runInNewContext(compile('healthConnect.ts'), { exports, require: name => ({
     'react-native': { Platform: { OS: 'android' }, NativeModules: {}, TurboModuleRegistry: { get: () => ({}) } },
     'react-native-health-connect': native,
     './healthSyncCore': core,
-    './healthTransport': { healthTransport: async () => ({ client, guard: core.createHealthSyncGuard('a', async () => 'a') }) },
+    './checkInCalendar': calendar,
+    './healthTransport': { healthTransport: async () => ({ client, guard: core.createHealthSyncGuard('a', async () => h.session) }) },
     './supabase': { supabase: client },
+    './healthDataChanges': { notifyHealthDataChanged() {} },
     './dashboardFreshness': { markDashboardStale() {} },
     './healthRefreshWindow': { nextRefreshDays: async () => 7, markRefreshCompleted: async () => {} },
   })[name] ?? assert.fail(name) });
-  return { api: exports, calls };
+  h.api = exports;
+  return h;
 }
 test('permission withdrawal during read prevents upload and last-success stamp', async () => {
   const h = harness({ revoked: true });
@@ -49,4 +105,258 @@ test('partial provider failure preserves successful types without stamping a ful
   await assert.rejects(h.api.syncHealthConnect('a'), /health_read_incomplete/);
   assert.equal(h.calls[0].args.p_complete, false);
   assert.ok(h.calls[0].args.p_metrics.every(m => m.metric_type === 'active_mins'));
+});
+
+
+test('calendar: historical totals survive timezone changes on Android', async () => {
+  const boundary = new Date(Date.now() - 2 * 86_400_000);
+  boundary.setUTCHours(0, 0, 0, 0);
+  const first = boundary.toISOString().slice(0, 10);
+
+  const h = harness({
+    changes: [{
+      at: boundary.toISOString(),
+      timezone: 'UTC',
+      weekStart: first
+    }]
+  });
+
+  await h.api.syncHealthConnect('a');
+
+  const rows = h.calls[0].args.p_metrics;
+
+  assert.ok(rows.length > 0);
+  // Reconcile dates on both sides of the timezone transition.
+  assert.ok(rows.some(
+    row => row.recorded_at.slice(0, 10) < first
+  ));
+
+  assert.ok(rows.some(
+    row => row.recorded_at.slice(0, 10) >= first
+  ));
+});
+
+test('calendar: failed calendar read prevents Android upload', async () => {
+  const h = harness({ calendarError: true });
+
+  await assert.rejects(
+    h.api.syncHealthConnect('a')
+  );
+
+  assert.equal(h.calls.length, 0);
+});
+
+test('calendar: invalid timezone prevents Android upload', async () => {
+  const h = harness({
+    changes: [{
+      at: '2026-01-01T00:00:00Z',
+      timezone: 'Invalid/Zone',
+      weekStart: '2026-01-01'
+    }]
+  });
+
+  await assert.rejects(
+    h.api.syncHealthConnect('a')
+  );
+
+  assert.equal(h.calls.length, 0);
+});
+
+
+function loadCalendarDependency(name) {
+  assert.equal(name, './checkInCalendar');
+
+  const calendarExports = {};
+  const source = readFileSync(
+    new URL('../lib/checkInCalendar.ts', import.meta.url),
+    'utf8'
+  );
+
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+
+  vm.runInNewContext(compiled, {
+    exports: calendarExports,
+    Intl,
+    Date,
+  });
+
+  return calendarExports;
+}
+
+
+test('calendar: changed calendar during Android sync prevents upload', async () => {
+  const h = harness({ calendarChangesDuringRead: true });
+
+  await assert.rejects(
+    h.api.syncHealthConnect('a'),
+    /health_calendar_changed/
+  );
+
+  assert.equal(h.calls.length, 0);
+});
+
+test('calendar: failed second calendar read prevents Android upload', async () => {
+  const h = harness({ secondCalendarError: true });
+
+  await assert.rejects(
+    h.api.syncHealthConnect('a')
+  );
+
+  assert.equal(h.calls.length, 0);
+});
+
+
+test('permissions: withdrawing sleep preserves other metrics without success stamp', async () => {
+  const h = harness({
+    finalPermissions: ['Steps', 'ExerciseSession']
+  });
+
+  await assert.rejects(
+    h.api.syncHealthConnect('a'),
+    /health_read_incomplete/
+  );
+
+  assert.equal(h.calls.length, 1);
+
+  const args = h.calls[0].args;
+
+  assert.equal(args.p_complete, false);
+  assert.equal(args.p_sleep.length, 0);
+  assert.ok(args.p_metrics.some(m => m.metric_type === 'steps'));
+  assert.ok(args.p_metrics.some(m => m.metric_type === 'active_mins'));
+});
+
+test('permissions: withdrawing steps preserves sleep and workout reconciliation', async () => {
+  const h = harness({
+    finalPermissions: ['ExerciseSession', 'SleepSession']
+  });
+
+  await assert.rejects(
+    h.api.syncHealthConnect('a'),
+    /health_read_incomplete/
+  );
+
+  assert.equal(h.calls.length, 1);
+
+  const args = h.calls[0].args;
+
+  assert.equal(args.p_complete, false);
+  assert.ok(args.p_metrics.length > 0);
+  assert.ok(args.p_metrics.every(m => m.metric_type === 'active_mins'));
+  assert.ok(args.p_sleep.length > 0);
+});
+
+test('permissions: newly granted types wait until the next sync', async () => {
+  const h = harness({
+    initialPermissions: ['Steps'],
+    finalPermissions: ['Steps', 'ExerciseSession', 'SleepSession']
+  });
+
+  await assert.rejects(
+    h.api.syncHealthConnect('a'),
+    /health_read_incomplete/
+  );
+
+  assert.equal(h.calls.length, 1);
+
+  const args = h.calls[0].args;
+
+  assert.equal(args.p_complete, false);
+  assert.ok(args.p_metrics.length > 0);
+  assert.ok(args.p_metrics.every(m => m.metric_type === 'steps'));
+  assert.equal(args.p_sleep.length, 0);
+});
+
+test('permissions: replacing all original grants cannot stamp success', async () => {
+  const h = harness({
+    initialPermissions: ['Steps'],
+    finalPermissions: ['SleepSession']
+  });
+
+  await assert.rejects(
+    h.api.syncHealthConnect('a'),
+    /health_read_incomplete/
+  );
+
+  assert.equal(h.calls.length, 1);
+
+  const args = h.calls[0].args;
+
+  assert.equal(args.p_complete, false);
+  assert.equal(args.p_metrics.length, 0);
+  assert.equal(args.p_sleep.length, 0);
+});
+
+
+test('HealthConnect: concurrent requests share one valid sync', async () => {
+  const h = harness({ partial: true });
+
+  let release;
+  h.gate = new Promise(resolve => { release = resolve; });
+
+  const first = h.api.syncHealthConnect('a', 7);
+  const second = h.api.syncHealthConnect('a', 7);
+
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  assert.equal(h.calls.length, 0);
+
+  release();
+
+  await Promise.all([first, second]);
+
+  assert.equal(h.calls.length, 1, 'only one upload');
+});
+
+test('HealthConnect: A/B/A starts fresh sync and stale cleanup preserves it', async () => {
+  const h = harness({ partial: true });
+
+  let releaseOld;
+  h.gate = new Promise(resolve => { releaseOld = resolve; });
+
+  const old = h.api.syncHealthConnect('a', 7);
+  const stale = assert.rejects(
+    old,
+    error => error.name === 'StaleHealthSyncError'
+  );
+
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  h.session = 'b';
+  h.core.invalidateHealthSyncs();
+
+  h.session = 'a';
+  h.core.invalidateHealthSyncs();
+
+  let releaseFresh;
+  h.gate = new Promise(resolve => { releaseFresh = resolve; });
+
+  const fresh = h.api.syncHealthConnect('a', 7);
+
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  // Allow old reads to finish without blocking on the fresh gate.
+  const freshGate = h.gate;
+  h.gate = null;
+  releaseOld();
+
+  await stale;
+
+  assert.equal(h.calls.length, 0, 'stale operation never uploads');
+
+  h.gate = freshGate;
+
+  // Old cleanup must not remove the fresh active operation.
+  const joined = h.api.syncHealthConnect('a', 7);
+
+  releaseFresh();
+
+  await Promise.all([fresh, joined]);
+
+  assert.equal(h.calls.length, 1, 'fresh operation uploads exactly once');
 });
