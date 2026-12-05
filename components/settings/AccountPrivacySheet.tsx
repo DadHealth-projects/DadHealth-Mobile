@@ -1,5 +1,6 @@
+import { FormScrollView as ScrollView, FormKeyboardAvoidingView as KeyboardAvoidingView } from '../FormKeyboard';
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, findNodeHandle, AppState, Keyboard, KeyboardAvoidingView, Platform, Linking, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, AppState, Keyboard, Platform, Linking, Modal, ScrollView as NativeScrollView, Pressable, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import LimeButton from '../LimeButton';
@@ -313,7 +314,7 @@ function ExportEmailVerification({ owner, onBack }: { owner: string; onBack(): v
   return <View className="absolute inset-0 bg-black/75 justify-center px-lg py-xl"
     accessibilityViewIsModal importantForAccessibility="yes" onAccessibilityEscape={onBack}>
     <View className="rounded-[28px] bg-dark p-lg" style={{ maxHeight: '100%' }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-md" bounces={false}>
+      <NativeScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-md" bounces={false}>
         <Text ref={heading} accessibilityRole="header" className="font-heading-bold text-white text-[24px]"
           onLayout={() => {
             const node = findNodeHandle(heading.current);
@@ -331,7 +332,7 @@ function ExportEmailVerification({ owner, onBack }: { owner: string; onBack(): v
           <InlineFormError message={error?.message ?? null} />
         </>}
         <Pressable accessibilityRole="button" onPress={onBack} className="min-h-[48px] items-center justify-center"><Text className={body}>Back to export</Text></Pressable>
-      </ScrollView>
+      </NativeScrollView>
     </View>
   </View>;
 }
