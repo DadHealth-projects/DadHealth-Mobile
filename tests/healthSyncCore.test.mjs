@@ -5,9 +5,35 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 const exports = {};
+
+function loadCalendarDependency(name) {
+  assert.equal(name, './checkInCalendar');
+
+  const calendarExports = {};
+  const source = readFileSync(
+    new URL('../lib/checkInCalendar.ts', import.meta.url),
+    'utf8'
+  );
+
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+
+  vm.runInNewContext(compiled, {
+    exports: calendarExports,
+    Intl,
+    Date,
+  });
+
+  return calendarExports;
+}
+
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../lib/healthSyncCore.ts', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText, { exports, Intl, Date, Math, Number, Map, Object, String, Array, Error });
+}).outputText, { require: loadCalendarDependency, exports, Intl, Date, Math, Number, Map, Object, String, Array, Error });
 const core = exports;
 const plain = (v) => JSON.parse(JSON.stringify(v instanceof Map ? Object.fromEntries(v) : v));
 const at = (iso) => Date.parse(iso);
@@ -124,4 +150,617 @@ test('corrections outside 7 days: a 30-day reconciliation runs at most once a da
   assert.equal(core.refreshWindowDays(now - 24 * 3_600_000, now), 30, 'a day has passed');
   assert.equal(core.refreshWindowDays(now + 60_000, now), 30, 'clock moved backwards: re-run');
   assert.equal(core.refreshWindowDays(Number.NaN, now), 30);
+});
+
+
+test('health window: exact calendar days across spring DST', () => {
+  const days = core.healthWindowDays(
+    'Europe/London',
+    at('2026-03-30T23:30:00Z'),
+    7
+  );
+
+  assert.deepEqual(plain(days), [
+    '2026-03-25',
+    '2026-03-26',
+    '2026-03-27',
+    '2026-03-28',
+    '2026-03-29',
+    '2026-03-30',
+    '2026-03-31'
+  ]);
+});
+
+test('health window: exact calendar days across autumn DST', () => {
+  const days = core.healthWindowDays(
+    'Europe/London',
+    at('2026-10-26T00:30:00Z'),
+    7
+  );
+
+  assert.deepEqual(plain(days), [
+    '2026-10-20',
+    '2026-10-21',
+    '2026-10-22',
+    '2026-10-23',
+    '2026-10-24',
+    '2026-10-25',
+    '2026-10-26'
+  ]);
+});
+
+test('health window: thirty days across DST and month boundaries', () => {
+  for (const [instant, first, last] of [
+    [
+      '2026-04-05T12:00:00Z',
+      '2026-03-07',
+      '2026-04-05'
+    ],
+    [
+      '2026-11-05T12:00:00Z',
+      '2026-10-07',
+      '2026-11-05'
+    ]
+  ]) {
+    const days = core.healthWindowDays(
+      'Europe/London',
+      at(instant),
+      30
+    );
+
+    assert.equal(days.length, 30);
+    assert.equal(new Set(days).size, 30);
+    assert.equal(days[0], first);
+    assert.equal(days[29], last);
+  }
+});
+
+test('health window: account timezone determines today', () => {
+  const now = at('2026-12-04T20:00:00Z');
+
+  assert.deepEqual(
+    plain(core.healthWindowDays('Europe/London', now, 1)),
+    ['2026-12-04']
+  );
+
+  assert.deepEqual(
+    plain(core.healthWindowDays('Asia/Karachi', now, 1)),
+    ['2026-12-05']
+  );
+
+  assert.deepEqual(
+    plain(core.healthWindowDays('Asia/Kolkata', now, 1)),
+    ['2026-12-05']
+  );
+});
+
+test('health window: exact account midnight boundary', () => {
+  assert.deepEqual(
+    plain(core.healthWindowDays(
+      'Asia/Kolkata',
+      at('2026-12-04T18:29:59Z'),
+      1
+    )),
+    ['2026-12-04']
+  );
+
+  assert.deepEqual(
+    plain(core.healthWindowDays(
+      'Asia/Kolkata',
+      at('2026-12-04T18:30:00Z'),
+      1
+    )),
+    ['2026-12-05']
+  );
+});
+
+test('health window: year rollover and leap day', () => {
+  assert.deepEqual(
+    plain(core.healthWindowDays(
+      'UTC',
+      at('2027-01-02T12:00:00Z'),
+      4
+    )),
+    [
+      '2026-12-30',
+      '2026-12-31',
+      '2027-01-01',
+      '2027-01-02'
+    ]
+  );
+
+  assert.deepEqual(
+    plain(core.healthWindowDays(
+      'UTC',
+      at('2028-03-01T12:00:00Z'),
+      3
+    )),
+    ['2028-02-28', '2028-02-29', '2028-03-01']
+  );
+});
+
+test('health window: invalid window lengths are rejected', () => {
+  for (const days of [0, -1, 1.5, 401, NaN, Infinity]) {
+    assert.throws(
+      () => core.healthWindowDays(
+        'Europe/London',
+        at('2026-12-04T12:00:00Z'),
+        days
+      ),
+      /Invalid health window length/
+    );
+  }
+});
+
+
+test('calendar transition: westward change extends Sunday', () => {
+  const calendar = {
+    timezone: 'Asia/Karachi',
+    changes: [{
+      at: '2026-11-30T00:00:00Z',
+      timezone: 'Europe/London',
+      weekStart: '2026-11-30'
+    }]
+  };
+
+  assert.equal(
+    core.scoringHealthBoundary(calendar, '2026-11-29'),
+    at('2026-11-28T19:00:00Z')
+  );
+
+  assert.equal(
+    core.scoringHealthBoundary(calendar, '2026-11-30'),
+    at('2026-11-30T00:00:00Z')
+  );
+
+  const window = core.scoringHealthWindow(
+    calendar,
+    at('2026-11-29T22:00:00Z'),
+    7
+  );
+
+  assert.equal(window.days.at(-1), '2026-11-29');
+  assert.equal(window.days.length, 7);
+});
+
+test('calendar transition: eastward change shortens Sunday', () => {
+  const calendar = {
+    timezone: 'Europe/London',
+    changes: [{
+      at: '2026-11-29T19:00:00Z',
+      timezone: 'Asia/Karachi',
+      weekStart: '2026-11-30'
+    }]
+  };
+
+  assert.equal(
+    core.scoringHealthBoundary(calendar, '2026-11-30')
+      - core.scoringHealthBoundary(calendar, '2026-11-29'),
+    19 * 3_600_000
+  );
+
+  const window = core.scoringHealthWindow(
+    calendar,
+    at('2026-11-29T20:00:00Z'),
+    7
+  );
+
+  assert.equal(window.days.at(-1), '2026-11-30');
+  assert.equal(window.days.length, 7);
+});
+
+test('calendar transition: workout splits across westward boundary', () => {
+  const calendar = {
+    timezone: 'Asia/Karachi',
+    changes: [{
+      at: '2026-11-30T00:00:00Z',
+      timezone: 'Europe/London',
+      weekStart: '2026-11-30'
+    }]
+  };
+
+  const start = at('2026-11-29T23:40:00Z');
+  const end = at('2026-11-30T00:10:00Z');
+
+  assert.deepEqual(
+    plain(core.scoringWorkoutMinutes(
+      [[start, end]], calendar, start, end
+    )),
+    { '2026-11-29': 20, '2026-11-30': 10 }
+  );
+});
+
+test('calendar transition: workout splits across eastward boundary', () => {
+  const calendar = {
+    timezone: 'Europe/London',
+    changes: [{
+      at: '2026-11-29T19:00:00Z',
+      timezone: 'Asia/Karachi',
+      weekStart: '2026-11-30'
+    }]
+  };
+
+  const start = at('2026-11-29T18:40:00Z');
+  const end = at('2026-11-29T19:10:00Z');
+
+  assert.deepEqual(
+    plain(core.scoringWorkoutMinutes(
+      [[start, end]], calendar, start, end
+    )),
+    { '2026-11-29': 20, '2026-11-30': 10 }
+  );
+});
+
+test('calendar transition: workout intervals are clipped to sync window', () => {
+  const calendar = {
+    timezone: 'Europe/London',
+    changes: []
+  };
+
+  assert.deepEqual(
+    plain(core.scoringWorkoutMinutes(
+      [[
+        at('2026-11-29T23:40:00Z'),
+        at('2026-11-30T00:40:00Z')
+      ]],
+      calendar,
+      at('2026-11-30T00:00:00Z'),
+      at('2026-11-30T00:20:00Z')
+    )),
+    { '2026-11-30': 20 }
+  );
+});
+
+
+test('daily steps: westward transition uses a 29-hour Sunday', async () => {
+  const calendar = {
+    timezone: 'Asia/Karachi',
+    changes: [{
+      at: '2026-11-30T00:00:00Z',
+      timezone: 'Europe/London',
+      weekStart: '2026-11-30'
+    }]
+  };
+
+  const calls = [];
+
+  const totals = await core.readScoringStepTotals(
+    calendar,
+    ['2026-11-29', '2026-11-30'],
+    at('2026-11-30T12:00:00Z'),
+    async (start, end) => {
+      calls.push([start.toISOString(), end.toISOString()]);
+      return [{ start: start.getTime(), value: 5000 }];
+    }
+  );
+
+  assert.deepEqual(calls, [
+    ['2026-11-28T19:00:00.000Z', '2026-11-30T00:00:00.000Z'],
+    ['2026-11-30T00:00:00.000Z', '2026-11-30T12:00:00.000Z']
+  ]);
+
+  assert.deepEqual(plain(totals), {
+    '2026-11-29': 5000,
+    '2026-11-30': 5000
+  });
+});
+
+test('daily steps: eastward transition uses a 19-hour Sunday', async () => {
+  const calendar = {
+    timezone: 'Europe/London',
+    changes: [{
+      at: '2026-11-29T19:00:00Z',
+      timezone: 'Asia/Karachi',
+      weekStart: '2026-11-30'
+    }]
+  };
+
+  const calls = [];
+
+  await core.readScoringStepTotals(
+    calendar,
+    ['2026-11-29', '2026-11-30'],
+    at('2026-11-30T12:00:00Z'),
+    async (start, end) => {
+      calls.push([start.toISOString(), end.toISOString()]);
+      return [];
+    }
+  );
+
+  assert.deepEqual(calls, [
+    ['2026-11-29T00:00:00.000Z', '2026-11-29T19:00:00.000Z'],
+    ['2026-11-29T19:00:00.000Z', '2026-11-30T12:00:00.000Z']
+  ]);
+});
+
+test('daily steps: DST days use actual 23 and 25 hour durations', async () => {
+  const calendar = {
+    timezone: 'Europe/London',
+    changes: []
+  };
+
+  const durations = [];
+
+  await core.readScoringStepTotals(
+    calendar,
+    ['2026-03-29', '2026-10-25'],
+    at('2026-10-26T12:00:00Z'),
+    async (start, end) => {
+      durations.push((end.getTime() - start.getTime()) / 3_600_000);
+      return [];
+    }
+  );
+
+  assert.deepEqual(durations, [23, 25]);
+});
+
+test('daily steps: boundary buckets are not counted twice', async () => {
+  const calendar = {
+    timezone: 'UTC',
+    changes: []
+  };
+
+  const totals = await core.readScoringStepTotals(
+    calendar,
+    ['2026-11-29', '2026-11-30'],
+    at('2026-12-01T00:00:00Z'),
+    async (start, end) => [
+      { start: start.getTime() - 1, value: 9000 },
+      { start: start.getTime(), value: 100 },
+      { start: end.getTime() - 1, value: 200 },
+      { start: end.getTime(), value: 9000 }
+    ]
+  );
+
+  assert.deepEqual(plain(totals), {
+    '2026-11-29': 300,
+    '2026-11-30': 300
+  });
+});
+
+test('daily steps: failed daily read rejects the entire metric', async () => {
+  let calls = 0;
+
+  await assert.rejects(
+    core.readScoringStepTotals(
+      { timezone: 'UTC', changes: [] },
+      ['2026-11-29', '2026-11-30'],
+      at('2026-12-01T00:00:00Z'),
+      async (start) => {
+        calls += 1;
+
+        if (calls === 2) {
+          throw new Error('provider read failed');
+        }
+
+        return [{ start: start.getTime(), value: 5000 }];
+      }
+    ),
+    /provider read failed/
+  );
+
+  assert.equal(calls, 2);
+});
+
+
+test('scoring sleep: overnight stages belong to wake day without awake gaps', () => {
+  const calendar = { timezone: 'UTC', changes: [] };
+
+  const intervals = [
+    [at('2026-11-29T22:00:00Z'), at('2026-11-30T01:00:00Z')],
+    [at('2026-11-30T01:30:00Z'), at('2026-11-30T06:30:00Z')]
+  ];
+
+  assert.deepEqual(
+    plain(core.scoringSleepHours(
+      intervals, calendar,
+      at('2026-11-29T00:00:00Z'),
+      at('2026-11-30T12:00:00Z')
+    )),
+    { '2026-11-30': 8 }
+  );
+});
+
+test('scoring sleep: overlapping device records do not duplicate sleep', () => {
+  const calendar = { timezone: 'UTC', changes: [] };
+
+  const intervals = [
+    [at('2026-11-29T22:00:00Z'), at('2026-11-30T06:00:00Z')],
+    [at('2026-11-29T23:00:00Z'), at('2026-11-30T05:00:00Z')]
+  ];
+
+  assert.deepEqual(
+    plain(core.scoringSleepHours(
+      intervals, calendar,
+      at('2026-11-29T00:00:00Z'),
+      at('2026-11-30T12:00:00Z')
+    )),
+    { '2026-11-30': 8 }
+  );
+});
+
+test('scoring sleep: Android session preserves long awake interruptions', () => {
+  const calendar = { timezone: 'UTC', changes: [] };
+
+  const intervals = [
+    [at('2026-11-29T21:00:00Z'), at('2026-11-29T23:00:00Z')],
+    [at('2026-11-30T02:00:00Z'), at('2026-11-30T07:00:00Z')]
+  ];
+
+  const sessions = [
+    [at('2026-11-29T21:00:00Z'), at('2026-11-30T07:00:00Z')]
+  ];
+
+  assert.deepEqual(
+    plain(core.scoringSleepHours(
+      intervals, calendar,
+      at('2026-11-29T00:00:00Z'),
+      at('2026-11-30T12:00:00Z'),
+      sessions
+    )),
+    { '2026-11-30': 7 }
+  );
+});
+
+test('scoring sleep: separate naps retain their own dates', () => {
+  const calendar = { timezone: 'UTC', changes: [] };
+
+  const intervals = [
+    [at('2026-11-29T13:00:00Z'), at('2026-11-29T14:00:00Z')],
+    [at('2026-11-30T13:00:00Z'), at('2026-11-30T14:30:00Z')]
+  ];
+
+  assert.deepEqual(
+    plain(core.scoringSleepHours(
+      intervals, calendar,
+      at('2026-11-29T00:00:00Z'),
+      at('2026-11-30T18:00:00Z')
+    )),
+    { '2026-11-29': 1, '2026-11-30': 1.5 }
+  );
+});
+
+test('scoring sleep: overnight sleep follows eastward timezone transition', () => {
+  const calendar = {
+    timezone: 'Europe/London',
+    changes: [{
+      at: '2026-11-29T19:00:00Z',
+      timezone: 'Asia/Karachi',
+      weekStart: '2026-11-30'
+    }]
+  };
+
+  assert.deepEqual(
+    plain(core.scoringSleepHours(
+      [[at('2026-11-29T18:00:00Z'), at('2026-11-30T02:00:00Z')]],
+      calendar,
+      at('2026-11-29T00:00:00Z'),
+      at('2026-11-30T12:00:00Z')
+    )),
+    { '2026-11-30': 8 }
+  );
+});
+
+test('scoring sleep: unfinished Android session is excluded', () => {
+  const calendar = { timezone: 'UTC', changes: [] };
+
+  const intervals = [
+    [at('2026-11-29T22:00:00Z'), at('2026-11-30T03:00:00Z')]
+  ];
+
+  const sessions = [
+    [at('2026-11-29T22:00:00Z'), at('2026-11-30T07:00:00Z')]
+  ];
+
+  assert.throws(
+    () => core.scoringSleepHours(
+      intervals, calendar,
+      at('2026-11-29T00:00:00Z'),
+      at('2026-11-30T04:00:00Z'),
+      sessions
+    ),
+    /health_sleep_session_incomplete/
+  );
+});
+
+
+test('calendar transition: skipped Sunday is excluded from reconciliation', () => {
+  const calendar = {
+    timezone: 'Etc/GMT+12',
+    changes: [{
+      at: '2026-11-29T10:00:00Z',
+      timezone: 'Pacific/Kiritimati',
+      weekStart: '2026-11-30'
+    }]
+  };
+
+  assert.equal(
+    core.scoringHealthBoundary(calendar, '2026-11-29'),
+    core.scoringHealthBoundary(calendar, '2026-11-30')
+  );
+
+  const window = core.scoringHealthWindow(
+    calendar,
+    at('2026-11-30T00:00:00Z'),
+    3
+  );
+
+  assert.deepEqual(
+    Array.from(window.days),
+    ['2026-11-28', '2026-11-30']
+  );
+
+  const rows = core.reconcileMetric(
+    'steps',
+    { state: 'read', values: new Map() },
+    window.days,
+    true
+  );
+
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every(
+    row => !row.recorded_at.startsWith('2026-11-29')
+  ));
+});
+
+test('scoring sleep: unfinished episode cannot trigger zero reconciliation', () => {
+  assert.throws(
+    () => core.scoringSleepHours(
+      [[at('2026-11-29T22:00:00Z'), at('2026-11-30T07:00:00Z')]],
+      { timezone: 'UTC', changes: [] },
+      at('2026-11-29T00:00:00Z'),
+      at('2026-11-30T04:00:00Z')
+    ),
+    /health_sleep_session_incomplete/
+  );
+});
+
+
+test('session isolation: invalidation during assertCurrent session lookup rejects stale work', async () => {
+  let release;
+  const sessionLookup = new Promise(resolve => {
+    release = resolve;
+  });
+
+  const guard = core.createHealthSyncGuard(
+    'user-a',
+    () => sessionLookup
+  );
+
+  const pending = guard.assertCurrent();
+
+  core.invalidateHealthSyncs();
+  release('user-a');
+
+  await assert.rejects(
+    pending,
+    error => error.name === 'StaleHealthSyncError'
+  );
+});
+
+test('session isolation: invalidation during isCurrent lookup returns false', async () => {
+  let release;
+  const sessionLookup = new Promise(resolve => {
+    release = resolve;
+  });
+
+  const guard = core.createHealthSyncGuard(
+    'user-a',
+    () => sessionLookup
+  );
+
+  const pending = guard.isCurrent();
+
+  core.invalidateHealthSyncs();
+  release('user-a');
+
+  assert.equal(await pending, false);
+
+  const freshGuard = core.createHealthSyncGuard(
+    'user-a',
+    async () => 'user-a'
+  );
+
+  assert.equal(await freshGuard.isCurrent(), true);
+  assert.equal(await guard.isCurrent(), false);
 });
