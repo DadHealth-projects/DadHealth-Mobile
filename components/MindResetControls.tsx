@@ -8,9 +8,31 @@ import { useMindResetSession } from '../hooks/useMindResetSession';
 export default function MindResetControls({ navigationRef }: { navigationRef: NavigationContainerRef<AppStackParamList> }) {
   const session = useMindResetSession();
   const insets = useSafeAreaInsets();
-  const [route, setRoute] = useState(navigationRef.getCurrentRoute()?.name);
-  useEffect(() => navigationRef.addListener('state', () => setRoute(navigationRef.getCurrentRoute()?.name)), [navigationRef]);
-  if (!session.started || session.finished || route === 'BreathingSession') return null;
+  const [route, setRoute] = useState<string | undefined>(() =>
+    navigationRef.isReady()
+      ? navigationRef.getCurrentRoute()?.name
+      : undefined
+  );
+
+  useEffect(() => {
+    const updateRoute = () => {
+      setRoute(
+        navigationRef.isReady()
+          ? navigationRef.getCurrentRoute()?.name
+          : undefined
+      );
+    };
+
+    const unsubscribeState = navigationRef.addListener('state', updateRoute);
+    const unsubscribeReady = navigationRef.addListener('ready', updateRoute);
+    updateRoute();
+
+    return () => {
+      unsubscribeState();
+      unsubscribeReady();
+    };
+  }, [navigationRef]);
+  if (!route || !session.started || session.finished || route === 'BreathingSession') return null;
   return <View style={{ paddingBottom: Math.max(8, insets.bottom) }} className="bg-card border-t border-border px-md py-sm flex-row flex-wrap items-center gap-sm">
     <Pressable accessibilityRole="button" accessibilityLabel="Return to Mind Reset" className="flex-1 min-h-[44px] justify-center"
       onPress={() => { if (navigationRef.isReady() && navigationRef.getCurrentRoute()?.name !== 'BreathingSession') navigationRef.navigate('BreathingSession'); }}>
@@ -24,4 +46,4 @@ export default function MindResetControls({ navigationRef }: { navigationRef: Na
       <Text className="font-heading-bold text-white text-[16px]">End</Text>
     </Pressable>
   </View>;
-}
+}
