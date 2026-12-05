@@ -20,7 +20,6 @@ import {
   type OfflineQueueItem,
 } from './offlineStorage';
 
-const WEARABLE_SLEEP_SOURCES = new Set(['garmin', 'fitbit', 'apple_health', 'health_connect']);
 const PERMANENT_SYNC_MESSAGE = 'This saved item could not be synced. Open it and try again.';
 
 let activeUserId: string | null = null;
@@ -58,50 +57,20 @@ function assertDailyCheckIn(item: OfflineDailyCheckInItem) {
   if (sleepHours != null && (!Number.isFinite(sleepHours) || sleepHours < 0 || sleepHours > 12)) throw new Error('invalid_sleep');
 }
 
-async function saveManualSleep(userId: string, date: string, hours: number) {
-  const existing = await supabase
-    .from('sleep_logs')
-    .select('source')
-    .eq('user_id', userId)
-    .eq('date', date)
-    .maybeSingle();
-  if (existing.error) throw existing.error;
-  if (WEARABLE_SLEEP_SOURCES.has(existing.data?.source ?? '')) return;
+async function saveManualSleep(
+  userId: string,
+  date: string,
+  hours: number,
+  recordedAt: string,
+) {
+  const { error } = await supabase.rpc('save_manual_sleep', {
+    p_user_id: userId,
+    p_date: date,
+    p_hours: hours,
+    p_recorded_at: recordedAt,
+  });
 
-  if (existing.data) {
-    const updated = await supabase
-      .from('sleep_logs')
-      .update({ hours, source: 'manual' })
-      .eq('user_id', userId)
-      .eq('date', date)
-      .eq('source', 'manual');
-    if (updated.error) throw updated.error;
-    return;
-  }
-
-  const inserted = await supabase
-    .from('sleep_logs')
-    .insert({ user_id: userId, date, hours, source: 'manual' });
-  if (!inserted.error) return;
-  if (inserted.error.code !== '23505') throw inserted.error;
-
-  // A wearable or another device may have inserted the row after our read.
-  // Re-read it and only update if it is still a manual row.
-  const raced = await supabase
-    .from('sleep_logs')
-    .select('source')
-    .eq('user_id', userId)
-    .eq('date', date)
-    .maybeSingle();
-  if (raced.error) throw raced.error;
-  if (WEARABLE_SLEEP_SOURCES.has(raced.data?.source ?? '')) return;
-  const updated = await supabase
-    .from('sleep_logs')
-    .update({ hours, source: 'manual' })
-    .eq('user_id', userId)
-    .eq('date', date)
-    .eq('source', 'manual');
-  if (updated.error) throw updated.error;
+  if (error) throw error;
 }
 
 export async function persistDailyCheckIn(item: OfflineDailyCheckInItem) {
@@ -154,7 +123,7 @@ export async function persistDailyCheckIn(item: OfflineDailyCheckInItem) {
 
   if (sleepHours != null) {
     try {
-      await saveManualSleep(item.userId, date, sleepHours);
+      await saveManualSleep(item.userId, date, sleepHours, item.createdAt);
     } catch (error) {
       throw new PartialDailyCheckInSaveError(error);
     }

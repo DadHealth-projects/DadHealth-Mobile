@@ -24,16 +24,34 @@ export function parseCheckInCalendar(value: unknown): CheckInCalendar | null {
   } catch { return null; }
 }
 
+/**
+ * Effective account timezone at a specific instant.
+ * Scheduled changes do not take effect before their boundary.
+ */
+export function calendarTimeZoneAt(
+  calendar: CheckInCalendar,
+  instant: number,
+): string {
+  let zone = calendar.timezone;
+
+  for (const change of calendar.changes) {
+    if (Date.parse(change.at) <= instant) {
+      zone = change.timezone;
+    }
+  }
+
+  return zone;
+}
+
 /** Mirrors scoring_date_at's dated zones and westward Monday overlap cap.
  * No device-zone fallback: an unverified calendar must not fabricate a date.
  */
 export function checkInDate(calendar: CheckInCalendar | null | undefined, now = new Date()): string | null {
   if (!calendar || !Number.isFinite(now.getTime())) return null;
-  let zone = calendar.timezone;
+  const zone = calendarTimeZoneAt(calendar, now.getTime());
   let cap: string | null = null;
   for (const change of calendar.changes) {
-    if (Date.parse(change.at) <= now.getTime()) zone = change.timezone;
-    else {
+    if (Date.parse(change.at) > now.getTime()) {
       const previousDay = new Date(Date.parse(`${change.weekStart}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
       if (cap === null || previousDay < cap) cap = previousDay;
     }
