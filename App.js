@@ -124,7 +124,14 @@ function AppContent() {
           <TimezoneSyncManager />
           <OfflineStatusBanner>
             <NavigationContainer
-              onStateChange={() => notificationRouteChanged(navigationRef.getCurrentRoute()?.params?.notificationOperation, navigationRef.getCurrentRoute()?.key)}
+              onStateChange={() => {
+                if (!navigationRef.isReady()) return;
+                const route = navigationRef.getCurrentRoute();
+                notificationRouteChanged(
+                  route?.params?.notificationOperation,
+                  route?.key
+                );
+              }}
               ref={navigationRef}
               onReady={() => attachPushNavigation(navigationRef)}
               theme={navTheme}

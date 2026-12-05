@@ -266,7 +266,7 @@ export async function openInboxNotification(id:string){
  if(!currentOwner||!authenticatedDestinationReady||!inboxBridge||inboxBridge.owner!==currentOwner){pendingData={inbox_event_id:id};pendingOwner=currentOwner;return;}
  if(operation?.id===id&&operation.owner===currentOwner)return;
  cancelInboxNavigation();
- const bridge=inboxBridge,op={token:String(++operationSequence),owner:currentOwner,id,controller:new AbortController(),family:'',origin:navigationRef?.getCurrentRoute?.()?.key,presented:false,acknowledging:false};
+ const bridge=inboxBridge,op={token:String(++operationSequence),owner:currentOwner,id,controller:new AbortController(),family:'',origin:navigationRef?.isReady()?navigationRef.getCurrentRoute()?.key:undefined,presented:false,acknowledging:false};
  operation=op;
  try{
   const event=await bridge.read(id,op.controller.signal);
@@ -274,7 +274,12 @@ export async function openInboxNotification(id:string){
   operation.destination=event.destination;
   presentInboxOperation();
  }catch{
-  if(operation===op&&currentOwner===op.owner){bridge.unavailable();cancelInboxNavigation();navigationRef?.navigate('Notifications');}
+  if(operation===op&&currentOwner===op.owner){
+   bridge.unavailable();
+   unavailableOwner=op.owner;
+   cancelInboxNavigation();
+   presentUnavailable();
+  }
  }
 }
 export function notificationRouteChanged(token:unknown,routeKey?:string){
