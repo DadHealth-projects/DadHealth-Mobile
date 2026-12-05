@@ -1,3 +1,4 @@
+import DailyHealthDataScreen from '../screens/subscreens/DailyHealthDataScreen';
 import BlockedAccountsScreen from '../screens/subscreens/BlockedAccountsScreen';
 import NotificationsScreen from '../screens/subscreens/NotificationsScreen';
 import React from 'react';
@@ -33,6 +34,7 @@ import HealthPermissionsScreen from '../screens/subscreens/HealthPermissionsScre
 import ProSubscriptionScreen from '../screens/subscreens/ProSubscriptionScreen';
 import WeeklyChallengeScreen from '../screens/subscreens/WeeklyChallengeScreen';
 import ManualActivityLogScreen from '../screens/subscreens/ManualActivityLogScreen';
+import ManualStepsScreen from '../screens/subscreens/ManualStepsScreen';
 import ManualActivityHistoryScreen from '../screens/subscreens/ManualActivityHistoryScreen';
 import type { ManualActivityPillar } from '../lib/manualActivities';
 import { colors } from '../theme';
@@ -69,6 +71,8 @@ export type AppStackParamList = {
   ProSubscription: { source: string; context?: string; feature?: string; notificationOperation?: string } | undefined;
   WeeklyChallenge: { challengeId: string };
   ManualActivityLog: { pillar: ManualActivityPillar };
+  DailyHealthData: undefined;
+  ManualSteps: undefined;
   ManualActivityHistory: { pillar: ManualActivityPillar };
 };
 
@@ -220,6 +224,13 @@ export default function AppNavigator({
       <Stack.Screen
         name="Tabs"
         component={BottomTabNavigator}
+      />
+      <Stack.Screen name="DailyHealthData" component={DailyHealthDataScreen}
+        options={{ presentation: 'card', animation: 'slide_from_right', gestureEnabled: true }} />
+      <Stack.Screen
+        name="ManualSteps"
+        component={ManualStepsScreen}
+        options={{ presentation: 'card', animation: 'slide_from_right', gestureEnabled: true }}
       />
       <Stack.Screen
         name="ManualActivityLog"
