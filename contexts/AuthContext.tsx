@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import { setupOwner } from '../lib/onboardingHandoff';
 import React, {
   createContext,
@@ -23,13 +24,14 @@ import { pauseAndClearOfflineUser } from '../lib/offlineSync';
 import { invalidateHealthSyncs } from '../lib/healthSyncCore';
 import { AccountPrivacyRecovery } from '../components/settings/AccountPrivacySheet';
 
-type AuthResult = { error: string | null };
+type AuthResult = {
+  error: string | null;
+  authenticated?: boolean;
+};
 
 // Where the emailed password-reset link should land. Mirrors the web
 // (`/auth/callback?next=/auth/reset-password`) so mobile reuses the web reset UI.
-const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk')
-  .replace(/^https:\/\/dadhealth\.co\.uk(?=\/|$)/, 'https://www.dadhealth.co.uk')
-  .replace(/\/$/, '');
+const WEB_URL = 'https://www.dadhealth.co.uk';
 
 interface AuthContextType {
   user: User | null;
@@ -79,6 +81,50 @@ const AuthContext = createContext<AuthContextType>({
 
 export const useAuth = () => useContext(AuthContext);
 
+
+type AuthOperation = 'signin' | 'signup' | 'reset';
+
+function safeAuthError(
+  error: unknown,
+  operation: AuthOperation
+): string {
+  const details = error && typeof error === 'object'
+    ? error as { code?: string; status?: number; name?: string }
+    : {};
+
+  const { code, status, name } = details;
+
+  if (
+    status === 429 ||
+    code === 'over_request_rate_limit' ||
+    code === 'over_email_send_rate_limit'
+  ) {
+    return 'Too many attempts. Please wait and try again.';
+  }
+
+  if (name === 'AuthRetryableFetchError' || name === 'TypeError') {
+    return 'Unable to connect. Check your internet connection and try again.';
+  }
+
+  if (typeof status === 'number' && status >= 500) {
+    return 'The service is temporarily unavailable. Please try again later.';
+  }
+
+  if (operation === 'signup' && code === 'weak_password') {
+    return 'Choose a stronger, unique password that is harder to guess.';
+  }
+
+  if (operation === 'signin') {
+    return 'Incorrect email or password.';
+  }
+
+  if (operation === 'reset') {
+    return 'We could not process your request. Please try again.';
+  }
+
+  return 'We could not create your account. Please try again.';
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -94,6 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Device credentials are generated locally only after the user opts in.
   const [pendingEnrollment, setPendingEnrollment] = useState<{
     email: string;
+    owner: string;
   } | null>(null);
 
  useEffect(() => {
@@ -103,6 +150,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const previousUserId = lastAuthenticatedUserId.current;
     if (previousUserId !== (nextSession?.user.id ?? null)) {
       clearSubscriptionSnapshot();
+      setPendingEnrollment(null);
+      if (previousUserId) {
+        void pauseAndClearOfflineUser(previousUserId).catch(() => undefined);
+      }
       onboardingRequest.current++;
       setOnboarding(null);
       // Discard any native health read or upload started by the previous account.
@@ -115,7 +166,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       lastAuthenticatedUserId.current = nextSession.user.id;
     } else {
       lastAuthenticatedUserId.current = null;
-      if (previousUserId) void pauseAndClearOfflineUser(previousUserId).catch(() => undefined);
       setPendingEnrollment(null);
     }
 
@@ -180,7 +230,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user?.id, loadOnboarding]);
 
   const signUp = useCallback(async (email: string, password: string, fullName?: string): Promise<AuthResult> => {
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
       password,
       ...(fullName?.trim() ? {
@@ -189,28 +239,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         },
       } : {}),
     });
-    return { error: error ? 'We could not create your account. Please try again.' : null };
+    if (
+      error?.code === 'user_already_exists' ||
+      error?.code === 'email_exists'
+    ) {
+      return { error: null };
+    }
+
+    return {
+      error: error ? safeAuthError(error, 'signup') : null,
+      authenticated: !error && Boolean(data.session),
+    };
   }, []);
 
  const signIn = useCallback(
   async (email: string, password: string): Promise<AuthResult> => {
     const trimmed = email.trim();
 
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email: trimmed,
       password,
     });
 
     if (error) {
-      return { error: 'Incorrect email or password.' };
+      return { error: safeAuthError(error, 'signin') };
     }
 
     try {
-      const biometricAvailable = await isBiometricAvailable();
-      const enrolled = await hasBiometricCredentials();
+      const owner = data.session?.user.id;
+      if (!owner) return { error: 'Sign-in did not return a session. Please try again.' };
 
-      if (biometricAvailable && !enrolled) {
-        setPendingEnrollment({ email: trimmed });
+      const biometricAvailable = await isBiometricAvailable();
+      const enrolled = await hasBiometricCredentials(owner);
+
+      if (
+        biometricAvailable &&
+        !enrolled &&
+        lastAuthenticatedUserId.current === owner
+      ) {
+        setPendingEnrollment({ email: trimmed, owner });
       }
     } catch {}
 
@@ -223,7 +290,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
       redirectTo: `${WEB_URL}/auth/callback?next=/auth/reset-password`,
     });
-    return { error: error ? 'We could not send the reset email. Please try again.' : null };
+    if (error?.code === 'user_not_found') {
+      return { error: null };
+    }
+
+    return { error: error ? safeAuthError(error, 'reset') : null };
   }, []);
 
   const completeBiometricEnrollment = useCallback(
@@ -238,7 +309,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const { data } = await supabase.auth.getSession();
         const accessToken = data.session?.access_token;
-        if (!accessToken) {
+        if (!accessToken || data.session?.user.id !== creds.owner) {
           return { error: 'Your sign-in session ended before biometric login could be enabled. Sign in again and retry.' };
         }
 
@@ -256,19 +327,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [pendingEnrollment]
   );
 
+  const logoutInProgress = useRef(false);
+
   const signOut = useCallback(async () => {
+    if (logoutInProgress.current) return;
+    logoutInProgress.current = true;
+
     const signedOutUserId = user?.id;
-    clearSubscriptionSnapshot();
-    lastAuthenticatedUserId.current = null;
-    setPendingEnrollment(null);
-    invalidateHealthSyncs();
 
-    // Stop and drain the current user's worker before ending the Supabase
-    // session. Private caches and queued writes are removed before another
-    // account can become active on this device.
-    if (signedOutUserId) await pauseAndClearOfflineUser(signedOutUserId);
+    try {
+      clearSubscriptionSnapshot();
+      setPendingEnrollment(null);
+      invalidateHealthSyncs();
 
-    await supabase.auth.signOut();
+      if (signedOutUserId) {
+        await pauseAndClearOfflineUser(signedOutUserId);
+      }
+
+      if (lastAuthenticatedUserId.current !== signedOutUserId) {
+        return;
+      }
+
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+
+      if (error) throw error;
+    } catch {
+      Alert.alert(
+        'Unable to sign out',
+        'Sign-out could not be completed. Please try again.'
+      );
+    } finally {
+      logoutInProgress.current = false;
+    }
   }, [user?.id]);
 
 const value: AuthContextType = {
@@ -282,7 +372,7 @@ const value: AuthContextType = {
   signIn,
   resetPassword,
   signOut,
-  pendingBiometricEnrollment: pendingEnrollment
+  pendingBiometricEnrollment: pendingEnrollment && pendingEnrollment.owner === user?.id
     ? { email: pendingEnrollment.email }
     : null,
   completeBiometricEnrollment,

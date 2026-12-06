@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
 import { makeRedirectUri } from 'expo-auth-session';
 import * as AppleAuthentication from 'expo-apple-authentication';
@@ -25,9 +26,11 @@ import { supabase } from './supabase';
 // Finishes any pending in-app browser auth session (safe no-op otherwise).
 WebBrowser.maybeCompleteAuthSession();
 
-export type OAuthResult = { error: string | null };
+export type OAuthResult = {
+  error: string | null;
+  cancelled?: boolean;
+};
 
-const APPLE_CANCELLED_ERROR = 'Apple Sign In was cancelled.';
 const APPLE_CONNECTION_ERROR =
   "We couldn't complete Apple Sign In because of a connection problem. Check your connection and try again.";
 const APPLE_SESSION_ERROR =
@@ -119,13 +122,36 @@ async function recoverNewAppleSession(
 }
 
 /** Turn the provider redirect URL back into a Supabase session. */
-async function completeSessionFromUrl(url: string): Promise<OAuthResult> {
+async function completeSessionFromUrl(
+  url: string,
+  expectedRedirect: string,
+): Promise<OAuthResult> {
   // PKCE flow: the redirect carries `?code=...`.
   const parsed = new URL(url);
+  const expected = new URL(expectedRedirect);
+
+  if (
+    parsed.protocol !== expected.protocol ||
+    parsed.host !== expected.host ||
+    parsed.pathname !== expected.pathname ||
+    parsed.username ||
+    parsed.password ||
+    parsed.hash ||
+    parsed.searchParams.has('error') ||
+    parsed.searchParams.has('error_code') ||
+    parsed.searchParams.getAll('code').length !== 1
+  ) {
+    return { error: 'Sign-in returned an invalid response. Please try again.' };
+  }
+
   const code = parsed.searchParams.get('code');
   if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    return { error: error ? 'We could not complete sign-in. Please try again.' : null };
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    return {
+      error: error || !data.session
+        ? 'We could not complete sign-in. Please try again.'
+        : null,
+    };
   }
 
   return { error: 'Sign-in did not return a session. Please try again.' };
@@ -144,11 +170,11 @@ export async function signInWithGoogle(): Promise<OAuthResult> {
 
     const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
     if (result.type === 'success' && result.url) {
-      return await completeSessionFromUrl(result.url);
+      return await completeSessionFromUrl(result.url, redirectTo);
     }
     // User dismissed the browser — not an error, just no sign-in.
     if (result.type === 'cancel' || result.type === 'dismiss') {
-      return { error: null };
+      return { error: null, cancelled: true };
     }
     return { error: 'Google sign-in did not complete.' };
   } catch {
@@ -168,7 +194,18 @@ export async function isAppleAuthAvailable(): Promise<boolean> {
 
 export async function signInWithApple(onAuthorizationCode?: (code: string) => void): Promise<OAuthResult> {
   try {
+    const nonce = Array.from(
+      await Crypto.getRandomBytesAsync(32),
+      value => value.toString(16).padStart(2, '0'),
+    ).join('');
+
+    const hashedNonce = await Crypto.digestStringAsync(
+      Crypto.CryptoDigestAlgorithm.SHA256,
+      nonce,
+    );
+
     const credential = await AppleAuthentication.signInAsync({
+      nonce: hashedNonce,
       requestedScopes: [
         AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
         AppleAuthentication.AppleAuthenticationScope.EMAIL,
@@ -181,7 +218,7 @@ export async function signInWithApple(onAuthorizationCode?: (code: string) => vo
     const previousSession = await readSessionMarker();
 
     try {
-      const { data, error } = await supabase.auth.signInWithIdToken({ provider: 'apple', token });
+      const { data, error } = await supabase.auth.signInWithIdToken({ provider: 'apple', token, nonce });
 
       if (error) {
         return { error: isConnectionIssue(error) ? APPLE_CONNECTION_ERROR : APPLE_UNKNOWN_ERROR };
@@ -203,7 +240,7 @@ export async function signInWithApple(onAuthorizationCode?: (code: string) => vo
       return { error: APPLE_UNKNOWN_ERROR };
     }
   } catch (error) {
-    if (isAppleCancellation(error)) return { error: APPLE_CANCELLED_ERROR };
+    if (isAppleCancellation(error)) return { error: null, cancelled: true };
     return { error: isConnectionIssue(error) ? APPLE_CONNECTION_ERROR : APPLE_UNKNOWN_ERROR };
   }
 }
