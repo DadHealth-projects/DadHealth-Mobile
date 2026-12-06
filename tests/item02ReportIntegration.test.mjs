@@ -13,7 +13,11 @@ function load(path, mocks = {}, globals = {}) {
   return exports;
 }
 const trend = { formatScoreTrend: value => ({ arrow: '', change: value }) };
-const reportApi = (dev = false) => load('lib/weeklyReport.ts', { './scoreTrends': trend }, { __DEV__: dev });
+const scorePresentation = load('lib/scorePresentation.ts');
+const reportApi = (dev = false) => load('lib/weeklyReport.ts', {
+  './scoreTrends': trend,
+  './scorePresentation': scorePresentation,
+}, { __DEV__: dev });
 const api = reportApi();
 const presentation=load('lib/weeklyReportPresentation.ts');
 test('verified freeze allowance remains visible when dashboard access is unknown', () => {
@@ -201,6 +205,7 @@ test('approved report sheet uses saved overall and rounded pillars without mutat
   const react={createElement:(type,props,...children)=>({type,props:{...props,children}}),useRef:v=>({current:v}),useEffect:fn=>effects.push(fn),useState:v=>[v,()=>{}]};
   const native=Object.fromEntries(['ActivityIndicator','Modal','Pressable','ScrollView','Text','View'].map(n=>[n,n]));
   const {default:Sheet}=load('components/dashboard/WeeklyReportSheet.tsx',{
+    '../../lib/scorePresentation': scorePresentation,
     react:{...react,default:react},'@expo/vector-icons':{Feather:'Feather',MaterialCommunityIcons:'MaterialCommunityIcons'},
     'react-native':{...native,Platform:{OS:'ios'},useColorScheme:()=> 'dark'},
     'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},'../../theme':{colors:{dark:'#000',text:'#fff',lime:'#cf5',border:'#333'}},
@@ -234,6 +239,10 @@ test('check-in preserves close/save callers; optional dismissal fires only from 
     useRef:v=>({current:v}),useEffect(){},useState:v=>[v,()=>{}]};
   const native=Object.fromEntries(['InputAccessoryView','KeyboardAvoidingView','Modal','Pressable','ScrollView','Text','TextInput','View'].map(n=>[n,n]));
   const {default:CheckIn}=load('components/dashboard/DailyCheckInModal.tsx',{
+    '../FormKeyboard': {
+      FormScrollView: 'ScrollView',
+      FormKeyboardAvoidingView: 'KeyboardAvoidingView',
+    },
     react:{...react,default:react},'@expo/vector-icons':{Feather:'Feather'},
     'react-native':{...native,Platform:{OS:'ios'},Keyboard:{dismiss(){}},useWindowDimensions:()=>({height:800})},
     'react-native-safe-area-context':{SafeAreaProvider:'SafeAreaProvider',SafeAreaView:'SafeAreaView'},
@@ -325,6 +334,7 @@ function t02StreakCard() {
 function t02Sheet() {
   const native = Object.fromEntries(['Modal', 'Pressable', 'ScrollView', 'Text', 'View'].map(n => [n, n]));
   return load('components/dashboard/WeeklyReportSheet.tsx', {
+    '../../lib/scorePresentation': scorePresentation,
     react: { ...t02react, default: t02react }, '@expo/vector-icons': { Feather: 'Feather', MaterialCommunityIcons: 'MaterialCommunityIcons' },
     'react-native': { ...native, Platform: { OS: 'ios' } }, 'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '../../theme': { colors: { dark: '#000', text: '#fff', lime: '#cf5', border: '#333' } }, '../../lib/analytics': { trackEvent() {} },
@@ -464,4 +474,105 @@ test('protected days use readable, timezone-stable dates in text and screen-read
     } finally { if (original === undefined) delete process.env.TZ; else process.env.TZ = original; }
   }
   for (const invalid of ['2026-02-30', '18/11/2026', '']) assert.equal(streakDateLabel(invalid), invalid);
+});
+
+
+const V4_MODEL = 'daily_health_70_30_95_v4';
+
+test('V4 saved reports preserve model metadata for Free and Pro', () => {
+  for (const access of ['free', 'pro']) {
+    const data = payload(access);
+    data.report.period.scoringModel = V4_MODEL;
+    data.report.totalScore = number(95);
+
+    const result = api.parseSavedReport(data);
+
+    assert.equal(result.scoreModelVersion, V4_MODEL);
+    assert.equal(result.totalScore.value, 95);
+    assert.equal(scorePresentation.getScoreMaximum(result.scoreModelVersion), 95);
+
+    if (access === 'free') {
+      assert.equal(result.details, undefined);
+      assert.equal(result.pillars.length, 0);
+    }
+  }
+});
+
+test('Legacy saved reports retain their original maximum', () => {
+  for (const model of [undefined, 'body_bond_70_30_v3']) {
+    const data = payload();
+    data.report.period.scoringModel = model;
+    data.report.totalScore = number(100);
+
+    const result = api.parseSavedReport(data);
+
+    assert.equal(result.totalScore.value, 100);
+    assert.equal(scorePresentation.getScoreMaximum(result.scoreModelVersion), 100);
+  }
+});
+
+test('V4 report model identifiers support configuration suffixes', () => {
+  const data = payload();
+  data.report.period.scoringModel = V4_MODEL + ':configuration';
+  data.report.totalScore = number(95);
+
+  const result = api.parseSavedReport(data);
+
+  assert.equal(result.scoreModelVersion, data.report.period.scoringModel);
+  assert.equal(scorePresentation.getScoreMaximum(result.scoreModelVersion), 95);
+});
+
+test('V4 saved reports reject overall scores above 95', () => {
+  for (const access of ['free', 'pro']) {
+    const data = payload(access);
+    data.report.period.scoringModel = V4_MODEL;
+    data.report.totalScore = number(96);
+
+    assert.throws(() => api.parseSavedReport(data), /Invalid overall score/);
+  }
+});
+
+test('V4 saved reports reject invalid pillar scores and changes', () => {
+  const data = payload();
+  data.report.period.scoringModel = V4_MODEL;
+  data.report.pillars.body.score = number(96);
+
+  assert.throws(() => api.parseSavedReport(data), /Invalid pillar score/);
+
+  data.report.pillars.body.score = number(95);
+  data.report.pillars.body.changePoints = number(-96);
+
+  assert.throws(() => api.parseSavedReport(data), /Invalid pillar change/);
+});
+
+test('V4 missing scores remain unavailable without fabricated zero', () => {
+  for (const access of ['free', 'pro']) {
+    const data = payload(access);
+    data.report.period.scoringModel = V4_MODEL;
+    data.report.totalScore = { state: 'missing' };
+
+    const result = api.parseSavedReport(data);
+
+    assert.equal(result.totalScore.state, 'missing');
+    assert.equal(result.totalScore.value, undefined);
+  }
+});
+
+test('Saved report progress reaches full only at its applicable maximum', () => {
+  assert.equal(scorePresentation.getScoreProgress(95, V4_MODEL), 100);
+  assert.equal(scorePresentation.getScoreProgress(95, null), 95);
+  assert.equal(scorePresentation.getScoreProgress(100, null), 100);
+  assert.equal(scorePresentation.getScoreProgress(null, V4_MODEL), 0);
+});
+
+test('Parsing V4 saved reports does not modify the saved payload', () => {
+  const data = payload();
+  data.report.period.scoringModel = V4_MODEL;
+  data.report.totalScore = number(89);
+
+  const before = JSON.stringify(data);
+
+  api.parseSavedReport(data);
+
+  assert.equal(JSON.stringify(data), before);
 });

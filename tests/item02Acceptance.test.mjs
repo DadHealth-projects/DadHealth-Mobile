@@ -121,7 +121,11 @@ const promptModule={exports:{}};
 vm.runInNewContext(source('lib/dailyCheckInPrompt.js'),{module:promptModule});
 const prompt=promptModule.exports;
 
-const api=load('lib/weeklyReport.ts',{'./scoreTrends':{formatScoreTrend:()=>({})}});
+const scorePresentation=load('lib/scorePresentation.ts');
+const api=load('lib/weeklyReport.ts',{
+  './scoreTrends':{formatScoreTrend:()=>({})},
+  './scorePresentation':scorePresentation,
+});
 const presentation=load('lib/weeklyReportPresentation.ts');
 const fontMocks={
   'expo-asset':{Asset:{fromModule:()=>({downloadAsync:async()=>({localUri:'file://font.ttf'})})}},
@@ -180,6 +184,7 @@ const report={access:'free',weekStart:'2026-11-09',weekEndExclusive:'2026-11-16'
 test('Free sheet and PDF exclude injected restricted details and pillar scores while retaining only the total',()=>{
   const native=Object.fromEntries(['Modal','Pressable','ScrollView','Text','View'].map(x=>[x,x]));
   const Sheet=load('components/dashboard/WeeklyReportSheet.tsx',{
+    '../../lib/scorePresentation':scorePresentation,
     react:{...react,default:react},'@expo/vector-icons':{Feather:'Feather',MaterialCommunityIcons:'MaterialCommunityIcons'},
     'react-native':{...native,Platform:{OS:'ios'}},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
     '../../theme':{colors:{}},'../../lib/analytics':{trackEvent(){}},'../../lib/weeklyReport':api, '../../lib/weeklyReportPresentation':presentation,
@@ -188,13 +193,13 @@ test('Free sheet and PDF exclude injected restricted details and pillar scores w
   }).default;
   const view=JSON.stringify(Sheet({visible:true,report,userId:'a'}));
   assert.doesNotMatch(view,/987654|PRIVATE FOCUS/);assert.match(view,/See my full week/);assert.match(view,/"42"/);assert.doesNotMatch(view,/83\.12345|↑ 2 pts|Up 2 points/);
-  const sharing=load('lib/weeklyReportSharing.ts',{...fontMocks,'./weeklyReport':api,'./weeklyReportPresentation':presentation,'expo-print':{},'expo-sharing':{}});
+  const sharing=load('lib/weeklyReportSharing.ts',{...fontMocks,'./scorePresentation':scorePresentation,'./weeklyReport':api,'./weeklyReportPresentation':presentation,'expo-print':{},'expo-sharing':{}});
   const html=sharing.buildWeeklyReportHtml(report);
   assert.doesNotMatch(html,/987654|PRIVATE FOCUS/);assert.match(html,/>42<\/text>/);assert.doesNotMatch(html,/\u2191 2 pts/);assert.doesNotMatch(html,/83\.12345|83 \/100/);
 });
 test('export stops before native sharing after account/visibility invalidation and reports no false completion',async()=>{
   let current=true,shares=0,resolve; const removed=[];
-  const sharing=load('lib/weeklyReportSharing.ts',{...fontMocks,'./weeklyReport':api,'./weeklyReportPresentation':presentation,
+  const sharing=load('lib/weeklyReportSharing.ts',{...fontMocks,'./scorePresentation':scorePresentation,'./weeklyReport':api,'./weeklyReportPresentation':presentation,
     'expo-file-system/legacy':{...fontMocks['expo-file-system/legacy'],deleteAsync:async uri=>removed.push(uri)},
     'expo-sharing':{isAvailableAsync:async()=>true,shareAsync:async()=>{shares++;}},
     'expo-print':{printToFileAsync:()=>new Promise(r=>resolve=r)}});
@@ -206,7 +211,7 @@ test('export stops before native sharing after account/visibility invalidation a
 
 test('export embeds existing Barlow fonts and cancels safely during font preparation', async () => {
   let html='',shared=0;
-  const sharing=load('lib/weeklyReportSharing.ts',{...fontMocks,'./weeklyReport':api,'./weeklyReportPresentation':presentation,
+  const sharing=load('lib/weeklyReportSharing.ts',{...fontMocks,'./scorePresentation':scorePresentation,'./weeklyReport':api,'./weeklyReportPresentation':presentation,
     'expo-sharing':{isAvailableAsync:async()=>true,shareAsync:async()=>shared++},
     'expo-print':{printToFileAsync:async options=>{html=options.html;return {uri:'file://test.pdf'}}}});
   await sharing.shareWeeklyDadHealthReport(report);
@@ -214,7 +219,7 @@ test('export embeds existing Barlow fonts and cancels safely during font prepara
   assert.equal(shared,1);
   let current=true,release;
   const waiting=new Promise(resolve=>release=resolve);
-  const cancelled=load('lib/weeklyReportSharing.ts',{...fontMocks,'./weeklyReport':api,'./weeklyReportPresentation':presentation,
+  const cancelled=load('lib/weeklyReportSharing.ts',{...fontMocks,'./scorePresentation':scorePresentation,'./weeklyReport':api,'./weeklyReportPresentation':presentation,
     'expo-file-system/legacy':{readAsStringAsync:()=>waiting,EncodingType:{Base64:'base64'}},
     'expo-sharing':{isAvailableAsync:async()=>true,shareAsync:async()=>assert.fail('stale sharing')},
     'expo-print':{printToFileAsync:async()=>assert.fail('stale PDF generation')}});
@@ -223,7 +228,7 @@ test('export embeds existing Barlow fonts and cancels safely during font prepara
 });
 
 test('Pro PDF contains saved total, activities, captured streak, protection and focus',()=>{
-  const sharing=load('lib/weeklyReportSharing.ts',{...fontMocks,'./weeklyReport':api,'./weeklyReportPresentation':presentation,'expo-print':{},'expo-sharing':{}});
+  const sharing=load('lib/weeklyReportSharing.ts',{...fontMocks,'./scorePresentation':scorePresentation,'./weeklyReport':api,'./weeklyReportPresentation':presentation,'expo-print':{},'expo-sharing':{}});
   const available=value=>({state:'available',value});
   const saved={...report,access:'pro',pillars:['Mind','Body','Bond'].map((name,i)=>({name,score:available(60-i*10),change:available(0)})),details:{workouts:available(12),bondSessions:available(4),checkins:available(6),
     streak:{days:available(6),protectedDates:['2026-11-10']},focus:{pillar:'bond',text:'Make time to connect.'}}};
@@ -251,6 +256,7 @@ test('rapid Save taps share once; cancelled sharing releases the guard for retry
 
 test('sheet shows loading, distinct empty states and neutral recovery; protection requires a saved date', () => {
   const Sheet=load('components/dashboard/WeeklyReportSheet.tsx',{
+    '../../lib/scorePresentation':scorePresentation,
     react:{...react,default:react},'@expo/vector-icons':{Feather:'Feather',MaterialCommunityIcons:'MaterialCommunityIcons'},
     'react-native':{...Object.fromEntries(['Modal','Pressable','ScrollView','Text','View'].map(x=>[x,x])),Platform:{OS:'ios'}},
     'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},'../../theme':{colors:{}},
@@ -278,7 +284,7 @@ test('sheet shows loading, distinct empty states and neutral recovery; protectio
 });
 
 test('PDF retains every long-content protection entry and focus last without leaking Free details', () => {
-  const sharing=load('lib/weeklyReportSharing.ts',{...fontMocks,'./weeklyReport':api,'./weeklyReportPresentation':presentation,'expo-print':{},'expo-sharing':{}});
+  const sharing=load('lib/weeklyReportSharing.ts',{...fontMocks,'./scorePresentation':scorePresentation,'./weeklyReport':api,'./weeklyReportPresentation':presentation,'expo-print':{},'expo-sharing':{}});
   const available=value=>({state:'available',value});
   const saved={...report,access:'pro',pillars:['Mind','Body','Bond'].map((name,i)=>({name,score:available(60-i*10),change:available(0)})),
     details:{workouts:available(1),bondSessions:available(1),checkins:available(1),
@@ -291,4 +297,180 @@ test('PDF retains every long-content protection entry and focus last without lea
   assert.match(html,/h1,h2,h3 \{ break-after: avoid/);assert.doesNotMatch(html,/overflow:\s*hidden|max-height/);
   const free=sharing.buildWeeklyReportHtml({...saved,access:'free'});
   assert.doesNotMatch(free,/protection-date">|90-day streak|Make time to connect|1 workout<|60 \/100|50 \/100|40 \/100/);
+});
+
+
+test('V4 PDF uses its saved scoring maximum and full progress at 95', () => {
+  const sharing = load('lib/weeklyReportSharing.ts', {
+    ...fontMocks,
+    './scorePresentation': scorePresentation,
+    './weeklyReport': api,
+    './weeklyReportPresentation': presentation,
+    'expo-print': {},
+    'expo-sharing': {},
+  });
+
+  const available = value => ({ state: 'available', value });
+
+  const saved = {
+    ...report,
+    access: 'pro',
+    scoreModelVersion: 'daily_health_70_30_95_v4:configuration',
+    totalScore: available(95),
+    pillars: ['Mind', 'Body', 'Bond'].map(name => ({
+      name,
+      score: available(95),
+      change: available(0),
+    })),
+    details: {
+      workouts: available(12),
+      bondSessions: available(4),
+      checkins: available(6),
+      streak: {
+        days: available(6),
+        protectedDates: ['2026-11-10'],
+      },
+      focus: {
+        pillar: 'bond',
+        text: 'Make time to connect.',
+      },
+    },
+  };
+
+  const before = JSON.stringify(saved);
+  const html = sharing.buildWeeklyReportHtml(saved);
+
+  assert.match(html, />95<\/text>/);
+  assert.match(html, />\/95<\/text>/);
+  assert.match(html, /95 \/95/);
+  assert.match(html, /stroke-dashoffset="0"/);
+  assert.doesNotMatch(html, />\/100<\/text>/);
+  assert.equal(JSON.stringify(saved), before);
+
+  const legacy = sharing.buildWeeklyReportHtml({
+    ...saved,
+    scoreModelVersion: null,
+  });
+
+  assert.match(legacy, />\/100<\/text>/);
+  assert.match(legacy, /95 \/100/);
+  assert.doesNotMatch(legacy, /stroke-dashoffset="0"/);
+});
+
+test('V4 Free PDF retains its maximum without exposing Pro details', () => {
+  const sharing = load('lib/weeklyReportSharing.ts', {
+    ...fontMocks,
+    './scorePresentation': scorePresentation,
+    './weeklyReport': api,
+    './weeklyReportPresentation': presentation,
+    'expo-print': {},
+    'expo-sharing': {},
+  });
+
+  const saved = {
+    ...report,
+    scoreModelVersion: 'daily_health_70_30_95_v4',
+    totalScore: { state: 'available', value: 89 },
+  };
+
+  const html = sharing.buildWeeklyReportHtml(saved);
+
+  assert.match(html, />89<\/text>/);
+  assert.match(html, />\/95<\/text>/);
+  assert.doesNotMatch(html, /987654|PRIVATE FOCUS|83 \/95/);
+});
+
+test('V4 PDF does not fabricate a score or progress for missing data', () => {
+  const sharing = load('lib/weeklyReportSharing.ts', {
+    ...fontMocks,
+    './scorePresentation': scorePresentation,
+    './weeklyReport': api,
+    './weeklyReportPresentation': presentation,
+    'expo-print': {},
+    'expo-sharing': {},
+  });
+
+  const html = sharing.buildWeeklyReportHtml({
+    ...report,
+    scoreModelVersion: 'daily_health_70_30_95_v4',
+    totalScore: { state: 'missing' },
+  });
+
+  assert.match(html, />\/95<\/text>/);
+  assert.doesNotMatch(html, />0<\/text>/);
+  assert.doesNotMatch(html, /stroke-dashoffset=/);
+});
+
+
+function renderModelAwareReport(saved) {
+  const Sheet = load('components/dashboard/WeeklyReportSheet.tsx', {
+    react: {...react, default: react},
+    '@expo/vector-icons': {
+      Feather: 'Feather',
+      MaterialCommunityIcons: 'MaterialCommunityIcons',
+    },
+    'react-native': {
+      ...Object.fromEntries(
+        ['Modal', 'Pressable', 'ScrollView', 'Text', 'View']
+          .map(name => [name, name])
+      ),
+      Platform: {OS: 'ios'},
+    },
+    'react-native-safe-area-context': {
+      SafeAreaView: 'SafeAreaView',
+    },
+    '../../theme': {colors: {}},
+    '../../lib/analytics': {trackEvent() {}},
+    '../../lib/weeklyReport': api,
+    '../../lib/weeklyReportPresentation': presentation,
+    '../../lib/scorePresentation': scorePresentation,
+    '../../lib/weeklyReportSharing': {
+      shareWeeklyDadHealthReport: async () => null,
+    },
+  }).default;
+
+  return JSON.stringify(Sheet({
+    visible: true,
+    userId: 'a',
+    report: saved,
+  }));
+}
+
+test('Weekly report sheet uses the saved model maximum', () => {
+  for (const [model, maximum] of [
+    [null, 100],
+    ['body_bond_70_30_v3', 100],
+    ['daily_health_70_30_95_v4', 95],
+    ['daily_health_70_30_95_v4:configuration', 95],
+  ]) {
+    const saved = {
+      ...report,
+      scoreModelVersion: model,
+      totalScore: {state: 'available', value: 89},
+    };
+
+    const before = JSON.stringify(saved);
+    const view = renderModelAwareReport(saved);
+
+    assert.ok(view.includes(
+      'Dad Health score 89 out of ' + maximum
+    ));
+
+    assert.equal(JSON.stringify(saved), before);
+  }
+});
+
+test('V4 Free report sheet preserves access restrictions', () => {
+  const saved = {
+    ...report,
+    access: 'free',
+    scoreModelVersion: 'daily_health_70_30_95_v4',
+    totalScore: {state: 'available', value: 95},
+  };
+
+  const view = renderModelAwareReport(saved);
+
+  assert.match(view, /Dad Health score 95 out of 95/);
+  assert.doesNotMatch(view, /987654|PRIVATE FOCUS|83.12345/);
+  assert.match(view, /See my full week/);
 });
