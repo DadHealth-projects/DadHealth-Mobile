@@ -15,6 +15,7 @@ export type DailyHealthBreakdown = {
   movement_points: number;
   sleep_points: number;
   activity_points: number;
+  score_model_version?: string | null;
 };
 
 function numeric(
@@ -99,8 +100,17 @@ export function parseDailyHealthBreakdown(
       movement_points: numeric(row.movement_points, 2),
       sleep_points: numeric(row.sleep_points, 2),
       activity_points: numeric(row.activity_points, 4),
+      score_model_version: row.score_model_version === undefined
+        ? null
+        : source(row.score_model_version),
     };
   });
+
+  if (rows.some(row =>
+    row.score_model_version !== rows[0].score_model_version
+  )) {
+    throw new Error('invalid_health_breakdown');
+  }
 
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i];
@@ -144,9 +154,33 @@ export async function getDailyHealthBreakdown(
     throw new Error('health_breakdown_session_changed');
   }
 
-  const { data, error } = await supabase.rpc(
-    'get_daily_health_breakdown'
+  let { data, error } = await supabase.rpc(
+    'get_daily_health_breakdown_v2'
   );
+
+  const missingFunction =
+    (error?.code === 'PGRST202' || error?.code === '42883') &&
+    error.message.includes('get_daily_health_breakdown_v2');
+
+  if (missingFunction) {
+    const { data: current, error: currentError } =
+      await supabase.auth.getSession();
+
+    if (
+      currentError ||
+      current.session?.user.id !== userId ||
+      generation !== getHealthSyncGeneration()
+    ) {
+      throw new Error('health_breakdown_session_changed');
+    }
+
+    const legacy = await supabase.rpc(
+      'get_daily_health_breakdown'
+    );
+
+    data = legacy.data;
+    error = legacy.error;
+  }
 
   if (error) throw error;
 

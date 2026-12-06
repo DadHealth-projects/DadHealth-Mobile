@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { isDailyHealthV4 } from '../lib/scorePresentation';
 import type { DailyHealthBreakdown as DailyRow } from '../lib/dailyHealthBreakdown';
 
 type Props = {
@@ -86,6 +87,10 @@ export default function DailyHealthBreakdown({
   const selected =
     rows.find(row => row.activity_date === selectedDate) ??
     rows[0];
+
+  const showPoints = isDailyHealthV4(
+    selected?.score_model_version
+  );
 
   return (
     <View className="gap-md border-b border-border pb-lg">
@@ -210,7 +215,9 @@ export default function DailyHealthBreakdown({
             <HealthRow
               label="Sleep"
               value={formatValue(selected.sleep_hours, ' hrs')}
-              detail={sourceLabel(selected.sleep_source)}
+              detail={showPoints
+                ? `${sourceLabel(selected.sleep_source)} · ${formatValue(selected.sleep_points)} / 2 pts`
+                : sourceLabel(selected.sleep_source)}
             />
 
             <HealthRow
@@ -232,7 +239,18 @@ export default function DailyHealthBreakdown({
             <HealthRow
               label="Combined exercise"
               value={formatValue(selected.effective_minutes, ' min')}
+              detail={showPoints
+                ? `Movement: ${formatValue(selected.movement_points)} / 2 pts`
+                : undefined}
             />
+
+            {showPoints ? (
+              <HealthRow
+                label="Daily activity contribution"
+                value={`${formatValue(selected.activity_points)} / 4 pts`}
+                detail="Counts towards your rolling 7-day Body score."
+              />
+            ) : null}
 
             <Text className="font-body text-muted-text text-[12px] leading-[18px] mt-xs">
               Exercise totals use the highest daily duration across
