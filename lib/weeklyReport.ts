@@ -1,4 +1,5 @@
 import { formatScoreTrend } from './scoreTrends';
+import { getScoreMaximum } from './scorePresentation';
 
 /**
  * Weekly Dad Health report presentation contract.
@@ -97,6 +98,7 @@ export function formatPillarChange(change: number | null): string {
 // Saved Phase A/V2 data; the legacy builder above is never used for these reads.
 export type SavedMeasurement = { state: 'available'; value: number } | { state: 'missing' | 'unavailable' };
 export type SavedWeeklyReport = {
+  scoreModelVersion?: string | null;
   access: 'free' | 'pro'; weekStart: string; weekEndExclusive: string; comparisonAvailable: boolean;
   totalScore?: SavedMeasurement;
   overallChange?: SavedMeasurement;
@@ -135,6 +137,12 @@ export function parseSavedReport(value: unknown): SavedWeeklyReport {
   if (envelope.state !== 'available' || !['free', 'pro'].includes(String(envelope.access)) || report.version !== 2
     || !isReportWeek(period.weekStart) || !isReportWeek(period.weekEndExclusive)
     || Date.parse(period.weekEndExclusive) - Date.parse(period.weekStart) !== 7 * 86400000) throw new Error('Invalid saved report');
+  const scoreModelVersion = typeof period.scoringModel === 'string'
+    && period.scoringModel.trim()
+    ? period.scoringModel
+    : null;
+  const maximum = getScoreMaximum(scoreModelVersion);
+
   if (envelope.access === 'free') {
     const totalScore: SavedMeasurement = report.totalScore === undefined
       ? { state: 'unavailable' }
@@ -142,12 +150,13 @@ export function parseSavedReport(value: unknown): SavedWeeklyReport {
 
     if (totalScore.state === 'available' &&
       (!Number.isInteger(totalScore.value) ||
-        totalScore.value < 0 || totalScore.value > 100)) {
+        totalScore.value < 0 || totalScore.value > maximum)) {
       throw new Error('Invalid overall score');
     }
 
     return {
       access: 'free',
+      scoreModelVersion,
       weekStart: period.weekStart,
       weekEndExclusive: period.weekEndExclusive,
       comparisonAvailable: false,
@@ -157,7 +166,7 @@ export function parseSavedReport(value: unknown): SavedWeeklyReport {
   }
 
   const pillars = record(report.pillars);
-  const result: SavedWeeklyReport = { access: envelope.access as 'free' | 'pro', weekStart: period.weekStart,
+  const result: SavedWeeklyReport = { scoreModelVersion, access: envelope.access as 'free' | 'pro', weekStart: period.weekStart,
     weekEndExclusive: period.weekEndExclusive,
     comparisonAvailable: record(report.comparison).state === 'available',
     comparisonReason: typeof record(report.comparison).reason === 'string' ? record(report.comparison).reason as string : undefined,
@@ -167,19 +176,32 @@ export function parseSavedReport(value: unknown): SavedWeeklyReport {
       : savedMeasurement(report.totalScore),
     pillars: (['Mind', 'Body', 'Bond'] as const).map(name => {
       const p = record(pillars[name.toLowerCase()]);
-      return { name, score: savedMeasurement(p.score), change: savedMeasurement(p.changePoints),
+      const score = savedMeasurement(p.score);
+      const change = savedMeasurement(p.changePoints);
+
+      if (score.state === 'available' &&
+          (score.value < 0 || score.value > maximum)) {
+        throw new Error('Invalid pillar score');
+      }
+
+      if (change.state === 'available' &&
+          Math.abs(change.value) > maximum) {
+        throw new Error('Invalid pillar change');
+      }
+
+      return { name, score, change,
         trendMessage: p.trendMessage === 'Building first 7 day trend' ? p.trendMessage : null };
     }) };
   if (
     result.overallChange?.state === 'available' &&
-    (!Number.isInteger(result.overallChange.value) || Math.abs(result.overallChange.value) > 100)
+    (!Number.isInteger(result.overallChange.value) || Math.abs(result.overallChange.value) > maximum)
   ) throw new Error('Invalid overall change');
   if (
     result.totalScore?.state === 'available' &&
     (
       !Number.isInteger(result.totalScore.value) ||
       result.totalScore.value < 0 ||
-      result.totalScore.value > 100
+      result.totalScore.value > maximum
     )
   ) {
     throw new Error('Invalid overall score');

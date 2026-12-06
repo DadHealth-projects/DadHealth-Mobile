@@ -5,6 +5,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { Barlow_400Regular } from '@expo-google-fonts/barlow';
 import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed';
 import { reportDates, type SavedWeeklyReport } from './weeklyReport';
+import { getScoreMaximum, getScoreProgress } from './scorePresentation';
 import { displayReportValue, reportHeadline, reportChange, overallReportChange, reportFocus, reportActivity, reportProtection, reportStreakLabel } from './weeklyReportPresentation';
 
 function escapeHtml(value: unknown): string {
@@ -18,9 +19,11 @@ export function buildWeeklyReportHtml(report: SavedWeeklyReport, fontCss = ''): 
   const dates = reportDates(report.weekStart, report.weekEndExclusive);
   const total = report.totalScore?.state === 'available' ? report.totalScore.value : null;
   const overall = overallReportChange(report);
+  const maximum = getScoreMaximum(report.scoreModelVersion);
+  const progress = getScoreProgress(total, report.scoreModelVersion);
   const circumference = 2 * Math.PI * 52;
   const pillars = report.pillars.map(p => `<tr><th>${escapeHtml(p.name)}</th>
-    ${report.access === 'pro' ? `<td>${displayReportValue(p.score)} /100</td>` : ''}
+    ${report.access === 'pro' ? `<td>${displayReportValue(p.score)} /${maximum}</td>` : ''}
     <td>${escapeHtml(reportChange(report, p.change))}</td></tr>`).join('');
   const activities = details ? [
     reportActivity(details.workouts, 'workout', 'workouts'),
@@ -56,9 +59,9 @@ export function buildWeeklyReportHtml(report: SavedWeeklyReport, fontCss = ''): 
     <div class="card hero"><div class="circle">
       <svg width="150" height="150" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
         <circle cx="60" cy="60" r="52" stroke="#303030" stroke-width="9" fill="none"/>
-        ${total === null ? '' : `<circle cx="60" cy="60" r="52" stroke="#C8F55A" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="${circumference} ${circumference}" stroke-dashoffset="${circumference * (1 - total / 100)}" transform="rotate(-90 60 60)"/>`}
+        ${total === null ? '' : `<circle cx="60" cy="60" r="52" stroke="#C8F55A" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="${circumference} ${circumference}" stroke-dashoffset="${circumference * (1 - progress / 100)}" transform="rotate(-90 60 60)"/>`}
         <text x="60" y="65" text-anchor="middle" fill="#FFFFFF" font-size="36" font-weight="bold">${displayReportValue(report.totalScore)}</text>
-        <text x="60" y="84" text-anchor="middle" fill="#FFFFFF" font-size="12">/100</text>
+        <text x="60" y="84" text-anchor="middle" fill="#FFFFFF" font-size="12">/${maximum}</text>
       </svg></div><div class="hero-copy"><h3>Dad Health score</h3>
       ${overall ? `<p class="change ${report.overallChange?.state === 'available' && report.overallChange.value > 0 ? 'rise' : ''}">${escapeHtml(overall)}</p>` : ''}</div></div>
             ${report.access === 'pro' ? `<div class="card"><table><tbody>${pillars}</tbody></table></div>` : ''}
