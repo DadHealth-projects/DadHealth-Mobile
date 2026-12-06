@@ -1,4 +1,3 @@
-import { FormScrollView as ScrollView, FormKeyboardAvoidingView as KeyboardAvoidingView } from '../../components/FormKeyboard';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -10,11 +9,14 @@ import {
   Keyboard,
   Platform,
   ActivityIndicator,
+  ScrollView,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather, Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '../../contexts/AuthContext';
+import { supabase } from '../../lib/supabase';
 import {
   biometricLogin,
   getBiometricLabel,
@@ -31,7 +33,8 @@ type LoadingKind =
   | 'apple'
   | 'google'
   | 'signup'
-  | 'reset';
+  | 'reset'
+  | 'resend';
 
 /**
  * A provider / biometric sign-in button. Shares one outline style so Face ID,
@@ -75,14 +78,34 @@ export default function LoginScreen() {
   signIn,
   signUp,
   resetPassword,
-  pendingBiometricEnrollment,
 } = useAuth();
   const navigation = useNavigation<any>();
 
   const [isCreatingAccount, setIsCreatingAccount] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [resendUntil, setResendUntil] = useState(0);
+  const [resendSeconds, setResendSeconds] = useState(0);
+  const resendUntilRef = useRef(0);
+
+  useEffect(() => {
+    const update = () => {
+      setResendSeconds(
+        Math.max(0, Math.ceil((resendUntil - Date.now()) / 1000))
+      );
+    };
+
+    update();
+
+    if (resendUntil <= Date.now()) return;
+
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [resendUntil]);
+  const authRequestActive = useRef(false);
   const passwordInputRef = useRef<TextInputInstance>(null);
 
   const [loading, setLoading] = useState<null | LoadingKind>(null);
@@ -122,61 +145,80 @@ export default function LoginScreen() {
   if (info) setInfo(null);
 }, [email, password, fullName]);
 
-  const validate = (): boolean => {
-    if (!email.trim()) {
-      setError('Enter your email.');
+  const validateEmail = (): boolean => {
+    const address = email.trim();
+
+    if (!address) {
+      setEmailError('Please enter your email address.');
       return false;
     }
 
-    if (!email.includes('@')) {
-      setError('Enter a valid email address.');
+    if (
+      address.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)
+    ) {
+      setEmailError('Please enter a valid email address.');
       return false;
     }
 
-    if (!password.trim()) {
-      setError('Enter your password.');
+    setEmailError(null);
+    return true;
+  };
+
+  const validate = (registration = false): boolean => {
+    if (!validateEmail()) return false;
+
+    if (password.length === 0) {
+      setError('Please enter your password.');
+      return false;
+    }
+
+    if (registration && Array.from(password).length < 15) {
+      setError('Use at least 15 characters for your password.');
       return false;
     }
 
     return true;
   };
 
+  const beginRequest = (kind: LoadingKind): boolean => {
+    if (authRequestActive.current) return false;
+    authRequestActive.current = true;
+    setError(null);
+    setInfo(null);
+    setShowPassword(false);
+    setLoading(kind);
+    return true;
+  };
+
+  const finishRequest = () => {
+    authRequestActive.current = false;
+    setLoading(null);
+  };
 
   const handleSignIn = async () => {
     if (!validate()) return;
 
-    setLoading('in');
-    setError(null);
+    if (!beginRequest('in')) return;
 
     try {
       const { error } = await signIn(email, password);
 
       if (error) {
-        if (
-          error.toLowerCase().includes('invalid login') ||
-          error.toLowerCase().includes('invalid_credentials') ||
-          error.toLowerCase().includes('invalid credentials')
-        ) {
-          setError('Incorrect email or password.');
-        } else {
-          setError('We could not sign you in. Please try again.');
-        }
-
+        setError(error);
         return;
       }
 
-      // No biometric prompt? Close the Login screen and let auth state drive navigation.
-      if (!pendingBiometricEnrollment) {
-        if (navigation.canGoBack()) navigation.goBack();
-      }
+      if (navigation.canGoBack()) navigation.goBack();
+    } catch {
+      setError('Something went wrong. Please try again.');
     } finally {
-      setLoading(null);
+      finishRequest();
     }
   };
 
   const handleBiometric = async () => {
-    setLoading('bio');
-    setError(null);
+    if (!beginRequest('bio')) return;
 
     try {
       const result = await biometricLogin();
@@ -187,17 +229,19 @@ export default function LoginScreen() {
       }
 
       if (navigation.canGoBack()) navigation.goBack();
+    } catch {
+      setError('Something went wrong. Please try again.');
     } finally {
-      setLoading(null);
+      finishRequest();
     }
   };
 
   const handleApple = async () => {
-    setLoading('apple');
-    setError(null);
+    if (!beginRequest('apple')) return;
 
     try {
-      const { error } = await signInWithApple();
+      const { error, cancelled } = await signInWithApple();
+      if (cancelled) return;
 
       if (error) {
         setError(error);
@@ -205,90 +249,141 @@ export default function LoginScreen() {
       }
 
       if (navigation.canGoBack()) navigation.goBack();
+    } catch {
+      setError('Something went wrong. Please try again.');
     } finally {
-      setLoading(null);
+      finishRequest();
     }
   };
 
   const handleGoogle = async () => {
-    setLoading('google');
-    setError(null);
+    if (!beginRequest('google')) return;
 
     try {
-      const { error } = await signInWithGoogle();
+      const { error, cancelled } = await signInWithGoogle();
+      if (cancelled) return;
 
       if (error) {
-        setError('Google sign-in could not be completed. Please try again.');
+        setError(error);
         return;
       }
 
       if (navigation.canGoBack()) navigation.goBack();
+    } catch {
+      setError('Something went wrong. Please try again.');
     } finally {
-      setLoading(null);
+      finishRequest();
     }
   };
 
   const handleForgotPassword = async () => {
-  if (!email.trim() || !email.includes('@')) {
-    setError('Enter your email to reset your password.');
-    return;
-  }
-
-  setError(null);
-  setInfo(null);
-  setLoading('reset');
+  if (!validateEmail()) return;
+  if (!beginRequest('reset')) return;
 
   try {
     const { error: err } = await resetPassword(email);
 
     if (err) {
-      setError('We could not send the reset email. Please try again.');
+      setError(err);
       return;
     }
 
-    setInfo('Password reset link sent. Check your email.');
+    setInfo("If an account exists with this email, we'll send password reset instructions.");
+  } catch {
+    setError('Something went wrong. Please try again.');
   } finally {
-    setLoading(null);
+    finishRequest();
   }
 };
+
+  const startResendCooldown = () => {
+    const until = Date.now() + 60000;
+    resendUntilRef.current = until;
+    setResendUntil(until);
+    setResendSeconds(60);
+  };
+
+  const handleResendVerification = async () => {
+    if (Date.now() < resendUntilRef.current) return;
+    if (!validateEmail()) return;
+    if (!beginRequest('resend')) return;
+
+    startResendCooldown();
+
+    try {
+      const { error: resendError } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+      });
+
+      if (resendError?.status === 429) {
+        setError('Too many requests. Please wait and try again.');
+        return;
+      }
+
+      if (
+        resendError?.name === 'AuthRetryableFetchError' ||
+        (resendError?.status ?? 0) >= 500
+      ) {
+        setError('Unable to send email right now. Please try again later.');
+        return;
+      }
+
+      setInfo(
+        'If your email needs verification, check your inbox and spam folder for instructions.'
+      );
+    } catch {
+      setError('Unable to process your request. Please try again.');
+    } finally {
+      finishRequest();
+    }
+  };
 
   const handleCreateAccount = async () => {
   if (!fullName.trim()) {
     setError('Enter your name.');
     return;
   }
-  if (!validate()) return;
-
-  setError(null);
-  setInfo(null);
-  setLoading('signup');
+  if (!validate(true)) return;
+  if (!beginRequest('signup')) return;
 
   try {
-    const { error: err } = await signUp(email, password, fullName.trim());
+    const { error: err, authenticated } = await signUp(email, password, fullName.trim());
 
     if (err) {
-      setError('We could not create your account. Please try again.');
+      setError(err);
       return;
     }
 
-    setInfo('Account created. Check your email to confirm, then sign in.');
+    if (authenticated) {
+      if (navigation.canGoBack()) navigation.goBack();
+      return;
+    }
+
+    startResendCooldown();
+    setInfo('Check your email for instructions to continue.');
+  } catch {
+    setError('Something went wrong. Please try again.');
   } finally {
-    setLoading(null);
+    finishRequest();
   }
 };
 
   const busy = loading !== null;
 
   const switchAuthMode = () => {
+    if (authRequestActive.current) return;
+    setShowPassword(false);
     Keyboard.dismiss();
     setError(null);
     setInfo(null);
     setPassword('');
+    setEmailError(null);
     setIsCreatingAccount(previous => !previous);
   };
 
   const handleSubmit = () => {
-    if (busy) return;
+    if (authRequestActive.current) return;
     void (isCreatingAccount ? handleCreateAccount() : handleSignIn());
   };
 
@@ -296,17 +391,28 @@ export default function LoginScreen() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.dark }}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'android' ? 'height' : undefined}
+        enabled={Platform.OS === 'android'}
       >
         <ScrollView
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="none"
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+          style={{ flex: 1 }}
           showsVerticalScrollIndicator={false}
           contentContainerClassName="grow justify-center px-lg py-xl"
         >
           {/* Close (X) — dismisses the modal, returning to where it was opened. */}
           <View className="flex-row justify-end mb-lg">
             <Pressable
-              onPress={() => { if (navigation.canGoBack()) navigation.goBack(); }}
+              onPress={() => {
+                if (!authRequestActive.current && navigation.canGoBack()) {
+                  navigation.goBack();
+                }
+              }}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel="Close login"
               hitSlop={8}
               className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"
             >
@@ -398,38 +504,101 @@ export default function LoginScreen() {
 
           <TextInput
             value={email}
-            onChangeText={setEmail}
+            onChangeText={value => {
+              setEmail(value);
+              setEmailError(null);
+            }}
+            onBlur={() => {
+              if (email.trim()) validateEmail();
+            }}
             placeholder="you@example.com"
             placeholderTextColor={colors.tertiaryText}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="email-address"
-            textContentType="emailAddress"
+            textContentType={Platform.OS === 'ios' ? 'username' : undefined}
+            autoComplete={Platform.OS === 'android' ? 'username' : undefined}
             returnKeyType="next"
-            onSubmitEditing={() => passwordInputRef.current?.focus()}
+            onSubmitEditing={() => {
+              if (validateEmail()) passwordInputRef.current?.focus();
+            }}
             editable={!busy}
             className="bg-muted/40 border border-border rounded-button px-md py-md text-white text-[16px] font-body focus:border-lime mb-md"
           />
+
+          {emailError && (
+            <Text
+              accessibilityLiveRegion="polite"
+              className="font-body text-[#F87171] text-[13px] leading-[18px] mb-md"
+            >
+              {emailError}
+            </Text>
+          )}
 
           {/* Password */}
           <Text className="font-heading-semibold text-muted-text text-[12px] tracking-label uppercase mb-sm">
             {isCreatingAccount ? 'Create Password' : 'Password'}
           </Text>
 
-          <TextInput
-            ref={passwordInputRef}
-            value={password}
-            onChangeText={setPassword}
-            placeholder="••••••••"
-            placeholderTextColor={colors.tertiaryText}
-            secureTextEntry
-            autoCapitalize="none"
-            textContentType={isCreatingAccount ? "newPassword" : "password"}
-            returnKeyType="done"
-            onSubmitEditing={() => { Keyboard.dismiss(); handleSubmit(); }}
-            editable={!busy}
-            className="bg-muted/40 border border-border rounded-button px-md py-md text-white text-[16px] font-body focus:border-lime"
-          />
+          <View className="flex-row items-center bg-muted/40 border border-border rounded-button">
+            <TextInput
+              ref={passwordInputRef}
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Enter password"
+              placeholderTextColor={colors.tertiaryText}
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={false}
+              textContentType={Platform.OS === 'ios'
+                ? (isCreatingAccount ? 'newPassword' : 'password')
+                : undefined}
+              autoComplete={Platform.OS === 'android'
+                ? (isCreatingAccount ? 'new-password' : 'current-password')
+                : undefined}
+              accessibilityLabel={isCreatingAccount ? 'Create password' : 'Password'}
+              returnKeyType="done"
+              onSubmitEditing={() => { Keyboard.dismiss(); handleSubmit(); }}
+              editable={!busy}
+              className="flex-1 px-md py-md text-white text-[16px] font-body"
+            />
+            <Pressable
+              onPress={() => setShowPassword(previous => !previous)}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+              className="h-[44px] w-[48px] items-center justify-center"
+            >
+              <Feather
+                name={showPassword ? 'eye-off' : 'eye'}
+                size={20}
+                color={colors.text}
+              />
+            </Pressable>
+          </View>
+
+          {isCreatingAccount && (
+            <Text className="font-body text-muted-text text-[12px] leading-[18px] mt-sm">
+              Use at least 15 characters. A long, unique passphrase works well.
+            </Text>
+          )}
+
+          <Pressable
+            onPress={handleResendVerification}
+            disabled={busy || resendSeconds > 0}
+            accessibilityRole="button"
+            accessibilityLabel="Resend verification email"
+            className="py-sm"
+          >
+            <Text className="font-body text-muted-text text-[13px] text-right">
+              {loading === 'resend'
+                ? 'Sending...'
+                : resendSeconds > 0
+                  ? `Resend verification email in ${resendSeconds}s`
+                  : 'Resend verification email'}
+            </Text>
+          </Pressable>
 
           {/* Forgot Password */}
           {!isCreatingAccount && (

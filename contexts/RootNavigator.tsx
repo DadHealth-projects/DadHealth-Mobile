@@ -60,7 +60,7 @@ export default function RootNavigator({
       ) : (
         <>
           <AppNavigator
-            key={isOnboarding ? 'onboarding' : 'tabs'}
+            key={`${session.user.id}:${isOnboarding ? 'onboarding' : 'tabs'}`}
             initialRouteName={isOnboarding ? 'Welcome' : 'Tabs'}
           />
           <DeepLinkManager navigationRef={navigationRef} />
