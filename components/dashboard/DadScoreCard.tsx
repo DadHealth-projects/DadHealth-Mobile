@@ -1,6 +1,12 @@
 import React, { memo, useEffect, useRef } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import {
+  getScoreMaximum,
+  getScoreBand,
+  getScoreProgress,
+  isDailyHealthV4,
+} from '../../lib/scorePresentation';
 import { formatScoreTrend } from '../../lib/scoreTrends';
 import { trackEvent } from '../../lib/analytics';
 
@@ -18,6 +24,7 @@ type DadScoreCardProps = {
   items: ScoreItem[];
   title?: string;
   scoreLabel?: string;
+  scoreModelVersion?: string | null;
   scoreUnavailable?: boolean;
   baselineBuilding?: boolean;
   ring?: boolean;
@@ -41,6 +48,7 @@ function DadScoreCard({
   items,
   title = "This week's health",
   scoreLabel = 'Dad Score',
+  scoreModelVersion,
   scoreUnavailable = false,
   baselineBuilding = false,
   ring = true,
@@ -60,6 +68,14 @@ function DadScoreCard({
 }: DadScoreCardProps) {
   const { width: windowWidth } = useWindowDimensions();
   const compactWidth = windowWidth < 360;
+  const isV4 = isDailyHealthV4(scoreModelVersion);
+  const maximum = getScoreMaximum(scoreModelVersion);
+  const band = isV4 && !scoreUnavailable && !lockedValues
+    ? getScoreBand(score)
+    : null;
+  const displayedScoreLabel = isV4
+    ? `of ${maximum}`
+    : scoreLabel;
   const scoreRingSize = compactWidth ? 108 : 120;
   const ringScoreFontSize = compactWidth ? 46 : 52;
   const pillarLabelClass = compactWidth ? 'text-[12px]' : 'text-[13px]';
@@ -91,7 +107,7 @@ function DadScoreCard({
             </Text>
 
             <Text adjustsFontSizeToFit numberOfLines={1} className="font-heading-bold text-dark/75 text-[11px] tracking-[1.5px] uppercase">
-              {scoreLabel}
+              {displayedScoreLabel}
             </Text>
           </View>
         ) : (
@@ -100,7 +116,7 @@ function DadScoreCard({
               {lockedValues ? <Feather name="lock" size={28} color="#080808" /> : scoreUnavailable ? '—' : score ?? missingScore}
             </Text>
             <Text className="font-heading-bold text-dark/75 text-[11px] tracking-[1.5px] uppercase">
-              {scoreLabel}
+              {displayedScoreLabel}
             </Text>
           </View>
         )}
@@ -117,7 +133,7 @@ function DadScoreCard({
             <>
           {title ? (
             <Text className="font-heading-bold text-dark text-[14px] uppercase tracking-[0.5px] mb-md">
-              {title}
+              {title}{band ? ` · ${band}` : ''}
             </Text>
           ) : null}
 
@@ -126,7 +142,7 @@ function DadScoreCard({
             // Scores show from day one; week-on-week trends and the comparison-based
             // warning wait for the server's baseline.
             const showTrend = !baselineBuilding && (item.trend != null || item.showNeutralTrend);
-            const showWarning = !baselineBuilding && item.warning;
+            const showWarning = !baselineBuilding && item.warning && !scoreUnavailable && !lockedValues;
             return (
             <View
               key={item.label}
@@ -160,7 +176,7 @@ function DadScoreCard({
                 ) : (
                   <View className="flex-row items-center gap-xs">
                     <Text className="font-heading-bold text-dark/75 text-[11px]">
-                      {item.value}%
+                      {item.value}{isV4 ? '' : '%'}
                     </Text>
                     {showTrend && !scoreUnavailable ? (
                       <Text className="font-heading-bold text-dark text-[11px]">
@@ -172,11 +188,11 @@ function DadScoreCard({
               </View>
 
               <View className="h-[5px] rounded-full bg-dark/10 overflow-hidden">
-                {item.value !== null && !scoreUnavailable ? (
+                {item.value !== null && !scoreUnavailable && !lockedValues ? (
                   <View
                     className="h-full rounded-full bg-dark"
                     style={{
-                      width: `${Math.max(0, Math.min(100, item.value))}%`,
+                      width: `${getScoreProgress(item.value, scoreModelVersion)}%`,
                     }}
                   />
                 ) : null}
@@ -188,7 +204,11 @@ function DadScoreCard({
         </View>
       </View>
 
-      {!scoreUnavailable && baselineBuilding ? (
+      {scoreUnavailable ? (
+        <Text accessibilityLiveRegion="polite" className="font-heading-bold text-dark/70 text-[14px] leading-[20px] mt-sm text-center">
+          Dad Health Score unavailable. Pull to refresh.
+        </Text>
+      ) : baselineBuilding && !lockedValues ? (
         <Text accessibilityLiveRegion="polite" className="font-heading-bold text-dark/70 text-[14px] leading-[20px] tracking-label uppercase mt-sm text-center">
           Building first 7 day trend
         </Text>
