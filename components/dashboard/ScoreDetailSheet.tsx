@@ -84,7 +84,7 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVe
   const reportStats = report.report ? [
     [String(report.report.workouts), 'Workouts'],
     [String(report.report.journal), 'Journal entries'],
-    [String(report.report.dadDates), 'Dad Days'],
+    [String(report.report.dadDates), 'Dad Days searches'],
     [report.report.avgSleep == null ? '—' : `${report.report.avgSleep}h`, 'Avg sleep'],
     [String(report.report.streak), 'Day streak'],
     [report.report.avgMood ?? '—', 'Avg mood'],

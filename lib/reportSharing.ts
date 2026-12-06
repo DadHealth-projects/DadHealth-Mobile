@@ -36,7 +36,7 @@ function buildReportTable(month: string, score: number, report?: ProgressReport 
     ...(report ? [
       ['Workouts', String(report.workouts)],
       ['Journal entries', String(report.journal)],
-      ['Dad dates', String(report.dadDates)],
+      ['Dad Days searches', String(report.dadDates)],
       ['Average sleep', report.avgSleep == null ? 'Not available' : `${report.avgSleep}h`],
       ['Day streak', String(report.streak)],
       ['Average mood', report.avgMood ?? 'Not available'],
@@ -57,7 +57,7 @@ function buildReportHtml(month: string, score: number, report?: ProgressReport |
   const rows = report ? [
     ['Workouts', String(report.workouts)],
     ['Journal entries', String(report.journal)],
-    ['Dad dates', String(report.dadDates)],
+    ['Dad Days searches', String(report.dadDates)],
     ['Average sleep', report.avgSleep == null ? 'Not available' : `${report.avgSleep}h`],
     ['Day streak', String(report.streak)],
     ['Average mood', report.avgMood ?? 'Not available'],
