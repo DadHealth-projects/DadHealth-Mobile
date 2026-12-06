@@ -11,6 +11,7 @@ import { useProgressReport } from '../../hooks/useProgressReport';
 import { useDadScoreHistory } from '../../hooks/useDadScoreHistory';
 import { PRO_MOMENTS, proScoreTease } from '../../lib/proMoments';
 import { shareDadHealthReport } from '../../lib/reportSharing';
+import { getScoreMaximum, isDailyHealthV4 } from '../../lib/scorePresentation';
 import { colors } from '../../theme';
 import { trackEvent } from '../../lib/analytics';
 
@@ -18,6 +19,7 @@ type Props = {
   visible: boolean;
   onClose: () => void;
   score: number | null;
+  scoreModelVersion?: string | null;
   scoreUnavailable?: boolean;
   baselineBuilding?: boolean;
   items: ScoreItem[];
@@ -28,11 +30,40 @@ type Props = {
   onDismiss?: () => void;
 };
 
-export default function ScoreDetailSheet({ visible, onClose, score, scoreUnavailable = false, baselineBuilding = false, items, isPro, entitlementKnown = true, userId, onUpgrade, onDismiss }: Props) {
+export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVersion, scoreUnavailable = false, baselineBuilding = false, items, isPro, entitlementKnown = true, userId, onUpgrade, onDismiss }: Props) {
+  const isV4 = isDailyHealthV4(scoreModelVersion);
   const sheetUserId = visible ? userId : undefined;
   const report = useProgressReport(sheetUserId, isPro);
   const badgeData = useProgressBadges(sheetUserId);
   const history = useDadScoreHistory(isPro ? sheetUserId : undefined);
+  const historyGroups = useMemo(() => {
+    const groups = new Map<string, typeof history.points>();
+
+    for (const point of history.historicalPoints ?? []) {
+      const model = point.score_model_version ?? 'legacy';
+      const group = groups.get(model) ?? [];
+      group.push(point);
+      groups.set(model, group);
+    }
+
+    const previous = Array.from(groups.entries()).reverse();
+
+    return [
+      ...(history.points.length > 0 ? [{
+        key: 'current',
+        label: 'Current scoring model',
+        points: history.points,
+      }] : []),
+      ...previous.map(([model, points], index) => ({
+        key: `previous-${model}`,
+        label: previous.length === 1
+          ? 'Previous scoring model'
+          : `Previous scoring model ${index + 1}`,
+        points,
+      })),
+    ];
+  }, [history.points, history.historicalPoints]);
+
   const [shareMessage, setShareMessage] = useState<string | null>(null);
   const lockViewed = useRef(false);
   useEffect(() => {
@@ -64,7 +95,17 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreUnavail
       setShareMessage('Your monthly report is not available yet.');
       return;
     }
-    setShareMessage(await shareDadHealthReport(month, score ?? 0, isPro ? report.report : null));
+    if (scoreUnavailable || score === null || !Number.isFinite(score)) {
+      setShareMessage('Your Dad Health Score is unavailable right now. Please try again.');
+      return;
+    }
+
+    setShareMessage(await shareDadHealthReport(
+      month,
+      score,
+      isPro ? report.report : null,
+      scoreModelVersion
+    ));
   };
 
   return (
@@ -83,13 +124,19 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreUnavail
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-lg pb-xl gap-lg">
-            <DadScoreCard score={score} scoreUnavailable={scoreUnavailable} baselineBuilding={baselineBuilding} items={items} missingScore="—" title="Dad Health Score" scoreLabel="of 100" compactBottom />
+            <DadScoreCard score={score} scoreUnavailable={scoreUnavailable} baselineBuilding={baselineBuilding} items={items} scoreModelVersion={scoreModelVersion} missingScore="—" title="Dad Health Score" scoreLabel="of 100" compactBottom />
 
             <View>
               <SectionHeader title="What feeds each pillar" className="mb-sm" />
-              <PillarSource name="Mind" detail="Daily mood and stress check-ins, journal entries and manual Mind activity logs." />
-              <PillarSource name="Body" detail="Workout sessions, manual Body activity logs, sleep and connected activity." />
-              <PillarSource name="Bond" detail="Manual Bond activity logs, journaling and completed Present Dad sessions." />
+              <PillarSource name="Mind" detail={isV4
+                  ? "Daily check-ins, Mind Reset, journaling and Mind activities."
+                  : "Daily mood and stress check-ins, journal entries and manual Mind activity logs."} />
+              <PillarSource name="Body" detail={isV4
+                  ? "Daily check-ins, movement, exercise and sleep."
+                  : "Workout sessions, manual Body activity logs, sleep and connected activity."} />
+              <PillarSource name="Bond" detail={isV4
+                  ? "Daily check-ins, Bond activities, journaling and completed Present Dad sessions."
+                  : "Manual Bond activity logs, journaling and completed Present Dad sessions."} />
             </View>
 
             {!isPro && entitlementKnown ? <View className="border-y border-border py-md">
@@ -108,15 +155,31 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreUnavail
             <View>
               <SectionHeader title="Score trends" className="mb-sm" />
               {isPro ? (
-                history.loading ? <ScoreTrendsSkeleton /> : history.error ? <Text className="font-body text-muted-text text-[14px]">Your score history is unavailable right now. Please try again.</Text> : history.points.length > 0 ? (
-                  <View className="h-[90px] flex-row items-end justify-between gap-xs border-b border-border pb-xs">
-                    {history.points.slice(-8).map((point) => (
-                      <View key={point.week_start} className="flex-1 items-center justify-end gap-xs">
-                        <Text className="font-heading-bold text-lime text-[9px]">{point.total_score}</Text>
-                        <View className="w-full max-w-[22px] rounded-t-[3px] bg-lime" style={{ height: Math.max(6, Math.round(point.total_score * 0.65)) }} />
-                        <Text className="font-heading-bold text-muted-text text-[8px]">{formatWeek(point.week_start)}</Text>
+                history.loading ? <ScoreTrendsSkeleton /> : history.error ? <Text className="font-body text-muted-text text-[14px]">Your score history is unavailable right now. Please try again.</Text> : historyGroups.length > 0 ? (
+                  <View className="gap-md">
+                    {historyGroups.map((group) => (
+                      <View key={group.key}>
+                        {(history.historicalPoints?.length ?? 0) > 0 ? (
+                          <Text className="font-body text-muted-text text-[12px] mb-xs">
+                            {group.label}
+                          </Text>
+                        ) : null}
+                        <View className="h-[90px] flex-row items-end justify-between gap-xs border-b border-border pb-xs">
+                          {group.points.slice(-8).map((point) => (
+                            <View key={point.week_start} accessible accessibilityLabel={`${formatWeek(point.week_start)}, score ${point.total_score} out of ${getScoreMaximum(point.score_model_version)}`} className="flex-1 items-center justify-end gap-xs">
+                              <Text className="font-heading-bold text-lime text-[9px]">{point.total_score}/{getScoreMaximum(point.score_model_version)}</Text>
+                              <View className="w-full max-w-[22px] rounded-t-[3px] bg-lime" style={{ height: Math.max(6, Math.round(Math.min(1, Math.max(0, point.total_score / getScoreMaximum(point.score_model_version))) * 65)) }} />
+                              <Text className="font-heading-bold text-muted-text text-[8px]">{formatWeek(point.week_start)}</Text>
+                            </View>
+                          ))}
+                        </View>
                       </View>
                     ))}
+                    {(history.historicalPoints?.length ?? 0) > 0 ? (
+                      <Text className="font-body text-muted-text text-[12px]">
+                        Earlier scores use previous scoring models and are shown separately.
+                      </Text>
+                    ) : null}
                   </View>
                 ) : <Text className="font-body text-muted-text text-[14px]">Your score history will appear after you have a week with logged activity.</Text>
               ) : entitlementKnown ? <LockedPreview title="See your score history" onUpgrade={onUpgrade} /> : null}

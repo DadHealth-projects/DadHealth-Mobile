@@ -4,6 +4,7 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../../theme';
+import { getScoreMaximum, getScoreProgress } from '../../lib/scorePresentation';
 import { trackEvent } from '../../lib/analytics';
 import { displayReportValue, reportHeadline, reportChange, overallReportChange, reportFocus, reportProtection, reportStreakLabel, type ReportFocusPillar } from '../../lib/weeklyReportPresentation';
 import { reportDates, type SavedWeeklyReport } from '../../lib/weeklyReport';
@@ -76,6 +77,7 @@ export default function WeeklyReportSheet({ visible, report, loading, empty, emp
   const focus = report ? reportFocus(report) : null;
   const total = report?.totalScore?.state === 'available' ? report.totalScore.value : null;
   const overall = report ? overallReportChange(report) : null;
+  const maximum = getScoreMaximum(report?.scoreModelVersion);
   return <Modal visible={visible} transparent animationType={Platform.OS === 'ios' ? 'slide' : 'none'}
     onRequestClose={onClose} onDismiss={onDismiss} onShow={onShow}>
     <View className="flex-1 justify-end bg-black/55">
@@ -129,10 +131,10 @@ export default function WeeklyReportSheet({ visible, report, loading, empty, emp
               {headline?.body ? <Text className="font-body text-white text-[14px] leading-[20px]">{headline.body}</Text> : null}
             </View> : null}
             <View className="rounded-[24px] bg-card p-md flex-row items-center gap-md">
-              <View className="w-[120px] h-[120px] items-center justify-center" accessibilityLabel={`Dad Health score ${displayReportValue(report.totalScore)} out of 100`}>
-                <ReportRing score={total} />
+              <View className="w-[120px] h-[120px] items-center justify-center" accessibilityLabel={`Dad Health score ${displayReportValue(report.totalScore)} out of ${maximum}`}>
+                <ReportRing score={total} scoreModelVersion={report.scoreModelVersion} />
                 <Text numberOfLines={1} adjustsFontSizeToFit className="font-heading text-white text-[52px] leading-[52px]">{displayReportValue(report.totalScore)}</Text>
-                <Text className="font-heading-bold text-white text-[11px] tracking-[1.5px] uppercase">/100</Text>
+                <Text className="font-heading-bold text-white text-[11px] tracking-[1.5px] uppercase">/{maximum}</Text>
               </View>
               <View className="flex-1 gap-sm">
                 <Text className="font-heading-bold text-white text-[14px] uppercase tracking-[1px]">Dad Health score</Text>
@@ -143,7 +145,7 @@ export default function WeeklyReportSheet({ visible, report, loading, empty, emp
               {report.pillars.map(pillar => { const change = reportChange(report, pillar.change); return <View key={pillar.name}
                 className="flex-row items-center gap-md py-md border-b border-border">
                 <Text className="font-heading-bold text-white text-[13px] uppercase flex-1">{pillar.name}</Text>
-                {report.access === 'pro' ? <Text className="font-heading-bold text-white text-[18px]">{displayReportValue(pillar.score)}<Text className="font-body text-[11px]"> /100</Text></Text> : null}
+                {report.access === 'pro' ? <Text className="font-heading-bold text-white text-[18px]">{displayReportValue(pillar.score)}<Text className="font-body text-[11px]"> /{maximum}</Text></Text> : null}
                 {change ? <Text className="font-body-semibold text-[14px]" style={{ color: pillar.change.state === 'available' && pillar.change.value > 0 ? colors.lime : colors.text }}>{change}</Text> : null}
               </View>; })}
             </View> : null}
@@ -206,8 +208,11 @@ export default function WeeklyReportSheet({ visible, report, loading, empty, emp
 }
 
 /** Two clipped native semicircles; no new native dependency or score calculation. */
-function ReportRing({ score }: { score: number | null }) {
-  const degrees = score === null ? 0 : score * 3.6;
+function ReportRing({ score, scoreModelVersion }: {
+  score: number | null;
+  scoreModelVersion?: string | null;
+}) {
+  const degrees = getScoreProgress(score, scoreModelVersion) * 3.6;
   return <View pointerEvents="none" accessible={false} style={{ position: 'absolute', width: 120, height: 120 }}>
     <View style={{ position: 'absolute', width: 120, height: 120, borderRadius: 60, borderWidth: 9, borderColor: colors.border }} />
     {degrees > 0 ? <>
