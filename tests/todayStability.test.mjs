@@ -127,3 +127,86 @@ test('Free weekly-report entry opens saved reports without substituting Today sc
   const screen=await source('screens/DashboardScreen.tsx');
   assert.match(screen,/report=\{latestReport.report\}/);
 });
+
+
+test('Failed score refresh preserves model metadata', () => {
+  const previous = snapshot({
+    totalScore: 95,
+    mindScore: 95,
+    scoreModelVersion: 'daily_health_70_30_95_v4',
+  });
+
+  const next = snapshot({
+    totalScore: null,
+    mindScore: null,
+    scoreModelVersion: null,
+  });
+
+  const merged = mergeDashboardRefreshState(
+    'user-1', 'user-1', previous, next, { score: true }
+  );
+
+  assert.equal(merged.totalScore, 95);
+  assert.equal(merged.mindScore, 95);
+  assert.equal(
+    merged.scoreModelVersion,
+    'daily_health_70_30_95_v4'
+  );
+});
+
+test('Successful score refresh replaces score and model together', () => {
+  const previous = snapshot({
+    totalScore: 100,
+    scoreModelVersion: 'body_bond_70_30_v3',
+  });
+
+  const next = snapshot({
+    totalScore: 95,
+    scoreModelVersion: 'daily_health_70_30_95_v4',
+  });
+
+  const merged = mergeDashboardRefreshState(
+    'user-1', 'user-1', previous, next, {}
+  );
+
+  assert.equal(merged.totalScore, 95);
+  assert.equal(
+    merged.scoreModelVersion,
+    'daily_health_70_30_95_v4'
+  );
+});
+
+test('Account switching never preserves another account score model', () => {
+  const previous = snapshot({
+    totalScore: 95,
+    scoreModelVersion: 'daily_health_70_30_95_v4',
+  });
+
+  const next = snapshot({
+    totalScore: null,
+    scoreModelVersion: null,
+  });
+
+  const merged = mergeDashboardRefreshState(
+    'user-2', 'user-1', previous, next, { score: true }
+  );
+
+  assert.equal(merged.totalScore, null);
+  assert.equal(merged.scoreModelVersion, null);
+});
+
+test('Older cached scores remain compatible without model metadata', () => {
+  const previous = snapshot({ totalScore: 100 });
+  delete previous.scoreModelVersion;
+
+  const merged = mergeDashboardRefreshState(
+    'user-1',
+    'user-1',
+    previous,
+    snapshot({ scoreModelVersion: null }),
+    { score: true }
+  );
+
+  assert.equal(merged.totalScore, 100);
+  assert.equal(merged.scoreModelVersion, undefined);
+});
