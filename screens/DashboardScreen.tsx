@@ -768,6 +768,7 @@ useEffect(() => {
                     items={scoreItems}
                     title="Dad Health Score"
                     scoreLabel="of 100"
+                    scoreModelVersion={data.scoreModelVersion}
                     proTease="Your insights"
                     proTeaseLocked={scoreInsightsAccess === false}
                     userId={user.id}
@@ -876,6 +877,7 @@ useEffect(() => {
                 scoreUnavailable={Boolean(data.scoreError)}
                 baselineBuilding={!data.scoreError && !data.baselineAvailable}
                 items={scoreDetailItems}
+                scoreModelVersion={data.scoreModelVersion}
                 isPro={scoreInsightsAccess === true}
                 entitlementKnown={scoreInsightsAccess !== null}
                 userId={user.id}
