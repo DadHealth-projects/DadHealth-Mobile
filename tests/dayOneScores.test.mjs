@@ -28,13 +28,16 @@ const icons = { Feather: 'Feather', MaterialCommunityIcons: 'MaterialCommunityIc
 const DadScoreCard = load('components/dashboard/DadScoreCard.tsx', {
   react: reactMock, 'react-native': native, '@expo/vector-icons': icons,
   '../../lib/scoreTrends': scoreTrends, '../../lib/analytics': { trackEvent() {} },
+  '../../lib/scorePresentation': load('lib/scorePresentation.ts', {}),
 }).default;
 const PillarScoreRow = load('components/dashboard/PillarScoreRow.tsx', {
   react: reactMock, 'react-native': native, '../../lib/scoreTrends': scoreTrends,
+  '../../lib/scorePresentation': load('lib/scorePresentation.ts', {}),
 }).default;
 const BondScoreCard = load('components/bond/BondScoreCard.tsx', {
   react: reactMock, 'react-native': native, '@expo/vector-icons': icons,
   '../../theme': { colors: { dark: '#0A0A0A' } }, '../../lib/scoreTrends': scoreTrends,
+  '../../lib/scorePresentation': load('lib/scorePresentation.ts', {}),
 }).default;
 
 function nodes(tree) {
@@ -138,7 +141,7 @@ test('every score surface receives server baseline state and no longer gates val
   const today = read('screens/DashboardScreen.tsx'), sheet = read('components/dashboard/ScoreDetailSheet.tsx');
   const bond = read('screens/BondScreen.tsx');
   assert.match(today, /<DadScoreCard\s+score=\{score\}\s+missingScore="—"\s+scoreUnavailable=\{Boolean\(data\.scoreError\)\}\s+baselineBuilding=\{!data\.scoreError && !data\.baselineAvailable\}/);
-  assert.match(sheet, /items=\{items\} missingScore="—"/);
+  assert.match(sheet, /items=\{items\}\s+scoreModelVersion=\{scoreModelVersion\}\s+missingScore="—"/);
   // The Bond logging hint helps new accounts too.
   assert.match(bond, /\{data && !data\.scoreError && \(bondScore == null \|\| bondScore === 0\) \? \(/);
   assert.doesNotMatch(bond, /data\?\.baselineAvailable && \(bondScore/);
@@ -167,4 +170,177 @@ test('saved activities refresh canonical scores only after the save is confirmed
 
   const presentDad = read('components/bond/PresentDadMode.tsx');
   assert.match(presentDad, /if \(result\.status === 'completed'\) onScoreRefresh\(\);/);
+});
+
+
+const scorePresentation = load('lib/scorePresentation.ts', {});
+
+const V4_MODEL = 'daily_health_70_30_95_v4';
+
+test('V4 score presentation preserves model maximum', () => {
+  const { getScoreMaximum } = scorePresentation;
+
+  assert.equal(getScoreMaximum(), 100);
+  assert.equal(getScoreMaximum(null), 100);
+  assert.equal(getScoreMaximum('body_bond_70_30_v3'), 100);
+  assert.equal(getScoreMaximum(V4_MODEL), 95);
+  assert.equal(getScoreMaximum(V4_MODEL + ':{}'), 95);
+  assert.equal(getScoreMaximum(V4_MODEL + '_unknown'), 100);
+});
+
+test('V4 score bands respect displayed rounding boundaries', () => {
+  const { getScoreBand } = scorePresentation;
+
+  const cases = [
+    [0, 'Room to improve'],
+    [49.49, 'Room to improve'],
+    [49.5, 'OK'],
+    [50, 'OK'],
+    [59.49, 'OK'],
+    [59.5, 'Better'],
+    [60, 'Better'],
+    [69.49, 'Better'],
+    [69.5, 'Good'],
+    [70, 'Good'],
+    [79.49, 'Good'],
+    [79.5, 'Great'],
+    [80, 'Great'],
+    [89.49, 'Great'],
+    [89.5, 'Excellent'],
+    [90, 'Excellent'],
+    [95, 'Excellent'],
+  ];
+
+  for (const [score, expected] of cases) {
+    assert.equal(getScoreBand(score), expected, String(score));
+  }
+});
+
+test('Missing and invalid scores never receive a V4 band', () => {
+  for (const value of [
+    null, undefined, NaN, Infinity, -Infinity, -1, 96, 100,
+  ]) {
+    assert.equal(scorePresentation.getScoreBand(value), null);
+  }
+});
+
+test('Progress bars use the applicable model maximum', () => {
+  const { getScoreProgress } = scorePresentation;
+
+  assert.equal(getScoreProgress(95, V4_MODEL), 100);
+  assert.equal(getScoreProgress(95), 95);
+  assert.equal(getScoreProgress(100), 100);
+  assert.equal(getScoreProgress(47.5, V4_MODEL), 50);
+  assert.equal(getScoreProgress(0, V4_MODEL), 0);
+  assert.equal(getScoreProgress(null, V4_MODEL), 0);
+  assert.equal(getScoreProgress(NaN, V4_MODEL), 0);
+  assert.equal(getScoreProgress(-1, V4_MODEL), 0);
+});
+
+
+test('Existing score card renders V4 values without percentage labels', () => {
+  const tree = DadScoreCard({
+    score: 95,
+    scoreModelVersion: V4_MODEL,
+    title: 'Dad Health Score',
+    scoreLabel: 'of 100',
+    items: items([95, 95, 95]),
+  });
+
+  const shown = texts(tree);
+
+  assert.ok(shown.includes('95'));
+  assert.ok(shown.includes('of 95'));
+  assert.ok(shown.includes('Dad Health Score · Excellent'));
+  assert.ok(!shown.includes('95%'));
+  assert.ok(!shown.includes('of 100'));
+  assert.deepEqual(bars(tree), ['100%', '100%', '100%']);
+});
+
+test('V4 card hides bands and progress when scores are locked or unavailable', () => {
+  for (const state of [
+    { lockedValues: true },
+    { scoreUnavailable: true },
+  ]) {
+    const tree = DadScoreCard({
+      score: 95,
+      scoreModelVersion: V4_MODEL,
+      title: 'Dad Health Score',
+      items: items([95, 95, 95]),
+      ...state,
+    });
+
+    assert.ok(!texts(tree).some(t => t.includes('Excellent')));
+    assert.deepEqual(bars(tree), []);
+  }
+});
+
+
+test('V4 Mind and Body rows use actual points and score bands', () => {
+  for (const pillar of ['Mind', 'Body']) {
+    const row = PillarScoreRow({
+      pillar,
+      score: 89.1473,
+      trend: null,
+      scoreModelVersion: V4_MODEL,
+      baselineBuilding: true,
+    });
+
+    assert.ok(texts(row).includes('89/95 · Great'));
+    assert.ok(!texts(row).includes('89%'));
+    assert.ok(row.props.accessibilityLabel.includes('89 out of 95, Great'));
+    assert.ok(texts(row).includes('Building first 7 day trend'));
+  }
+});
+
+test('V4 Bond card reaches full progress at 95 points', () => {
+  const card = BondScoreCard({
+    score: 95,
+    trend: null,
+    scoreModelVersion: V4_MODEL,
+  });
+
+  assert.ok(texts(card).includes('95'));
+  assert.ok(texts(card).includes('out of 95'));
+  assert.ok(texts(card).includes('Bond score · Excellent'));
+  assert.deepEqual(bars(card), ['100%']);
+});
+
+test('V4 pillar errors and missing scores never display a band', () => {
+  for (const state of [
+    { score: null },
+    { score: 95, scoreUnavailable: true },
+  ]) {
+    const row = PillarScoreRow({
+      pillar: 'Mind',
+      trend: null,
+      scoreModelVersion: V4_MODEL,
+      ...state,
+    });
+
+    assert.deepEqual(texts(row), ['Mind score', '—']);
+
+    const card = BondScoreCard({
+      trend: null,
+      scoreModelVersion: V4_MODEL,
+      ...state,
+    });
+
+    assert.ok(texts(card).includes('—'));
+    assert.ok(!texts(card).some(t => t.includes('Excellent')));
+    assert.deepEqual(bars(card), []);
+  }
+});
+
+test('All three pillar screens receive canonical score model metadata', () => {
+  for (const filename of [
+    'screens/MindScreen.tsx',
+    'screens/FitnessScreen.tsx',
+    'screens/BondScreen.tsx',
+  ]) {
+    assert.ok(
+      read(filename).includes('scoreModelVersion={data?.scoreModelVersion}'),
+      filename
+    );
+  }
 });

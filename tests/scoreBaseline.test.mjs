@@ -50,7 +50,7 @@ test('baseline state shows valid scores from day one and hides only trends', asy
   assert.match(card, /item\.value !== null && !scoreUnavailable/);
   assert.match(card, /formatScoreTrend\(item\.trend\)/);
   assert.match(pillarRow, /scoreUnavailable \|\| value === null \? \([\s\S]*?—<\/Text>/);
-  assert.match(pillarRow, /\{`\$\{value\}%`\}/);
+  assert.match(pillarRow, /:\s*`\$\{value\}%`\}/);
   assert.match(pillarRow, /!scoreUnavailable && value !== null && baselineBuilding/);
   assert.match(pillarRow, /!scoreUnavailable && value !== null && !baselineBuilding/);
   assert.match(bondCard, /scoreUnavailable \|\| value === null \? '—' : value/);
