@@ -114,15 +114,20 @@ export async function getBiometricLabel(): Promise<string> {
   return 'Biometrics';
 }
 
-export async function hasBiometricCredentials(): Promise<boolean> {
+export async function hasBiometricCredentials(expectedOwner?: string): Promise<boolean> {
   try {
     await removeLegacyCredentials();
-    const [enabled, deviceId, credential] = await Promise.all([
+    const [enabled, deviceId, credential, owner] = await Promise.all([
       SecureStore.getItemAsync(ENABLED_KEY, secureStoreOptions),
       readDeviceId(),
       SecureStore.getItemAsync(CREDENTIAL_KEY, secureStoreOptions),
+      SecureStore.getItemAsync(OWNER_KEY, secureStoreOptions),
     ]);
-    return enabled === 'true' && Boolean(deviceId) && Boolean(credential);
+    return enabled === 'true' &&
+      Boolean(deviceId) &&
+      Boolean(credential) &&
+      Boolean(owner) &&
+      (!expectedOwner || owner === expectedOwner);
   } catch {
     return false;
   }
@@ -139,8 +144,22 @@ async function enrollCredential(accessToken: string): Promise<BiometricResult> {
     return { success: false, error: 'Biometric login is not set up on this device.' };
   }
 
+  const authentication = await LocalAuthentication.authenticateAsync({
+    promptMessage: 'Enable biometric sign-in',
+    cancelLabel: 'Cancel',
+    disableDeviceFallback: true,
+    biometricsSecurityLevel: 'strong',
+  });
+
+  const authenticationResult = mapLocalAuthenticationFailure(authentication);
+  if (!authenticationResult.success) return authenticationResult;
+
   const credential = bytesToHex(await Crypto.getRandomBytesAsync(32));
   const previousDeviceId = await readDeviceId().catch(() => null);
+  const previousOwner = await SecureStore.getItemAsync(
+    OWNER_KEY,
+    secureStoreOptions,
+  );
   let deviceId: string | null = null;
   let response: Response;
 
@@ -185,6 +204,7 @@ async function enrollCredential(accessToken: string): Promise<BiometricResult> {
       await revokeServerDevice(accessToken, deviceId);
       return { success: false, code: 'account_changed', error: 'Your account changed.' };
     }
+    await SecureStore.deleteItemAsync(ENABLED_KEY, secureStoreOptions);
     await SecureStore.setItemAsync(OWNER_KEY, owner, secureStoreOptions);
     await SecureStore.setItemAsync(CREDENTIAL_KEY, credential, secureStoreOptions);
     await SecureStore.setItemAsync(DEVICE_ID_KEY, deviceId, secureStoreOptions);
@@ -200,7 +220,11 @@ async function enrollCredential(accessToken: string): Promise<BiometricResult> {
     };
   }
 
-  if (previousDeviceId && previousDeviceId !== deviceId) {
+  if (
+    previousOwner === owner &&
+    previousDeviceId &&
+    previousDeviceId !== deviceId
+  ) {
     await revokeServerDevice(accessToken, previousDeviceId).catch(() => null);
   }
 
@@ -229,7 +253,25 @@ export async function clearOwnerBiometricCredentials(owner: string): Promise<voi
 }
 
 export async function disableBiometricLogin(accessToken: string): Promise<BiometricResult> {
+  return withCredentialLock(() => disableCredential(accessToken));
+}
+
+async function disableCredential(accessToken: string): Promise<BiometricResult> {
   try {
+    const identity = await supabase.auth.getUser(accessToken);
+
+    if (identity.error || !identity.data.user) {
+      return { success: false, error: 'Please sign in again.' };
+    }
+
+    const owner = await SecureStore.getItemAsync(OWNER_KEY, secureStoreOptions);
+
+    if (owner && owner !== identity.data.user.id) {
+      return {
+        success: false,
+        error: 'This biometric credential belongs to another account.',
+      };
+    }
     const deviceId = await readDeviceId();
     if (deviceId) {
       let response: Response;
@@ -252,7 +294,8 @@ export async function disableBiometricLogin(accessToken: string): Promise<Biomet
     }
 
     try {
-      await clearBiometricCredentials();
+      await clearCurrentDeviceCredential();
+      await removeLegacyCredentials();
     } catch {
       return {
         success: false,
@@ -273,8 +316,23 @@ async function performBiometricLogin(): Promise<BiometricResult> {
     return { success: false, error: 'Biometric login is not set up on this device.' };
   }
 
-  const deviceId = await readDeviceId();
-  if (!deviceId) {
+  const [deviceId, owner, enabled] = await Promise.all([
+    readDeviceId(),
+    SecureStore.getItemAsync(OWNER_KEY, secureStoreOptions),
+    SecureStore.getItemAsync(ENABLED_KEY, secureStoreOptions),
+  ]);
+
+  const current = await supabase.auth.getSession();
+
+  if (current.data.session) {
+    return {
+      success: false,
+      error: 'Sign out before using biometric sign-in.',
+      code: 'session_active',
+    };
+  }
+
+  if (!deviceId || !owner || enabled !== 'true') {
     return { success: false, error: 'Sign in with your password once to enable biometric login.' };
   }
 
@@ -282,6 +340,8 @@ async function performBiometricLogin(): Promise<BiometricResult> {
     promptMessage: 'Log in to Dad Health',
     fallbackLabel: 'Use password',
     cancelLabel: 'Cancel',
+    disableDeviceFallback: true,
+    biometricsSecurityLevel: 'strong',
   });
   const authenticationResult = mapLocalAuthenticationFailure(authentication);
   if (!authenticationResult.success) return authenticationResult;
@@ -338,12 +398,26 @@ async function performBiometricLogin(): Promise<BiometricResult> {
     };
   }
 
+  if (data.session.user.id !== owner) {
+    const result = await supabase.auth.signOut({ scope: 'local' });
+
+    await clearCurrentDeviceCredential();
+
+    return {
+      success: false,
+      error: result.error
+        ? 'Secure sign-in could not be completed. Restart the app and sign in again.'
+        : 'Biometric account verification failed. Sign in with your password.',
+      code: 'account_mismatch',
+    };
+  }
+
   return { success: true };
 }
 
 export async function biometricLogin(): Promise<BiometricResult> {
   try {
-    return await performBiometricLogin();
+    return await withCredentialLock(performBiometricLogin);
   } catch {
     return {
       success: false,

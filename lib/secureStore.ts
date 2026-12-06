@@ -1,142 +1,199 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-/**
- * Supabase session storage backed by expo-secure-store on native devices and
- * localStorage in the Expo web runtime, where SecureStore is unavailable.
- *
- * SecureStore rejects values larger than ~2048 bytes, and a Supabase session
- * (JWT access token + refresh token + user) routinely exceeds that. So values
- * are split into <2000-byte chunks stored under `${key}.0`, `${key}.1`, … with
- * the chunk count kept at `${key}.__count`.
- *
- * Hardening: every SecureStore call is wrapped in try/catch and NEVER throws — a
- * Supabase storage adapter that throws will break sign-in / sign-out (this is the
- * cause of the "logout stuck on spinner" bug). Failures are handled silently so
- * internal storage details never appear in the client console.
- */
-const CHUNK_SIZE = 2000;
-const secureStoreOptions: SecureStore.SecureStoreOptions = {
+const CHUNK_SIZE = 1800;
+const MAX_CHUNKS = 128;
+
+const options: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
 };
 
+const read = (key: string) =>
+  SecureStore.getItemAsync(key, options);
+
+const write = (key: string, value: string) =>
+  SecureStore.setItemAsync(key, value, options);
+
+const remove = (key: string) =>
+  SecureStore.deleteItemAsync(key, options);
+
+const pointerKey = (key: string) => `${key}.__active_v2`;
 const countKey = (key: string) => `${key}.__count`;
-const chunkKey = (key: string, i: number) => `${key}.${i}`;
+const slotKey = (key: string, slot: string) => `${key}.v2.${slot}`;
 
-// expo-secure-store has no browser implementation. Supabase reads its session
-// back through this adapter before each authenticated REST request, so silently
-// discarding web writes makes those requests fall back to the anon API key.
-// Use the browser's standard persistent storage for Expo web while retaining
-// hardware-backed SecureStore on iOS and Android.
-const webMemoryFallback = new Map<string, string>();
+let storageWork: Promise<unknown> = Promise.resolve();
 
-function getWebStorage(): Storage | null {
-  if (typeof globalThis.localStorage === 'undefined') return null;
-  return globalThis.localStorage;
+function serialize<T>(work: () => Promise<T>): Promise<T> {
+  const next = storageWork.then(work, work);
+  storageWork = next.catch(() => undefined);
+  return next;
 }
 
-function getWebItem(key: string): string | null {
-  try {
-    return getWebStorage()?.getItem(key) ?? webMemoryFallback.get(key) ?? null;
-  } catch {
-    return webMemoryFallback.get(key) ?? null;
+function splitValue(value: string): string[] {
+  const chunks: string[] = [];
+  let current = '';
+  let bytes = 0;
+
+  for (const character of value) {
+    const code = character.codePointAt(0)!;
+    const size =
+      code <= 0x7f ? 1 :
+      code <= 0x7ff ? 2 :
+      code <= 0xffff ? 3 : 4;
+
+    if (bytes + size > CHUNK_SIZE) {
+      chunks.push(current);
+      current = '';
+      bytes = 0;
+    }
+
+    current += character;
+    bytes += size;
   }
-}
 
-function setWebItem(key: string, value: string): void {
-  // Keep an in-memory copy so the current authenticated session still works if
-  // browser storage is unavailable or blocked for this origin.
-  webMemoryFallback.set(key, value);
-  try {
-    getWebStorage()?.setItem(key, value);
-  } catch {
-    // The in-memory fallback above remains available for this page lifecycle.
+  if (current || chunks.length === 0) {
+    chunks.push(current);
   }
-}
 
-function removeWebItem(key: string): void {
-  webMemoryFallback.delete(key);
-  try {
-    getWebStorage()?.removeItem(key);
-  } catch {
-    // The in-memory value has still been removed.
+  if (chunks.length > MAX_CHUNKS) {
+    throw new Error('Secure session exceeds storage limit.');
   }
+
+  return chunks;
 }
 
-async function getChunkCount(key: string): Promise<number> {
-  try {
-    const raw = await SecureStore.getItemAsync(countKey(key), secureStoreOptions);
-    const n = raw ? parseInt(raw, 10) : 0;
-    return Number.isFinite(n) && n > 0 ? n : 0;
-  } catch {
-    return 0;
+async function getCount(key: string): Promise<number> {
+  const raw = await read(countKey(key));
+
+  if (raw === null) return 0;
+
+  if (!/^[1-9]\d*$/.test(raw)) {
+    throw new Error('Invalid secure session metadata.');
   }
+
+  const count = Number(raw);
+
+  if (!Number.isSafeInteger(count) || count > MAX_CHUNKS) {
+    throw new Error('Invalid secure session size.');
+  }
+
+  return count;
 }
 
-async function removeAllChunks(key: string): Promise<void> {
-  const count = await getChunkCount(key);
-  const keys = [countKey(key)];
-  for (let i = 0; i < count; i++) keys.push(chunkKey(key, i));
-  await Promise.all(
-    keys.map(async (k) => {
-      try {
-        await SecureStore.deleteItemAsync(k);
-      } catch {
-      }
-    })
+async function readChunks(key: string): Promise<string | null> {
+  const count = await getCount(key);
+
+  if (!count) return null;
+
+  const parts = await Promise.all(
+    Array.from({ length: count }, (_, i) => read(`${key}.${i}`)),
   );
+
+  if (parts.some(part => part === null)) {
+    throw new Error('Incomplete secure session.');
+  }
+
+  return parts.join('');
+}
+
+async function clearChunks(key: string): Promise<void> {
+  const count = await getCount(key);
+
+  for (let i = 0; i < count; i++) {
+    await remove(`${key}.${i}`);
+  }
+
+  await remove(countKey(key));
+}
+
+async function activeSlot(key: string): Promise<string | null> {
+  const active = await read(pointerKey(key));
+
+  if (
+    active !== null &&
+    active !== 'a' &&
+    active !== 'b' &&
+    active !== 'deleted'
+  ) {
+    throw new Error('Invalid secure session pointer.');
+  }
+
+  return active;
 }
 
 export const SecureStoreAdapter = {
   async getItem(key: string): Promise<string | null> {
-    if (Platform.OS === 'web') return getWebItem(key);
+    return serialize(async () => {
+      if (Platform.OS === 'web') {
+        return globalThis.localStorage.getItem(key);
+      }
 
-    try {
-      const count = await getChunkCount(key);
-      if (count === 0) return null;
-      const parts = await Promise.all(
-        Array.from({ length: count }, (_, i) => SecureStore.getItemAsync(chunkKey(key, i), secureStoreOptions)),
-      );
-      // A missing chunk means corrupted/partial state — treat as no value.
-      if (parts.some((part) => part == null)) return null;
-      return parts.join('');
-    } catch {
-      return null;
-    }
+      const active = await activeSlot(key);
+
+      if (active === 'deleted') return null;
+
+      if (active === 'a' || active === 'b') {
+        return readChunks(slotKey(key, active));
+      }
+
+      // Read sessions written by previous app versions.
+      return readChunks(key);
+    });
   },
 
   async setItem(key: string, value: string): Promise<void> {
-    if (Platform.OS === 'web') {
-      setWebItem(key, value);
-      return;
-    }
-
-    try {
-      // Clear any previous (possibly longer) value first to avoid orphan chunks.
-      await removeAllChunks(key);
-
-      const chunks: string[] = [];
-      for (let i = 0; i < value.length; i += CHUNK_SIZE) {
-        chunks.push(value.slice(i, i + CHUNK_SIZE));
+    return serialize(async () => {
+      if (Platform.OS === 'web') {
+        globalThis.localStorage.setItem(key, value);
+        return;
       }
-      await Promise.all(
-        chunks.map((chunk, i) => SecureStore.setItemAsync(chunkKey(key, i), chunk, secureStoreOptions))
-      );
-      await SecureStore.setItemAsync(countKey(key), String(chunks.length), secureStoreOptions);
-    } catch {
-      // Swallow: a storage adapter must not throw or it breaks Supabase auth.
-    }
+
+      const chunks = splitValue(value);
+      const active = await activeSlot(key);
+      const next = active === 'a' ? 'b' : 'a';
+      const target = slotKey(key, next);
+
+      await clearChunks(target);
+
+      // Record the count first so interrupted writes can be cleaned up.
+      await write(countKey(target), String(chunks.length));
+
+      for (let i = 0; i < chunks.length; i++) {
+        await write(`${target}.${i}`, chunks[i]);
+      }
+
+      // Verify the complete replacement before making it active.
+      if (await readChunks(target) !== value) {
+        throw new Error('Secure session verification failed.');
+      }
+
+      await write(pointerKey(key), next);
+
+      // The replacement is now active. Old data is no longer readable
+      // through this adapter.
+      await clearChunks(key).catch(() => undefined);
+
+      if (active === 'a' || active === 'b') {
+        await clearChunks(slotKey(key, active)).catch(() => undefined);
+      }
+    });
   },
 
   async removeItem(key: string): Promise<void> {
-    if (Platform.OS === 'web') {
-      removeWebItem(key);
-      return;
-    }
+    return serialize(async () => {
+      if (Platform.OS === 'web') {
+        globalThis.localStorage.removeItem(key);
+        return;
+      }
 
-    try {
-      await removeAllChunks(key);
-    } catch {
-    }
+      // Prevent an old session from being restored during cleanup.
+      await write(pointerKey(key), 'deleted');
+
+      await clearChunks(key);
+      await clearChunks(slotKey(key, 'a'));
+      await clearChunks(slotKey(key, 'b'));
+
+      // Retain the deletion marker to prevent legacy fallback.
+    });
   },
 };
