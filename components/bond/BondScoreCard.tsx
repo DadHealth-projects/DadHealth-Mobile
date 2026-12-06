@@ -3,12 +3,22 @@ import { Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
 import { colors } from '../../theme';
+import {
+  getScoreMaximum,
+  getScoreBand,
+  getScoreProgress,
+  isDailyHealthV4,
+} from '../../lib/scorePresentation';
 import { formatScoreTrend } from '../../lib/scoreTrends';
 
-function BondScoreCard({ score, trend, scoreUnavailable = false, baselineBuilding = false }: { score: number | null; trend: number | null; scoreUnavailable?: boolean; baselineBuilding?: boolean }) {
+function BondScoreCard({ score, trend, scoreUnavailable = false, baselineBuilding = false, scoreModelVersion }: { score: number | null; trend: number | null; scoreUnavailable?: boolean; baselineBuilding?: boolean; scoreModelVersion?: string | null }) {
   // A missing score is shown as unknown, never as a fabricated 0.
   const value = score === null || !Number.isFinite(score) ? null : Math.round(score);
-  const progress = value === null ? 0 : Math.min(100, Math.max(0, value));
+  const progress = getScoreProgress(value, scoreModelVersion);
+  const maximum = getScoreMaximum(scoreModelVersion);
+  const band = isDailyHealthV4(scoreModelVersion) && !scoreUnavailable
+    ? getScoreBand(score)
+    : null;
   const formattedTrend = formatScoreTrend(trend);
 
   return (
@@ -18,12 +28,12 @@ function BondScoreCard({ score, trend, scoreUnavailable = false, baselineBuildin
           <Text className="font-heading text-dark text-[56px] leading-[52px]">
             {scoreUnavailable || value === null ? '—' : value}
           </Text>
-          <Text className="font-heading-bold text-dark/75 text-[10px] tracking-[1.5px] uppercase">out of 100</Text>
+          <Text className="font-heading-bold text-dark/75 text-[10px] tracking-[1.5px] uppercase">out of {maximum}</Text>
         </View>
         <View className="flex-1">
           <View className="flex-row items-center gap-sm mb-md">
             <Feather name="heart" size={16} color={colors.dark} />
-            <Text className="font-heading-bold text-dark text-[13px] tracking-[0.5px] uppercase">Bond score</Text>
+            <Text className="font-heading-bold text-dark text-[13px] tracking-[0.5px] uppercase">Bond score{band ? ` · ${band}` : ''}</Text>
             {!scoreUnavailable && !baselineBuilding ? <Text className="font-heading-bold text-dark text-[11px]">{formattedTrend.arrow}{formattedTrend.change == null ? '' : ` ${formattedTrend.change} pts`}</Text> : null}
           </View>
           <View className="h-[5px] rounded-full bg-dark/10 overflow-hidden">

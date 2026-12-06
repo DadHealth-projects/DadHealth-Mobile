@@ -108,6 +108,7 @@ export default function BondScreen({
         <BondScoreCard
           score={bondScore}
           trend={data?.bondWeekChange ?? null}
+          scoreModelVersion={data?.scoreModelVersion}
           scoreUnavailable={Boolean(data?.scoreError)}
           baselineBuilding={Boolean(data && !data.scoreError && !data.baselineAvailable)}
         />
