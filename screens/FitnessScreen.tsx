@@ -241,6 +241,7 @@ export default function FitnessScreen({
         pillar="Body"
         score={data?.bodyScore ?? null}
         trend={data?.bodyWeekChange ?? null}
+        scoreModelVersion={data?.scoreModelVersion}
         scoreUnavailable={Boolean(data?.scoreError)}
         baselineBuilding={Boolean(data && !data.scoreError && !data.baselineAvailable)}
       />

@@ -332,6 +332,7 @@ export default function MindScreen({
         pillar="Mind"
         score={data?.mindScore ?? null}
         trend={data?.mindWeekChange ?? null}
+        scoreModelVersion={data?.scoreModelVersion}
         scoreUnavailable={Boolean(data?.scoreError)}
         baselineBuilding={Boolean(data && !data.scoreError && !data.baselineAvailable)}
       />
