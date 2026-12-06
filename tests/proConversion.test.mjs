@@ -135,9 +135,15 @@ test('Moment 5 follows Body progress context and keeps the canonical score row f
   assert.equal(body.includes('<GlobalErrorToastReporter message={fitnessLibrary.proError} />'), false);
   assert.ok(body.includes('Want to see how your Body score has changed?'));
   assert.ok(body.includes("navigateToProSubscription(navigation, 'progressTrends'"));
-  // The row shows the rounded server score; a missing score is never shown as 0%.
+  // The row shows the rounded canonical score using its applicable model.
+  // Missing scores must never become fabricated zero values.
   assert.ok(row.includes('Math.round(score)'));
-  assert.ok(row.includes('{`${value}%`}'));
+  assert.ok(row.includes('isDailyHealthV4(scoreModelVersion)'));
+  assert.ok(row.includes('getScoreMaximum(scoreModelVersion)'));
+  assert.ok(row.includes('`${value}/${maximum}'));
+  assert.ok(row.includes('`${value}%`'));
+  assert.ok(row.includes('scoreUnavailable || value === null'));
+  assert.ok(bodyScoreRow.includes('scoreModelVersion='));
   assert.equal(row.includes('score ?? 0'), false);
   assert.ok(row.includes('formattedTrend.arrow'));
 });

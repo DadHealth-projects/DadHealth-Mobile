@@ -97,5 +97,5 @@ test('all score consumers read the canonical pillar fields and share one trend f
   assert.match(body, /<PillarScoreRow[\s\S]*?pillar="Body"[\s\S]*?baselineBuilding=\{Boolean\(data && !data\.scoreError && !data\.baselineAvailable\)\}/);
   assert.match(bond, /BondScoreCard[\s\S]*?score=\{bondScore\}[\s\S]*?trend=\{data\?\.bondWeekChange \?\? null\}[\s\S]*?scoreUnavailable=\{Boolean\(data\?\.scoreError\)\}/);
   assert.match(history, /mind_has_data: boolean;[\s\S]*body_has_data: boolean;[\s\S]*bond_has_data: boolean/);
-  assert.match(history, /fetchProInsight<\{ points: DadScoreHistoryPoint\[\] \}>\('score-history'\)/);
+  assert.match(history, /fetchProInsight<DadScoreHistoryResponse>\('score-history', undefined, userId\)/);
 });
