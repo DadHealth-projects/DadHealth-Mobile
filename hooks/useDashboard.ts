@@ -30,6 +30,39 @@ import {
 } from '../lib/dashboardFreshness';
 import { mergeDashboardRefreshState, type DashboardReadFailures } from '../lib/dashboardRefreshState';
 
+const DASHBOARD_SCORE_COLUMNS =
+  'mind_score,body_score,bond_score,mind_week_change,body_week_change,bond_week_change,total_score,weakest_pillar,recommended_action,baseline_available';
+
+async function fetchDashboardScore(userId: string) {
+  const result = await supabase
+    .from('dad_score_view')
+    .select(`${DASHBOARD_SCORE_COLUMNS},score_model_version`)
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  // Older backend deployments do not expose model metadata.
+  // Never retry permission, network or unrelated database errors.
+  const missingModelColumn =
+    (result.error?.code === '42703' ||
+      result.error?.code === 'PGRST204') &&
+    result.error.message.includes('score_model_version');
+
+  if (!missingModelColumn) return result;
+
+  const legacy = await supabase
+    .from('dad_score_view')
+    .select(DASHBOARD_SCORE_COLUMNS)
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  return {
+    ...legacy,
+    data: legacy.data
+      ? { ...legacy.data, score_model_version: null }
+      : null,
+  };
+}
+
 const SCORE_QUERY_ERROR = "Dad Health Score couldn't load. Pull to refresh.";
 
 export type Reminder = {
@@ -106,6 +139,7 @@ export type DashboardData = {
   baselineAvailable: boolean;
   scoreError: string | null;
   totalScore: number | null;
+  scoreModelVersion?: string | null;
   weakestPillar: 'mind' | 'body' | 'bond' | null;
   recommendedAction: 'checkin' | 'mind_breathing' | 'body_workout' | 'bond_present_mode' | null;
   moodLogs: Array<{
@@ -317,7 +351,7 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
     subscriptionStatusResult,
   ] = await Promise.all([
     supabase.from('user_profile').select('display_name,goals,is_pro,subscription_status').eq('user_id', userId).maybeSingle(),
-    supabase.from('dad_score_view').select('mind_score,body_score,bond_score,mind_week_change,body_week_change,bond_week_change,total_score,weakest_pillar,recommended_action,baseline_available').eq('user_id', userId).maybeSingle(),
+    fetchDashboardScore(userId),
     supabase.from('mood_logs').select('date,mood_value,mood_scale_version,stress_level,energy_level,connection_level').eq('user_id', userId).gte('date', accountDate && accountDate < weekStart ? accountDate : weekStart).order('date'),
     supabase
       .from('weekly_challenges')
@@ -522,6 +556,10 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
     bondWeekChange: nullableScore(scoresResult.data?.bond_week_change),
     baselineAvailable: scoresResult.data?.baseline_available === true,
     totalScore: nullableScore(scoresResult.data?.total_score),
+    scoreModelVersion:
+      typeof scoresResult.data?.score_model_version === 'string'
+        ? scoresResult.data.score_model_version
+        : null,
     weakestPillar: scoresResult.data?.weakest_pillar === 'mind' || scoresResult.data?.weakest_pillar === 'body' || scoresResult.data?.weakest_pillar === 'bond'
       ? scoresResult.data.weakest_pillar
       : null,
