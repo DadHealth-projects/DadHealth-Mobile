@@ -2,12 +2,14 @@ import { Share } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 
+import { getScoreMaximum } from './scorePresentation';
+
 import type { ProgressReport } from '../hooks/useProgressReport';
 
-export async function shareDadHealthReport(month: string, score: number, report?: ProgressReport | null): Promise<string> {
-  const table = buildReportTable(month, score, report);
+export async function shareDadHealthReport(month: string, score: number, report?: ProgressReport | null, scoreModelVersion?: string | null): Promise<string> {
+  const table = buildReportTable(month, score, report, scoreModelVersion);
   try {
-    const { uri } = await Print.printToFileAsync({ html: buildReportHtml(month, score, report) });
+    const { uri } = await Print.printToFileAsync({ html: buildReportHtml(month, score, report, scoreModelVersion) });
     if (await Sharing.isAvailableAsync()) {
       await Sharing.shareAsync(uri, {
         mimeType: 'application/pdf',
@@ -28,9 +30,9 @@ export async function shareDadHealthReport(month: string, score: number, report?
   }
 }
 
-function buildReportTable(month: string, score: number, report?: ProgressReport | null) {
+function buildReportTable(month: string, score: number, report?: ProgressReport | null, scoreModelVersion?: string | null) {
   const rows = [
-    ['Dad Health Score', `${score}/100`],
+    ['Dad Health Score', `${score}/${getScoreMaximum(scoreModelVersion)}`],
     ...(report ? [
       ['Workouts', String(report.workouts)],
       ['Journal entries', String(report.journal)],
@@ -51,7 +53,7 @@ function buildReportTable(month: string, score: number, report?: ProgressReport 
   ].join('\n');
 }
 
-function buildReportHtml(month: string, score: number, report?: ProgressReport | null) {
+function buildReportHtml(month: string, score: number, report?: ProgressReport | null, scoreModelVersion?: string | null) {
   const rows = report ? [
     ['Workouts', String(report.workouts)],
     ['Journal entries', String(report.journal)],
@@ -70,5 +72,5 @@ function buildReportHtml(month: string, score: number, report?: ProgressReport |
     table { width: 100%; border-collapse: collapse; } th { color: #c8f55a; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; text-align: left; padding: 12px; border-bottom: 2px solid #c8f55a; }
     td { padding: 14px 12px; border-bottom: 1px solid #303030; font-size: 14px; } td:last-child { color: #c8f55a; font-weight: 700; text-align: right; }
     .footer { color: #777; font-size: 10px; margin-top: 28px; }
-  </style></head><body><main class="report"><div class="eyebrow">DAD HEALTH</div><h1>${month} report</h1><section class="score"><div class="score-label">Dad Health Score</div><div class="score-value">${score}<span style="font-size:18px"> / 100</span></div></section><table><thead><tr><th>Metric</th><th style="text-align:right">Value</th></tr></thead><tbody>${rows.map(([label, value]) => `<tr><td>${label}</td><td>${value}</td></tr>`).join('')}</tbody></table><div class="footer">Track your dad health at Dad Health.</div></main></body></html>`;
+  </style></head><body><main class="report"><div class="eyebrow">DAD HEALTH</div><h1>${month} report</h1><section class="score"><div class="score-label">Dad Health Score</div><div class="score-value">${score}<span style="font-size:18px"> / ${getScoreMaximum(scoreModelVersion)}</span></div></section><table><thead><tr><th>Metric</th><th style="text-align:right">Value</th></tr></thead><tbody>${rows.map(([label, value]) => `<tr><td>${label}</td><td>${value}</td></tr>`).join('')}</tbody></table><div class="footer">Track your dad health at Dad Health.</div></main></body></html>`;
 }

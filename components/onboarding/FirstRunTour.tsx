@@ -14,7 +14,7 @@ export const FIRST_RUN_TOUR_STEPS = [
   {
     eyebrow: 'Your score',
     title: 'Your Dad Health Score',
-    body: 'One number out of 100 that shows how you are doing this week. It grows from small daily actions, so every check-in, workout and moment with your kids counts.',
+    body: 'One number that shows how you are doing over the last seven days. Small daily actions make a difference, so every check-in, workout and moment with your kids counts.',
   },
   {
     eyebrow: 'Three pillars',
