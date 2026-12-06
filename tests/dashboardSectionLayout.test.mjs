@@ -16,7 +16,7 @@ test('Today keeps its approved lime score and check-in surfaces', async () => {
   ]);
 
   // 07cd0d0 moved the lime check-in surface from the Today page into the check-in modal.
-  assert.ok(checkIn.includes('className="w-full flex-1 overflow-hidden rounded-card bg-lime"'));
+  assert.ok(checkIn.includes('className="w-full overflow-hidden rounded-card bg-lime"'));
   assert.ok(today.includes('<DailyCheckInModal'));
   assert.ok(score.includes('bg-lime rounded-t-[18px]'));
   assert.equal(today.includes('scoreLabel="of 100" flat'), false);

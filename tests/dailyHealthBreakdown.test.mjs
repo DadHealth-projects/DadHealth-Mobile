@@ -176,7 +176,7 @@ test('health breakdown RPC does not accept a client account ID', async () => {
   sessionOwner = 'account-a';
 
   rpcHandler = async (...args) => {
-    assert.deepEqual(args, ['get_daily_health_breakdown']);
+    assert.deepEqual(args, ['get_daily_health_breakdown_v2']);
     return { data: fixture(), error: null };
   };
 
@@ -249,12 +249,125 @@ test('health breakdown screen integrates refresh and account key', () => {
   assert.ok(screen.includes('healthBreakdown.refresh()'));
 });
 
-test('health breakdown UI hides proposed scoring points', () => {
+test('health breakdown UI conditionally exposes active scoring points', () => {
   assert.ok(component.includes('Not recorded'));
   assert.ok(component.includes('Apple Health'));
   assert.ok(component.includes('Health Connect'));
   assert.ok(component.includes('Manually logged'));
-  assert.ok(!component.includes('movement_points'));
-  assert.ok(!component.includes('sleep_points'));
-  assert.ok(!component.includes('activity_points'));
+  assert.ok(component.includes('selected?.score_model_version'));
+  assert.ok(component.includes('isDailyHealthV4('));
+  assert.ok(component.includes('detail={showPoints'));
+  assert.ok(component.includes('{showPoints ? ('));
+  assert.ok(component.includes('selected.movement_points'));
+  assert.ok(component.includes('selected.sleep_points'));
+  assert.ok(component.includes('selected.activity_points'));
+});
+
+
+test('V4 health breakdown preserves model metadata', () => {
+  const rows = fixture().map(row => ({
+    ...row,
+    score_model_version: 'daily_health_70_30_95_v4',
+  }));
+
+  assert.ok(parse(rows).every(row =>
+    row.score_model_version === 'daily_health_70_30_95_v4'
+  ));
+});
+
+test('legacy health breakdown does not invent model metadata', () => {
+  assert.ok(parse(fixture()).every(row =>
+    row.score_model_version === null
+  ));
+});
+
+test('health breakdown rejects inconsistent model metadata', () => {
+  const rows = fixture();
+
+  rows[0].score_model_version = 'daily_health_70_30_95_v4';
+
+  assert.throws(
+    () => parse(rows),
+    /invalid_health_breakdown/
+  );
+});
+
+test('health breakdown falls back when V2 RPC is unavailable', async () => {
+  generation = 0;
+  sessionOwner = 'account-a';
+
+  const calls = [];
+
+  rpcHandler = async name => {
+    calls.push(name);
+
+    if (name === 'get_daily_health_breakdown_v2') {
+      return {
+        data: null,
+        error: {
+          code: 'PGRST202',
+          message: 'Missing get_daily_health_breakdown_v2',
+        },
+      };
+    }
+
+    return { data: fixture(), error: null };
+  };
+
+  const rows = await get('account-a');
+
+  assert.deepEqual(calls, [
+    'get_daily_health_breakdown_v2',
+    'get_daily_health_breakdown',
+  ]);
+
+  assert.ok(rows.every(row => row.score_model_version === null));
+});
+
+test('health breakdown does not fall back after permission denial', async () => {
+  generation = 0;
+  sessionOwner = 'account-a';
+
+  let calls = 0;
+
+  rpcHandler = async name => {
+    calls += 1;
+    assert.equal(name, 'get_daily_health_breakdown_v2');
+
+    return {
+      data: null,
+      error: { code: '42501', message: 'Forbidden' },
+    };
+  };
+
+  await assert.rejects(get('account-a'), { code: '42501' });
+  assert.equal(calls, 1);
+});
+
+test('health breakdown blocks fallback after account switching', async () => {
+  generation = 0;
+  sessionOwner = 'account-a';
+
+  let calls = 0;
+
+  rpcHandler = async name => {
+    calls += 1;
+    sessionOwner = 'account-b';
+    generation += 1;
+
+    return {
+      data: null,
+      error: {
+        code: 'PGRST202',
+        message: 'Missing get_daily_health_breakdown_v2',
+      },
+    };
+  };
+
+  await assert.rejects(
+    get('account-a'),
+    /health_breakdown_session_changed/
+  );
+
+  assert.equal(calls, 1);
 });
