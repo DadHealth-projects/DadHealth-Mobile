@@ -24,7 +24,7 @@ export const FIRST_RUN_TOUR_STEPS = [
   {
     eyebrow: 'Get started',
     title: 'Your first check-in',
-    body: 'It takes a few seconds: how you feel, your energy, your connection and your sleep. Check in each day to build your streak.',
+    body: 'It takes a few seconds: how you feel, your energy and your connection. Check in each day to build your streak.',
   },
 ] as const;
 

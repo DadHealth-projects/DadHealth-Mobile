@@ -155,8 +155,8 @@ export default function OnboardingCustodyScreen({ navigation, route }: Props) {
         {selection && selection !== 'daily' && selection !== 'no_children' ? (
           <FadeInView>
             <Card className="border-lime/50 bg-lime/10">
-              <Text className="font-heading-bold text-lime text-[16px] leading-[18px] tracking-[0.5px] uppercase">Your Bond score is protected</Text>
-              <Text className="font-body text-muted-text text-[14px] leading-[21px] mt-sm">On days you're not with your kids your Bond score is based on remote connection — a call, a voice note, a shared photo. It's capped at 80 on those days. You're never penalised for time you don't have.</Text>
+              <Text className="font-heading-bold text-lime text-[16px] leading-[18px] tracking-[0.5px] uppercase">Stay connected wherever you are</Text>
+              <Text className="font-body text-muted-text text-[14px] leading-[21px] mt-sm">Connection matters even when you're apart. A call, a voice note or a shared photo are all ways to stay connected with your kids.</Text>
             </Card>
           </FadeInView>
         ) : null}
