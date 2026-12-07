@@ -9,6 +9,7 @@ export type UpgradeMomentRequest = {
   loading: boolean;
   featureAccess: boolean | null;
   hasCompletedAction: boolean;
+  proactiveEligible?: boolean;
 };
 
 export declare function createUpgradeMomentSession(): {
