@@ -1,6 +1,6 @@
 import { MindResetProvider } from './MindResetContext';
 import MindResetControls from '../components/MindResetControls';
-import React from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as NativeSplashScreen from 'expo-splash-screen';
 import { Text, View } from 'react-native';
 import LimeButton from '../components/LimeButton';
@@ -35,13 +35,68 @@ export default function RootNavigator({
     pendingBiometricEnrollment,
     refreshOnboarding,
   } = useAuth();
+  const [deletionNoticeOwner, setDeletionNoticeOwner] =
+    useState<string | null>(null);
+  const [deletionNoticeDismissed, setDeletionNoticeDismissed] = useState(false);
+  const [finishingDeletion, setFinishingDeletion] = useState(false);
+  const finishingRef = useRef(false);
+  const currentSession = useRef(session);
+  currentSession.current = session;
+
+  const sessionOwner = session?.user.id ?? null;
+  const showDeletionNotice = accountDeletionPending ||
+    Boolean(deletionNoticeOwner &&
+      (!sessionOwner || sessionOwner === deletionNoticeOwner));
+
+  useLayoutEffect(() => {
+    if (accountDeletionPending && sessionOwner) {
+      if (deletionNoticeOwner !== sessionOwner) {
+        setDeletionNoticeDismissed(false);
+        setDeletionNoticeOwner(sessionOwner);
+      }
+    } else if (sessionOwner && deletionNoticeOwner &&
+               sessionOwner !== deletionNoticeOwner) {
+      setDeletionNoticeOwner(null);
+      setDeletionNoticeDismissed(false);
+    }
+  }, [accountDeletionPending, sessionOwner, deletionNoticeOwner]);
+
+  const finishDeletionNotice = async () => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
+    setFinishingDeletion(true);
+
+    try {
+      const activeSession = currentSession.current;
+      if (activeSession &&
+          activeSession.user.id === deletionNoticeOwner) {
+        await signOut();
+      }
+      setDeletionNoticeDismissed(true);
+    } finally {
+      finishingRef.current = false;
+      setFinishingDeletion(false);
+    }
+  };
+
+  useEffect(() => {
+    if (showDeletionNotice && deletionNoticeDismissed &&
+        !session && !accountDeletionPending && !finishingDeletion) {
+      setDeletionNoticeOwner(null);
+      setDeletionNoticeDismissed(false);
+    }
+  }, [
+    showDeletionNotice, deletionNoticeDismissed, session,
+    accountDeletionPending, finishingDeletion,
+  ]);
+
   const isOnboarding = onboardingComplete === false;
   const waitingForSession = loading || (session && onboardingLoading);
   return (
     <UpgradeMomentProvider navigationRef={navigationRef}>
     <MindResetProvider key={session?.user.id ?? 'signed-out'} owner={session?.user.id}>
     <View className="flex-1" onLayout={hideNativeSplash}>
-            {waitingForSession ? <Splash /> : session && accountDeletionPending ? (
+            {showDeletionNotice ? (
         <View className="flex-1 bg-dark px-lg items-center justify-center gap-lg">
           <Text className="font-heading-bold text-white text-[24px] text-center">
             Account deletion
@@ -58,10 +113,10 @@ export default function RootNavigator({
           </Text>
           <LimeButton
             label="Return to sign in"
-            onPress={() => void signOut()}
+            onPress={() => void finishDeletionNotice()}
           />
         </View>
-      ) : session && onboardingComplete === null ? (
+      ) : waitingForSession ? <Splash /> : session && onboardingComplete === null ? (
         <View className="flex-1 bg-dark px-lg items-center justify-center gap-lg">
           <Text
             accessibilityRole="alert"
@@ -90,7 +145,7 @@ export default function RootNavigator({
           {pendingBiometricEnrollment && <BiometricEnrollmentModal />}
         </>
       )}
-      {session && !waitingForSession && !accountDeletionPending && onboardingComplete === true ? <MindResetControls navigationRef={navigationRef} /> : null}
+      {session && !waitingForSession && !showDeletionNotice && onboardingComplete === true ? <MindResetControls navigationRef={navigationRef} /> : null}
     </View>
     </MindResetProvider>
     </UpgradeMomentProvider>
