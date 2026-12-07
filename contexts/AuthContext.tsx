@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { setupOwner } from '../lib/onboardingHandoff';
 import React, {
   createContext,
@@ -44,6 +44,7 @@ interface AuthContextType {
    */
   onboardingComplete: boolean | null;
   onboardingLoading: boolean;
+  accountDeletionPending: boolean;
   /** Re-fetch onboarding status and report whether the new flow is complete. */
   refreshOnboarding: () => Promise<boolean>;
   signUp: (email: string, password: string, fullName?: string) => Promise<AuthResult>;
@@ -70,6 +71,7 @@ const AuthContext = createContext<AuthContextType>({
   loading: true,
   onboardingComplete: null,
   onboardingLoading: true,
+  accountDeletionPending: false,
   refreshOnboarding: async () => false,
   signUp: async () => ({ error: null }),
   signIn: async () => ({ error: null }),
@@ -133,6 +135,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const lastAuthenticatedUserId = useRef<string | null>(null);
   const [onboarding, setOnboarding] = useState<{ owner: string; complete: boolean | null; loading: boolean } | null>(null);
   const onboardingRequest = useRef(0);
+  const [deletionPendingOwner, setDeletionPendingOwner] =
+    useState<string | null>(null);
+  const accountDeletionPending =
+    Boolean(user?.id && deletionPendingOwner === user.id);
   const onboardingComplete = onboarding?.owner === user?.id ? onboarding?.complete ?? null : null;
   setupOwner(user?.id, onboardingComplete);
   const onboardingLoading = Boolean(user?.id) && (!onboarding || onboarding.owner !== user?.id || onboarding.loading);
@@ -156,6 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       onboardingRequest.current++;
       setOnboarding(null);
+      setDeletionPendingOwner(null);
       // Discard any native health read or upload started by the previous account.
       invalidateHealthSyncs();
     }
@@ -183,6 +190,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setOnboarding(previous => ({ owner: userId, complete: previous?.owner === userId ? previous.complete : null, loading: true }));
 
     try {
+      const availability = await supabase.rpc(
+        'privacy_current_account_available'
+      );
+
+      if (!isCurrent()) return false;
+      if (availability.error) throw availability.error;
+
+      if (availability.data === false) {
+        setDeletionPendingOwner(userId);
+        setPendingEnrollment(null);
+        setOnboarding({
+          owner: userId,
+          complete: null,
+          loading: false,
+        });
+        return false;
+      }
+
+      if (availability.data !== true)
+        throw new Error('Account availability unknown');
+
+      setDeletionPendingOwner(null);
+
       const { data, error } = await supabase
         .from('user_profile')
         .select('goals,custody_pattern,onboarding_complete')
@@ -198,6 +228,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const availability = await supabase.rpc('privacy_current_account_available');
         if (!isCurrent()) return false;
         if (availability.error || availability.data !== true) {
+          if (!availability.error && availability.data === false) {
+            setDeletionPendingOwner(userId);
+            setPendingEnrollment(null);
+          }
           setOnboarding({ owner: userId, complete: null, loading: false });
           return false;
         }
@@ -222,6 +256,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     void loadOnboarding(userId);
+
+    const foreground = AppState.addEventListener(
+      'change',
+      state => {
+        if (
+          state === 'active' &&
+          lastAuthenticatedUserId.current === userId
+        ) {
+          void loadOnboarding(userId);
+        }
+      }
+    );
+
+    return () => foreground.remove();
   }, [user?.id, loadOnboarding]);
 
   const refreshOnboarding = useCallback(async (): Promise<boolean> => {
@@ -367,6 +415,7 @@ const value: AuthContextType = {
   loading,
   onboardingComplete,
   onboardingLoading,
+  accountDeletionPending,
   refreshOnboarding,
   signUp,
   signIn,
