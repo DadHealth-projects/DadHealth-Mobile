@@ -1,9 +1,8 @@
 import React, { memo, useEffect, useRef } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import ProBadge from './dashboard/ProBadge';
 
 import LimeButton from './LimeButton';
-import { colors } from '../theme';
 import type { ProMoment } from '../lib/proMoments';
 import { trackEvent } from '../lib/analytics';
 
@@ -52,7 +51,7 @@ function ProUpgradeSection({
           <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">
             {moment.eyebrow}
           </Text>
-          <Feather name="lock" size={11} color={colors.lime} />
+          <ProBadge />
         </View>
 
         <Text
