@@ -133,9 +133,15 @@ export default function TDEECalculatorScreen() {
               ) : tdeeAccess === false ? (
                 <ProLockedPreview lock={PRO_LOCKS.fullTdee} source="full_tdee" feature="full_tdee" userId={user?.id} onPress={openPro}>
                   <View className="gap-md">
-                    <TargetRow label="Fat loss" value={result.fatLoss} detail="500 kcal daily deficit" />
-                    <TargetRow label="Aggressive cut" value={result.aggressiveFatLoss} detail="750 kcal daily deficit" />
-                    <TargetRow label="Lean bulk" value={result.muscleGain} detail="300 kcal daily surplus" />
+                    {['Fat loss', 'Aggressive cut', 'Lean bulk'].map(label => (
+                      <View key={label} className="flex-row items-center justify-between gap-md border-b border-border pb-md">
+                        <View className="flex-1 gap-xs">
+                          <Text className="font-heading-bold text-white text-[14px] uppercase">{label}</Text>
+                          <View className="h-[10px] w-[70%] rounded-full bg-muted-text" />
+                        </View>
+                        <View className="h-[24px] w-[72px] rounded-md bg-muted-text" />
+                      </View>
+                    ))}
                   </View>
                 </ProLockedPreview>
               ) : null}

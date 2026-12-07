@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import CancellationFlow, { CancellationScheduled, isScheduledAppleMembership } from '../../components/subscriptions/CancellationFlow';
 import InlineFormError from '../../components/InlineFormError';
 import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
+import ProBadge from '../../components/dashboard/ProBadge';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNetworkStatus } from '../../contexts/NetworkContext';
 import { refreshDashboardForUser } from '../../hooks/useDashboard';
@@ -28,6 +29,7 @@ export default function ProSubscriptionScreen() {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const { user } = useAuth();
   const route = useRoute();
+  const contextualBenefit = (route.params as { context?: string } | undefined)?.context?.trim();
   const presented = useAnalyticsPresentation(user?.id, 'paywall_viewed', { source: upgradeSource((route.params as {source?:string} | undefined)?.source) });
   const { isOffline, showOfflineAction } = useNetworkStatus();
   const [cancellationOwner, setCancellationOwner] = useState<string | null>(null);
@@ -137,6 +139,7 @@ export default function ProSubscriptionScreen() {
                 : 'Your Dad Health Pro membership is active.'}
             />
             <View className="rounded-[16px] bg-card px-md py-lg gap-lg">
+              {trialAccess ? <View className="self-start"><ProBadge variant="trial" /></View> : null}
               <MembershipRow icon="user" label="Membership" value={trialAccess ? 'Pro trial' : 'Pro active'} />
               {manualAccess ? (
                 <MembershipRow icon="shield" label="Access type" value="Provided by Dad Health" />
@@ -193,6 +196,12 @@ export default function ProSubscriptionScreen() {
         ) : subscriptions.status?.isPro === false || !user ? (
           <>
             <ProHeader free title={'Unlock the\nfull experience'} description="Go further with personalised plans, advanced tools and more." />
+            {contextualBenefit ? (
+              <View className="gap-sm border-b border-border pb-md">
+                <View className="self-start"><ProBadge /></View>
+                <Text className="font-body text-white text-[16px] leading-[22px]">{contextualBenefit}</Text>
+              </View>
+            ) : null}
             <View className="gap-sm">
               {THIS_WEEK_FEATURES.map((feature) => (
                 <View key={feature} className="flex-row items-start gap-sm">
@@ -239,6 +248,16 @@ export default function ProSubscriptionScreen() {
                 {`Payment details are required to start your free trial. Your trial ends on ${trialTerms.trialEndsOn}. Unless you cancel before it ends, your first payment of ${trialTerms.price} will be taken on ${trialTerms.firstPaymentOn}, then ${trialTerms.price} every ${trialTerms.period} until you cancel.`}
               </Text>
             ) : null}
+            <Pressable
+              onPress={() => navigation.goBack()}
+              accessibilityRole="button"
+              className="min-h-[44px] items-center justify-center active:opacity-70"
+            >
+              <Text className="font-heading-bold text-lime text-[14px] uppercase">Not now</Text>
+            </Pressable>
+            <Text className="font-body text-muted-text text-[14px] leading-[20px] text-center">
+              Dad Health Free is free forever. You can keep using your free features without subscribing.
+            </Text>
             {user && !subscriptions.storeSupported && !subscriptions.loading ? (
               <Text className="font-body text-white text-[13px] leading-[18px] text-center">Subscriptions aren’t available on this device right now.</Text>
             ) : null}
