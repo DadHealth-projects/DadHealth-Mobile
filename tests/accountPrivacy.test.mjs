@@ -326,3 +326,39 @@ test('failed recovery never invents sent status or automatically resubmits',asyn
  await h.hook.submit();await h.settle();assert.equal(h.hook.status,null);assert.match(h.hook.error,/last 24 hours/);
  assert.equal(h.calls.filter(c=>c.path==='export'&&c.body).length,1);
 });
+
+
+test('failed deletion explains accepted request without claiming account removal',()=>{
+  const {api}=harness();
+  const message=api.privacyStatusMessage({
+    ...status(),
+    state:'failed',
+    accountRemoved:false
+  });
+  assert.match(message,/deletion request has been accepted/);
+  assert.match(message,/support attention/);
+  assert.doesNotMatch(message,/account has been removed/);
+});
+
+test('failed external cleanup distinguishes removed account from completed deletion',()=>{
+  const {api}=harness();
+  const message=api.privacyStatusMessage({
+    ...status(),
+    state:'failed',
+    accountRemoved:true
+  });
+  assert.match(message,/account has been removed/);
+  assert.match(message,/cleanup needs support attention/);
+});
+
+test('failed export retains its existing support message',()=>{
+  const {api}=harness();
+  const message=api.privacyStatusMessage({
+    ...status(),
+    kind:'export',
+    state:'failed',
+    accountRemoved:false
+  });
+  assert.doesNotMatch(message,/deletion request/);
+  assert.match(message,/contact support/);
+});
