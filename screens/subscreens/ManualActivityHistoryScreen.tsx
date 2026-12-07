@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation, useRoute, type NavigationProp, type RouteProp } from '@react-navigation/native';
@@ -7,6 +7,7 @@ import { useNavigation, useRoute, type NavigationProp, type RouteProp } from '@r
 import AppTopBar from '../../components/AppTopBar';
 import LimeButton from '../../components/LimeButton';
 import ProLockedPreview from '../../components/ProLockedPreview';
+import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
 import { useAuth } from '../../contexts/AuthContext';
 import { useDashboard } from '../../hooks/useDashboard';
 import { useEntitlement } from '../../hooks/useEntitlement';
@@ -51,7 +52,9 @@ export default function ManualActivityHistoryScreen() {
   const { user } = useAuth();
   const { data, loading: dashboardLoading } = useDashboard(user?.id);
   const pillar: ManualActivityPillar = route.params.pillar;
-  const { activities, loading, error } = useManualActivityHistory(user?.id, pillar);
+  const {
+    activities, loading, error, loaded, refresh
+  } = useManualActivityHistory(user?.id, pillar);
   const entitlement = useEntitlement({
     isPro: data?.isPro ?? null,
     trialActive: data?.trialActive ?? null,
@@ -59,44 +62,119 @@ export default function ManualActivityHistoryScreen() {
   });
   const trendsAccess = entitlement.can('trends');
   const entitlementKnown = trendsAccess !== null;
-  const [points, setPoints] = useState<TrendPoint[]>([]);
-  const [trendLoading, setTrendLoading] = useState(false);
-  const [trendError, setTrendError] = useState(false);
+  const trendOwner = user?.id && trendsAccess === true
+    ? user.id
+    : null;
+
+  const [trendState, setTrendState] = useState<{
+    owner: string | null;
+    points: TrendPoint[];
+    loaded: boolean;
+    loading: boolean;
+    error: boolean;
+  }>({
+    owner: null,
+    points: [],
+    loaded: false,
+    loading: false,
+    error: false,
+  });
+
   const trendRequest = useRef(0);
+  const activeOwner = useRef<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshLock = useRef(false);
+
+  useLayoutEffect(() => {
+    activeOwner.current = trendOwner;
+    return () => {
+      activeOwner.current = null;
+      trendRequest.current += 1;
+    };
+  }, [trendOwner]);
 
   const loadTrends = useCallback(async () => {
+    if (!trendOwner || activeOwner.current !== trendOwner) return;
+
     const request = ++trendRequest.current;
-    if (!user?.id || trendsAccess !== true) {
-      setPoints([]);
-      setTrendLoading(false);
-      setTrendError(false);
-      return;
-    }
-    setTrendLoading(true);
-    setTrendError(false);
+
+    setTrendState(previous => ({
+      owner: trendOwner,
+      points: previous.owner === trendOwner ? previous.points : [],
+      loaded: previous.owner === trendOwner && previous.loaded,
+      loading: true,
+      error: false,
+    }));
+
     try {
       const response = await fetchProInsight<{ points: TrendPoint[] }>('manual-activity-trends');
-      if (request !== trendRequest.current) return;
+
+      if (request !== trendRequest.current || activeOwner.current !== trendOwner) return;
+
       if (!Array.isArray(response.points) || response.points.some((point) => !point || typeof point.week_start !== 'string')) {
         throw new Error('Invalid weekly trend');
       }
-      setPoints(response.points);
-      setTrendError(false);
+
+      setTrendState({
+        owner: trendOwner,
+        points: response.points,
+        loaded: true,
+        loading: false,
+        error: false,
+      });
     } catch {
-      if (request !== trendRequest.current) return;
-      setTrendError(true);
-      setPoints([]);
-    } finally {
-      if (request === trendRequest.current) setTrendLoading(false);
+      if (request !== trendRequest.current || activeOwner.current !== trendOwner) return;
+
+      setTrendState(previous => ({
+        ...previous,
+        loading: false,
+        error: !previous.loaded,
+      }));
     }
-  }, [trendsAccess, user?.id]);
+  }, [trendOwner]);
 
   useEffect(() => {
-    setPoints([]);
+    if (!trendOwner) {
+      setTrendState({
+        owner: null,
+        points: [],
+        loaded: false,
+        loading: false,
+        error: false,
+      });
+      return;
+    }
+
     void loadTrends();
-    return () => { trendRequest.current += 1; };
-  }, [loadTrends]);
-  useEffect(() => subscribeManualActivityChanges(() => { void loadTrends(); }), [loadTrends]);
+  }, [trendOwner, loadTrends]);
+
+  useEffect(
+    () => subscribeManualActivityChanges(() => { void loadTrends(); }),
+    [loadTrends]
+  );
+
+  const currentTrend = trendOwner && trendState.owner === trendOwner
+    ? trendState
+    : null;
+
+  const points = currentTrend?.points ?? [];
+  const trendLoaded = currentTrend?.loaded ?? false;
+  const trendLoading = currentTrend?.loading ?? Boolean(trendOwner);
+  const trendError = currentTrend?.error ?? false;
+
+  const handleRefresh = useCallback(async () => {
+    if (refreshLock.current) return;
+
+    refreshLock.current = true;
+    setRefreshing(true);
+
+    try {
+      await Promise.allSettled([refresh(), loadTrends()]);
+    } finally {
+      refreshLock.current = false;
+      setRefreshing(false);
+    }
+  }, [refresh, loadTrends]);
 
   const trendKey = `${pillar}_manual_points` as const;
   const values = points.map((point) => Number(point[trendKey] ?? 0));
@@ -104,7 +182,17 @@ export default function ManualActivityHistoryScreen() {
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-dark">
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-lg pt-lg pb-xl gap-lg">
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerClassName="px-lg pt-lg pb-xl gap-lg"
+        refreshControl={user ? (
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor={colors.lime}
+          />
+        ) : undefined}
+      >
         <AppTopBar leftAccessory={<Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
         <View className="gap-xs">
           <Text className="font-heading text-white text-[34px] uppercase">{pillar} activity</Text>
@@ -114,16 +202,19 @@ export default function ManualActivityHistoryScreen() {
         {trendsAccess === true ? (
           <View className="gap-md border-b border-border pb-lg">
             <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Manual activity trend · Pro</Text>
-            {trendLoading ? <Text className="font-body text-muted-text text-[14px]">Loading weekly trend…</Text> : trendError ? (
-              <View className="gap-sm">
-                <Text accessibilityRole="alert" className="font-body text-muted-text text-[14px]">We couldn't load your weekly trend. Check your connection and try again.</Text>
-                <Pressable onPress={() => void loadTrends()} accessibilityRole="button" accessibilityLabel="Retry weekly trend" className="min-h-[44px] self-start justify-center">
-                  <Text className="font-heading-bold text-lime text-[12px] uppercase">Try again</Text>
-                </Pressable>
+            {trendLoading && !trendLoaded ? (
+              <View className="gap-md">
+                {[0, 1, 2, 3].map(index => (
+                  <SkeletonBlock key={index} height={18} />
+                ))}
               </View>
             ) : points.length ? (
               <ActivityTrendChart values={values} labels={labels} />
-            ) : <Text className="font-body text-muted-text text-[14px]">Your weekly trend will appear as you log activities.</Text>}
+            ) : trendLoaded ? (
+              <Text className="font-body text-muted-text text-[14px]">Your weekly trend will appear as you log activities.</Text>
+            ) : trendError ? (
+              <Text className="font-body text-muted-text text-[14px]">Weekly trends are currently unavailable.</Text>
+            ) : null}
           </View>
         ) : user && entitlementKnown ? (
           <ProLockedPreview
@@ -137,7 +228,8 @@ export default function ManualActivityHistoryScreen() {
           </ProLockedPreview>
         ) : user ? (
           <View className="gap-sm border-b border-border pb-lg">
-            <Text className="font-body text-muted-text text-[14px]">Checking Dad Health Pro access.</Text>
+            <SkeletonBlock width="55%" height={14} />
+            <SkeletonBlock height={90} />
           </View>
         ) : (
           <View className="gap-sm border-b border-border pb-lg">
@@ -151,9 +243,22 @@ export default function ManualActivityHistoryScreen() {
             <Text className="font-heading-bold text-white text-[16px] uppercase">Logged activities</Text>
             <Pressable onPress={() => navigation.navigate('ManualActivityLog', { pillar })} accessibilityRole="button" className="min-h-[40px] flex-row items-center gap-xs px-sm active:opacity-70"><Feather name="plus" size={15} color={colors.lime} /><Text className="font-heading-bold text-lime text-[10px] uppercase">Log activity</Text></Pressable>
           </View>
-          {loading ? <Text className="font-body text-muted-text text-[14px]">Loading your activity…</Text> : null}
-          {error ? <Text className="font-body text-muted-text text-[14px]">{error}</Text> : null}
-          {!loading && !activities.length ? <Text className="font-body text-muted-text text-[14px]">No manual activities logged yet.</Text> : null}
+          {loading && !loaded ? (
+            <View className="gap-md">
+              {[0, 1, 2].map(index => (
+                <View key={index} className="gap-xs border-b border-border py-sm">
+                  <SkeletonBlock width="65%" height={16} />
+                  <SkeletonBlock width="40%" height={14} />
+                </View>
+              ))}
+            </View>
+          ) : null}
+          {!loaded && !loading && error ? (
+            <Text className="font-body text-muted-text text-[14px]">{error}</Text>
+          ) : null}
+          {loaded && !activities.length ? (
+            <Text className="font-body text-muted-text text-[14px]">No manual activities logged yet.</Text>
+          ) : null}
           {activities.map((activity) => {
             const minimum = pillar === 'mind' ? 5 : 15;
             const underMinimum = activity.duration_minutes != null && activity.duration_minutes < minimum;
