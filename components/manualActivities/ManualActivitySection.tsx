@@ -4,6 +4,7 @@ import { Feather } from '@expo/vector-icons';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
 
 import SectionHeader from '../dashboard/SectionHeader';
+import SkeletonBlock from '../skeleton/SkeletonBlock';
 import { useManualActivityHistory } from '../../hooks/useManualActivityHistory';
 import { manualActivityLabel, type ManualActivityPillar } from '../../lib/manualActivities';
 import type { AppStackParamList } from '../../navigation/AppNavigator';
@@ -11,7 +12,7 @@ import { colors } from '../../theme';
 
 export default function ManualActivitySection({ pillar, userId }: { pillar: ManualActivityPillar; userId?: string }) {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
-  const { activities, loading } = useManualActivityHistory(userId, pillar);
+  const { activities, loading, loaded } = useManualActivityHistory(userId, pillar);
   const add = () => navigation.navigate('ManualActivityLog', { pillar });
   const history = () => navigation.navigate('ManualActivityHistory', { pillar });
 
@@ -24,8 +25,11 @@ export default function ManualActivitySection({ pillar, userId }: { pillar: Manu
           <Text className="font-heading-bold text-lime text-[10px] uppercase">Log</Text>
         </Pressable>
       </View>
-      {loading && activities.length === 0 ? (
-        <Text className="font-body text-muted-text text-[14px]">Loading your activity…</Text>
+      {loading && !loaded ? (
+        <View className="gap-sm">
+          <SkeletonBlock height={18} />
+          <SkeletonBlock width="75%" height={18} />
+        </View>
       ) : activities.length ? (
         <View className="gap-xs">
           {activities.slice(0, 3).map((activity) => (
@@ -37,9 +41,9 @@ export default function ManualActivitySection({ pillar, userId }: { pillar: Manu
             </View>
           ))}
         </View>
-      ) : (
+      ) : loaded ? (
         <Text className="font-body text-muted-text text-[14px]">Your logged activities will appear here.</Text>
-      )}
+      ) : null}
       <Pressable onPress={history} accessibilityRole="button" accessibilityLabel={`View ${pillar} activity history`} className="self-start min-h-[40px] justify-center active:opacity-70">
         <Text className="font-heading-bold text-lime text-[10px] uppercase">View activity history</Text>
       </Pressable>

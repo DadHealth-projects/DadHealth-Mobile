@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import {
   fetchManualActivityHistory,
@@ -7,31 +7,107 @@ import {
   type ManualActivityRow,
 } from '../lib/manualActivities';
 
-export function useManualActivityHistory(userId: string | undefined, pillar: ManualActivityPillar) {
-  const [activities, setActivities] = useState<ManualActivityRow[]>([]);
-  const [loading, setLoading] = useState(Boolean(userId));
-  const [error, setError] = useState<string | null>(null);
+type HistoryState = {
+  key: string;
+  activities: ManualActivityRow[];
+  loading: boolean;
+  error: string | null;
+  loaded: boolean;
+};
+
+export function useManualActivityHistory(
+  userId: string | undefined,
+  pillar: ManualActivityPillar
+) {
+  const key = `${userId ?? 'guest'}:${pillar}`;
+  const requestRef = useRef(0);
+  const activeKey = useRef<string | null>(null);
+
+  const [state, setState] = useState<HistoryState>({
+    key,
+    activities: [],
+    loading: Boolean(userId),
+    error: null,
+    loaded: false,
+  });
+
+  useLayoutEffect(() => {
+    activeKey.current = key;
+    return () => {
+      activeKey.current = null;
+      requestRef.current += 1;
+    };
+  }, [key]);
 
   const refresh = useCallback(async () => {
+    if (activeKey.current !== key) return;
+
+    const request = ++requestRef.current;
+
     if (!userId) {
-      setActivities([]);
-      setLoading(false);
-      setError(null);
+      setState({
+        key,
+        activities: [],
+        loading: false,
+        error: null,
+        loaded: false,
+      });
       return;
     }
-    setLoading(true);
+
+    setState(previous => ({
+      key,
+      activities: previous.key === key ? previous.activities : [],
+      loaded: previous.key === key && previous.loaded,
+      loading: true,
+      error: null,
+    }));
+
     try {
-      setActivities(await fetchManualActivityHistory(userId, pillar));
-      setError(null);
+      const activities = await fetchManualActivityHistory(userId, pillar);
+
+      if (request !== requestRef.current || activeKey.current !== key) return;
+
+      setState({
+        key,
+        activities,
+        loading: false,
+        error: null,
+        loaded: true,
+      });
     } catch {
-      setError('Manual activity history is unavailable. Pull to refresh and try again.');
-    } finally {
-      setLoading(false);
+      if (request !== requestRef.current || activeKey.current !== key) return;
+
+      setState(previous => {
+        if (previous.key !== key) return previous;
+
+        return {
+          ...previous,
+          loading: false,
+          error: previous.loaded
+            ? null
+            : 'Activity history is currently unavailable.',
+        };
+      });
     }
-  }, [pillar, userId]);
+  }, [key, pillar, userId]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
-  useEffect(() => subscribeManualActivityChanges(() => { void refresh(); }), [refresh]);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
-  return { activities, loading, error, refresh };
+  useEffect(
+    () => subscribeManualActivityChanges(() => { void refresh(); }),
+    [refresh]
+  );
+
+  const current = state.key === key ? state : null;
+
+  return {
+    activities: current?.activities ?? [],
+    loading: current?.loading ?? Boolean(userId),
+    error: current?.error ?? null,
+    loaded: current?.loaded ?? false,
+    refresh,
+  };
 }
