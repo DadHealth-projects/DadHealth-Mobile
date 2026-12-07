@@ -30,6 +30,8 @@ export default function RootNavigator({
     session,
     onboardingComplete,
     onboardingLoading,
+    accountDeletionPending,
+    signOut,
     pendingBiometricEnrollment,
     refreshOnboarding,
   } = useAuth();
@@ -39,7 +41,27 @@ export default function RootNavigator({
     <UpgradeMomentProvider navigationRef={navigationRef}>
     <MindResetProvider key={session?.user.id ?? 'signed-out'} owner={session?.user.id}>
     <View className="flex-1" onLayout={hideNativeSplash}>
-            {waitingForSession ? <Splash /> : session && onboardingComplete === null ? (
+            {waitingForSession ? <Splash /> : session && accountDeletionPending ? (
+        <View className="flex-1 bg-dark px-lg items-center justify-center gap-lg">
+          <Text className="font-heading-bold text-white text-[24px] text-center">
+            Account deletion
+          </Text>
+          <Text
+            accessibilityRole="alert"
+            className="font-body text-white text-[16px] leading-[24px] text-center"
+          >
+            Your account is no longer available because a deletion request
+            has been accepted. You cannot continue using this account.
+          </Text>
+          <Text className="font-body text-white text-[14px] text-center">
+            Contact privacy support if you need help with your request.
+          </Text>
+          <LimeButton
+            label="Return to sign in"
+            onPress={() => void signOut()}
+          />
+        </View>
+      ) : session && onboardingComplete === null ? (
         <View className="flex-1 bg-dark px-lg items-center justify-center gap-lg">
           <Text
             accessibilityRole="alert"
@@ -68,7 +90,7 @@ export default function RootNavigator({
           {pendingBiometricEnrollment && <BiometricEnrollmentModal />}
         </>
       )}
-      {session && !waitingForSession && onboardingComplete === true ? <MindResetControls navigationRef={navigationRef} /> : null}
+      {session && !waitingForSession && !accountDeletionPending && onboardingComplete === true ? <MindResetControls navigationRef={navigationRef} /> : null}
     </View>
     </MindResetProvider>
     </UpgradeMomentProvider>
