@@ -1,5 +1,5 @@
 import { useNotificationPresentation } from '../contexts/NotificationInboxContext';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,8 +9,6 @@ import GlobalErrorToastReporter from './GlobalErrorToastReporter';
 import { useNetworkStatus } from '../contexts/NetworkContext';
 import { colors } from '../theme';
 
-const REFRESH_SKELETON_MAX_MS = 900;
-
 type PillarScreenProps = {
   scrollRef?: React.Ref<React.ElementRef<typeof ScrollView>>;
   onScroll?: React.ComponentProps<typeof ScrollView>['onScroll'];
@@ -18,7 +16,7 @@ type PillarScreenProps = {
   loading?: boolean;
   skeleton?: React.ReactNode;
   refreshing?: boolean;
-  /** Opt in per screen while the remaining refresh paths are reviewed. */
+  /** Retained for compatibility; refreshes always preserve content. */
   preserveContentOnRefresh?: boolean;
   onRefresh?: () => void;
   error?: string | null;
@@ -39,7 +37,6 @@ export default function PillarScreen({
   loading = false,
   skeleton,
   refreshing = false,
-  preserveContentOnRefresh = false,
   onRefresh,
   error = null,
   errorMessage,
@@ -47,7 +44,6 @@ export default function PillarScreen({
   onSelectDashboardSection,
   children,
 }: PillarScreenProps) {
-  const [refreshSkeletonExpired, setRefreshSkeletonExpired] = useState(false);
   const { dismissToast } = useNetworkStatus();
 
   // A pull-to-refresh makes the previous failure notice stale.
@@ -57,17 +53,7 @@ export default function PillarScreen({
     onRefresh();
   }, [dismissToast, onRefresh]);
 
-  useEffect(() => {
-    if (!refreshing || preserveContentOnRefresh) {
-      setRefreshSkeletonExpired(false);
-      return;
-    }
-
-    const timer = setTimeout(() => setRefreshSkeletonExpired(true), REFRESH_SKELETON_MAX_MS);
-    return () => clearTimeout(timer);
-  }, [refreshing, preserveContentOnRefresh]);
-
-  const showSkeleton = loading || (!preserveContentOnRefresh && refreshing && !refreshSkeletonExpired);
+  const showSkeleton = loading;
   useNotificationPresentation(!showSkeleton && !error, !showSkeleton && Boolean(error));
 
   return (

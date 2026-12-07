@@ -17,6 +17,7 @@ import { useNavigation, type NavigationProp } from '@react-navigation/native';
 import AppTopBar from '../../components/AppTopBar';
 import InlineFormError from '../../components/InlineFormError';
 import LimeButton from '../../components/LimeButton';
+import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNetworkStatus } from '../../contexts/NetworkContext';
 import { refreshDashboardForUser } from '../../hooks/useDashboard';
@@ -294,9 +295,11 @@ function ManualStepsForm({
               ) : null}
 
               {loading ? (
-                <Text className="font-body text-muted-text text-[14px]">
-                  Loading your steps…
-                </Text>
+                <View className="gap-xs">
+                  <SkeletonBlock width={110} height={12} />
+                  <SkeletonBlock height={48} />
+                  <SkeletonBlock width={160} height={14} />
+                </View>
               ) : date && loadedDate === date ? (
                 <View className="gap-xs">
                   <Text className="font-heading-bold text-lime text-[11px] uppercase tracking-label">
