@@ -17,6 +17,7 @@ const freeRequest = (overrides = {}) => ({
   loading: false,
   featureAccess: false,
   hasCompletedAction: true,
+  proactiveEligible: true,
   ...overrides,
 });
 
@@ -37,6 +38,8 @@ test('Pro, Trial, loading, unknown and pre-action states never show prompts', ()
     { trialActive: null },
     { featureAccess: null },
     { hasCompletedAction: false },
+    { proactiveEligible: false },
+    { proactiveEligible: undefined },
   ]) {
     const manager = createUpgradeMomentSession();
     assert.equal(manager.request(freeRequest(overrides)), false, JSON.stringify(overrides));
@@ -141,7 +144,7 @@ test('upgrade analytics carry feature and source', async () => {
     assert.ok(provider.includes(`trackEvent('${event}'`));
   }
   assert.match(provider, /upgrade_moment_dismissed', \{ feature: active\.feature, source: active\.id \}/);
-  assert.match(provider, /if \(!scope\.manager\.request\(request\)\) return false;[\s\S]*?upgrade_moment_shown/);
+  assert.match(provider, /if \(!scope\.manager\.request\(\{ \.\.\.request, proactiveEligible \}\)\) return false;[\s\S]*?upgrade_moment_shown/);
   assert.match(provider, /pending\.current = \{ request: active, upgrade \};[\s\S]*?upgrade_moment_dismissed/);
   assert.match(provider, /if \(!scope\.manager\.dismiss\(next\.request\.screen\)\) return;[\s\S]*?paywall_opened/);
 
