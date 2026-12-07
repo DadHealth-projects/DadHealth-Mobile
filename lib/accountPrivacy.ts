@@ -100,7 +100,9 @@ export function privacyStatusMessage(status: PrivacyStatus | null) {
   if (status.cleanupCompleted) return 'Your account and required cleanup are complete.';
   if (status.state === 'failed') return status.accountRemoved
     ? 'Your account has been removed. Some required cleanup needs support attention.'
-    : 'We couldn’t complete your request. Please contact support.';
+    : status.kind === 'delete'
+      ? 'Your deletion request has been accepted, but account removal needs support attention. Please contact support.'
+      : 'We couldn’t complete your request. Please contact support.';
   if (status.accountRemoved) return 'Your account has been removed. Required cleanup is still in progress.';
   if (status.state === 'sent_for_delivery') return 'Your export has been sent for delivery.';
   if (status.state === 'delivery_failed') return 'Your export could not be delivered. Please contact support.';
