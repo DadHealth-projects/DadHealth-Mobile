@@ -82,7 +82,7 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    void NetInfo.fetch().then((initial) => { if (active) setState(initial); });
+    void NetInfo.fetch().then((initial) => { if (active) setState(initial); }).catch(() => undefined);
     const unsubscribe = NetInfo.addEventListener(setState);
     return () => {
       active = false;

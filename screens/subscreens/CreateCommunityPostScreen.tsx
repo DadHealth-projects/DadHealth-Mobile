@@ -1,3 +1,4 @@
+import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
 import { FormScrollView as ScrollView } from '../../components/FormKeyboard';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
@@ -198,9 +199,9 @@ if (isHourlyLimit) {
         <>
           {route.params?.circleId ? <View className="gap-sm">
             <Text className="font-heading-bold text-lime text-[10px] uppercase">Circle</Text>
-            {circlesLoading ? <Text className="font-body text-muted-text text-[14px]">Loading your Dad Circles…</Text> : null}
+            {circlesLoading ? <SkeletonBlock width="65%" height={18} /> : null}
             {error === 'We could not load your Dad Circles. Please try again.' ? <Pressable onPress={() => setCircleRetryKey((key) => key + 1)} accessibilityRole="button" className="min-h-[40px] justify-center"><Text className="font-heading-bold text-lime text-[11px] uppercase">Try again</Text></Pressable> : null}
-            {memberCircles.length === 0 ? <Text className="font-body text-muted-text text-[14px]">Join a Dad Circle before posting.</Text> : <>
+            {circlesLoading && memberCircles.length === 0 ? null : memberCircles.length === 0 ? <Text className="font-body text-muted-text text-[14px]">Join a Dad Circle before posting.</Text> : <>
               <Pressable onPress={() => setCirclePickerOpen((open) => !open)} disabled={submissionUncertain} accessibilityRole="button" accessibilityState={{ expanded: circlePickerOpen, disabled: submissionUncertain }} accessibilityLabel={selectedCircle ? `Selected Circle: ${selectedCircle.name}. Choose another Circle` : 'Choose a Circle'} className="min-h-[80px] flex-row items-center gap-md rounded-button border border-border bg-card p-md">
                 <View className="h-[38px] w-[38px] rounded-full bg-lime items-center justify-center"><Feather name={dashboardIcon(selectedCircle?.icon ?? 'community')} size={18} color={colors.dark} /></View>
                 <View className="flex-1"><Text className="font-heading-bold text-white text-[12px]">{selectedCircle?.name ?? 'Choose a Circle'}</Text><Text className="font-body text-muted-text text-[14px] leading-[20px] mt-xs">{selectedCircle?.description ?? (selectedCircle?.visibility === 'private' ? 'Private Circle' : 'Select where to share')}</Text></View>
