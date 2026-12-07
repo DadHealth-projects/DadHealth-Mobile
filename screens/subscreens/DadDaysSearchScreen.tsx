@@ -1,6 +1,6 @@
 import { FormScrollView as ScrollView } from '../../components/FormKeyboard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Keyboard, Linking, Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, Keyboard, Linking, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation, useRoute, type NavigationProp } from '@react-navigation/native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { readOwnerSecret, writeOwnerSecret } from '../../lib/accountPrivacyClean
 import AppTopBar from '../../components/AppTopBar';
 import InlineFormError from '../../components/InlineFormError';
 import LimeButton from '../../components/LimeButton';
+import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
 import ScreenHero from '../../components/mockup/ScreenHero';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNetworkStatus } from '../../contexts/NetworkContext';
@@ -59,7 +60,7 @@ export default function DadDaysSearchScreen() {
   const { requestMoment } = useUpgradeMomentManager();
   const { user, session } = useAuth();
   const { isOffline, showOfflineAction } = useNetworkStatus();
-  const { data: dashboardData, loading: dashboardLoading, error: dashboardError, refresh: refreshDashboard } = useDashboard(user?.id);
+  const { data: dashboardData, loading: dashboardLoading, refresh: refreshDashboard } = useDashboard(user?.id);
   const entitlement = useEntitlement({
     isPro: dashboardData?.isPro ?? null,
     trialActive: dashboardData?.trialActive ?? null,
@@ -81,6 +82,8 @@ export default function DadDaysSearchScreen() {
   const [isPro, setIsPro] = useState(false);
   const [searchesUsed, setSearchesUsed] = useState(0);
   const [accessReady, setAccessReady] = useState(false);
+  const [allowanceOwner, setAllowanceOwner] = useState<string | null>(null);
+  const allowanceVisible = Boolean(user?.id && allowanceOwner === user.id);
   const [locating, setLocating] = useState(false);
   const [searching, setSearching] = useState(false);
   const searchLock = useRef(false);
@@ -89,6 +92,10 @@ export default function DadDaysSearchScreen() {
   useEffect(() => {
     searchGeneration.current++; searchLock.current = false;
     setResults([]); setSearching(false); setEmptySearch(false); setSearchError(null);
+    setAllowanceOwner(null);
+    setAccessReady(false);
+    setIsPro(false);
+    setSearchesUsed(0);
     return () => { searchGeneration.current++; };
   }, [user?.id]);
   const [savingName, setSavingName] = useState<string | null>(null);
@@ -106,10 +113,10 @@ export default function DadDaysSearchScreen() {
       && activity.source === 'ai_search'
       && !removedActivityIds.has(activity.id)
   );
-  const savedActivitiesError = dashboardData?.savedDadActivitiesError
-    ?? (!savedActivitiesReady && !dashboardLoading
-      ? dashboardError ?? "We couldn't verify your saved activities. Please retry."
-      : null);
+  const savedActivitiesError = Boolean(
+    dashboardData?.savedDadActivitiesError
+    || (!savedActivitiesReady && !dashboardLoading)
+  );
 
 const isActivitySaved = (result: SearchResult) =>
   savedActivities.some((activity) => {
@@ -154,21 +161,32 @@ const isActivitySaved = (result: SearchResult) =>
       return;
     }
 
-    setSearchError(null);
     setAccessReady(false);
     try {
       const body = await dadDaysRequest(WEB_URL, owner);
       if (requestId !== accessRequestId.current || ageOwner.current !== owner) return;
-      if (typeof body.isPro !== 'boolean') throw new DadDaysRequestError('allowance_unavailable');
+      if (
+        typeof body.isPro !== 'boolean'
+        || typeof body.searchesUsed !== 'number'
+        || !Number.isSafeInteger(body.searchesUsed)
+        || body.searchesUsed < 0
+      ) {
+        throw new DadDaysRequestError('allowance_unavailable');
+      }
 
       setIsPro(body.isPro);
-      setSearchesUsed(typeof body.searchesUsed === 'number' ? body.searchesUsed : 0);
+      setSearchesUsed(body.searchesUsed);
+      setAllowanceOwner(owner);
       if (!ageChosen.current) {
         setChildAge(body.childAge && AGES.some((option) => option.value === body.childAge) ? body.childAge as ChildAge : null);
       }
       setAccessReady(true);
-    } catch (error) {
-      if (requestId === accessRequestId.current && ageOwner.current === owner) setSearchError(error instanceof DadDaysRequestError ? error.message : 'We could not load your Dad Days allowance. Please try again.');
+    } catch {
+      if (requestId === accessRequestId.current && ageOwner.current === owner) {
+        // Background access failures must not interrupt the search form.
+        // The authenticated search endpoint still enforces the allowance.
+        setAccessReady(false);
+      }
     }
   }, [isOffline, session?.access_token, user?.id]);
 
@@ -246,11 +264,10 @@ const isActivitySaved = (result: SearchResult) =>
   }, [isOffline, locating, postcodeInput, showOfflineAction]);
 
   const remaining = Math.max(0, FREE_LIMIT - searchesUsed);
-  const limitReached = accessReady && !isPro && remaining === 0;
+  const limitReached = allowanceVisible && accessReady && !isPro && dadDaysAccess === false && remaining === 0;
   // The usage counter reports searches already used, not searches remaining.
   const searchesUsedLabel = `${Math.min(searchesUsed, FREE_LIMIT)} of ${FREE_LIMIT} free Dad Days searches used this month.`;
   const search = useCallback(async () => {
-    if (__DEV__) console.log('[DadDays]', { stage: 'screen', code: 'search_pressed' });
     if (searchLock.current) return;
     if (!user || !session?.access_token) { navigation.navigate('Login'); return; }
     if (isOffline) { showOfflineAction('dad_days_search'); return; }
@@ -263,13 +280,11 @@ const isActivitySaved = (result: SearchResult) =>
     const owner = user.id;
     const generation = ++searchGeneration.current;
     const valid = () => ageOwner.current === owner && searchGeneration.current === generation;
-    let stage = 'request';
     searchLock.current = true;
     setSearching(true); setSearchError(null); setEmptySearch(false);
     try {
       const body = await dadDaysRequest(WEB_URL, owner, { ...coords, postcode, budget, radius: Number(radius), childAge, quickFilters });
       if (!valid()) return;
-      stage = 'present_results';
       const nextResults = body.results ?? [];
       if (nextResults.length > 0) {
         Keyboard.dismiss();
@@ -283,9 +298,6 @@ const isActivitySaved = (result: SearchResult) =>
       trackEvent('dad_days_search_completed', { budget, radius: Number(radius), childAge, resultCount: nextResults.length, isPro }, user.id);
     } catch (error) {
       if (!valid()) return;
-      if (__DEV__ && !(error instanceof DadDaysRequestError)) {
-        console.log('[DadDays]', { stage, code: 'client_failure' });
-      }
       if (error instanceof DadDaysRequestError && error.status === 403 && error.code === 'search_limit_reached') {
         setSearchesUsed(FREE_LIMIT); requestMoment({ id: 'dadDaysCounter', trigger: 'explicit', screen: route.key, feature: 'dad_days_unlimited', isPro: entitlement.isPro, trialActive: entitlement.trialActive, loading: entitlement.loading, featureAccess: dadDaysAccess, hasCompletedAction: searchesUsed > 0, lead: `${FREE_LIMIT} of ${FREE_LIMIT} free Dad Days searches used this month. Your allowance resets on the first of next month.`, userId: user.id });
         trackEvent('dad_days_search_limit_reached', { searchesUsed: FREE_LIMIT }, owner);
@@ -424,7 +436,7 @@ const isActivitySaved = (result: SearchResult) =>
               <>
                 <LimeButton label="Search for Dad Days" onPress={() => void search()} loading={searching} />
                 {/* Keep the existing Free usage counter while searches remain. */}
-                {accessReady && !isPro ? (
+                {allowanceVisible && !isPro && dadDaysAccess !== true ? (
                   <Text className="font-body text-tertiary-text text-[14px] leading-[20px] text-center">
                     {searchesUsedLabel}
                   </Text>
@@ -510,18 +522,29 @@ const isActivitySaved = (result: SearchResult) =>
           >
             <View className="gap-md">
               {dashboardLoading && !savedActivitiesReady ? (
-                <ActivityIndicator color={colors.lime} />
-              ) : savedActivitiesError && savedActivities.length === 0 ? (
                 <View className="gap-md">
-                  <InlineFormError message={savedActivitiesError} />
+                  {[0, 1, 2].map(index => (
+                    <View key={index} className="gap-sm border-b border-border pb-md">
+                      <SkeletonBlock width="75%" height={20} />
+                      <SkeletonBlock height={14} />
+                      <SkeletonBlock width="55%" height={14} />
+                    </View>
+                  ))}
+                </View>
+              ) : savedActivitiesError && savedActivities.length === 0 ? (
+                <View className="gap-sm">
+                  <Text className="font-body text-muted-text text-[14px]">
+                    Saved activities are currently unavailable.
+                  </Text>
                   <Pressable
                     onPress={() => void refreshDashboard()}
                     disabled={dashboardLoading}
                     accessibilityRole="button"
-                    className="min-h-[44px] items-center justify-center border-b border-lime disabled:opacity-50"
+                    accessibilityLabel="Refresh saved activities"
+                    className="min-h-[44px] self-start justify-center"
                   >
                     <Text className="font-heading-bold text-lime text-[11px] uppercase">
-                      {dashboardLoading ? 'Loading' : 'Try again'}
+                      Refresh
                     </Text>
                   </Pressable>
                 </View>
@@ -532,21 +555,6 @@ const isActivitySaved = (result: SearchResult) =>
                 </Text>
               ) : (
                 <>
-                  {savedActivitiesError ? (
-                    <View className="gap-md">
-                      <InlineFormError message={savedActivitiesError} />
-                      <Pressable
-                        onPress={() => void refreshDashboard()}
-                        disabled={dashboardLoading}
-                        accessibilityRole="button"
-                        className="min-h-[44px] items-center justify-center border-b border-lime disabled:opacity-50"
-                      >
-                        <Text className="font-heading-bold text-lime text-[11px] uppercase">
-                          {dashboardLoading ? 'Loading' : 'Try again'}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  ) : null}
                   <FeaturedResult
                     result={toResultCardData(savedActivities[0])}
                     saving={false}

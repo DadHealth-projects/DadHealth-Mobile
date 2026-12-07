@@ -31,7 +31,6 @@ export async function dadDaysRequest(base: string, owner: string, payload?: obje
   let stage = 'setup', status = 0;
   let responseId: string | null = null;
   try {
-    if (__DEV__) console.log('[DadDays]', { requestId, stage, status, code: 'starting' });
     requestId = Crypto.randomUUID();
     responseId = requestId;
     stage = 'session';
@@ -62,7 +61,6 @@ export async function dadDaysRequest(base: string, owner: string, payload?: obje
       typeof item.distanceMiles === 'number' && Number.isFinite(item.distanceMiles) && typeof item.requiresBooking === 'boolean'))) {
       throw new DadDaysRequestError('response_invalid', status);
     }
-    if (__DEV__) console.log('[DadDays]', { requestId: responseId, stage, status, code: 'ok' });
     return body;
   } catch (error) {
     const failure = error instanceof DadDaysRequestError ? error : new DadDaysRequestError(stage === 'setup' ? 'client_setup_failed' : controller.signal.aborted ? 'request_timeout' : 'network_failed', status);
