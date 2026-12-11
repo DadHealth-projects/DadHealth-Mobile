@@ -1,8 +1,8 @@
 import { FormScrollView as ScrollView } from '../../components/FormKeyboard';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Keyboard, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, AppState, Image, Keyboard, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { useNavigation, type NavigationProp } from '@react-navigation/native';
+import { useIsFocused, useNavigation, type NavigationProp } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import * as ImagePicker from 'expo-image-picker';
@@ -22,6 +22,10 @@ import { trackEvent } from '../../lib/analytics';
 import { PRO_LOCKS } from '../../lib/proMoments';
 import { navigateToProSubscription } from '../../lib/proNavigation';
 import { supabase } from '../../lib/supabase';
+import {
+  resolveMilestonePhotoUrls,
+  MILESTONE_PHOTO_URL_TTL,
+} from '../../lib/milestonePhotoUrls';
 import { markDashboardStale } from '../../lib/dashboardFreshness';
 import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { colors } from '../../theme';
@@ -34,6 +38,11 @@ const STORAGE_LIMIT = 500 * 1024 * 1024;
 const STORAGE_WARNING = 450 * 1024 * 1024;
 
 export default function MilestoneTrackerScreen() {
+  const { user } = useAuth();
+  return <MilestoneTrackerContent key={user?.id ?? 'signed-out'} />;
+}
+
+function MilestoneTrackerContent() {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const { user, session } = useAuth();
   const { isOffline, showOfflineAction } = useNetworkStatus();
@@ -49,6 +58,17 @@ export default function MilestoneTrackerScreen() {
   const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
   const [photoTarget, setPhotoTarget] = useState<string | null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
+  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
+  const isFocused = useIsFocused();
+  const signingRequest = useRef(0);
+  const milestoneRequest = useRef(0);
+  const hasAuthoritativeMilestones = useRef(false);
+  const [photoRevision, setPhotoRevision] = useState(0);
+  const signedPhotos = useRef<Record<string, {
+    url: string;
+    reference: string;
+    expiresAt: number;
+  }>>({});
   const [selectedMilestone, setSelectedMilestone] = useState<Milestone | null>(null);
   const [storageBytes, setStorageBytes] = useState(0);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -56,13 +76,16 @@ export default function MilestoneTrackerScreen() {
   const refresh = useCallback(async () => {
     if (!user?.id) { setLoading(false); return; }
     if (isOffline) { setLoading(false); return; }
+    const request = ++milestoneRequest.current;
     setLoading(true);
     const [milestoneResult, storageResult] = await Promise.all([
       supabase.from('milestones').select('id,date,text,tag,photo_url').eq('user_id', user.id).order('date', { ascending: false }),
       supabase.storage.from('milestone-photos').list(user.id, { limit: 1000 }),
     ]);
+    if (request !== milestoneRequest.current) return;
     if (milestoneResult.error) setFormError('We could not load your milestones. Please try again.');
     else {
+      hasAuthoritativeMilestones.current = true;
       setMilestones((milestoneResult.data ?? []) as Milestone[]);
       setStorageBytes((storageResult.data ?? []).reduce((sum, item) => sum + (Number(item.metadata?.size) || 0), 0));
     }
@@ -70,11 +93,154 @@ export default function MilestoneTrackerScreen() {
   }, [isOffline, user?.id]);
 
   useEffect(() => {
-    if (milestones.length > 0 || !dashboardData?.milestones.length) return;
+    if (
+      hasAuthoritativeMilestones.current ||
+      milestones.length > 0 ||
+      !dashboardData?.milestones.length
+    ) return;
     setMilestones(dashboardData.milestones.map((milestone) => ({ ...milestone, tag: 'moment' })));
   }, [dashboardData?.milestones, milestones.length]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  useEffect(() => {
+    const owner = user?.id;
+    if (!owner) return;
+
+    let active = true;
+    let inFlight = false;
+
+    const references = milestones.filter(item => item.photo_url);
+
+    const publishValidUrls = () => {
+      const now = Date.now();
+      const valid: typeof signedPhotos.current = {};
+      const urls: Record<string, string> = {};
+
+      for (const item of references) {
+        const cached = signedPhotos.current[item.id];
+
+        if (
+          cached &&
+          cached.reference === item.photo_url &&
+          cached.expiresAt > now
+        ) {
+          valid[item.id] = cached;
+          urls[item.id] = cached.url;
+        }
+      }
+
+      signedPhotos.current = valid;
+      setPhotoUrls(urls);
+    };
+
+    const renew = async () => {
+      if (!active || inFlight || isOffline || !isFocused) return;
+
+      const now = Date.now();
+      const pending = references.filter(item => {
+        const cached = signedPhotos.current[item.id];
+
+        return !cached ||
+          cached.reference !== item.photo_url ||
+          cached.expiresAt <= now + 60_000;
+      });
+
+      if (pending.length === 0) return;
+
+      inFlight = true;
+      const request = ++signingRequest.current;
+      const startedAt = Date.now();
+
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!active || data.session?.user.id !== owner) return;
+
+        const urls = await resolveMilestonePhotoUrls(
+          owner,
+          pending,
+          (paths, expiresIn) =>
+            supabase.storage
+              .from('milestone-photos')
+              .createSignedUrls(paths, expiresIn)
+        );
+
+        if (!active || request !== signingRequest.current) return;
+
+        for (const item of pending) {
+          const url = urls[item.id];
+
+          if (url && item.photo_url) {
+            signedPhotos.current[item.id] = {
+              url,
+              reference: item.photo_url,
+              expiresAt: startedAt + MILESTONE_PHOTO_URL_TTL * 1000,
+            };
+          }
+        }
+      } catch {
+        // Preserve only still-valid, unchanged photo references.
+      } finally {
+        inFlight = false;
+
+        if (active && request === signingRequest.current) {
+          publishValidUrls();
+        }
+      }
+    };
+
+    publishValidUrls();
+
+    if (references.length === 0) return;
+
+    void renew();
+
+    const interval = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      publishValidUrls();
+      void renew();
+    }, 60_000);
+
+    const foreground = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        publishValidUrls();
+        void renew();
+      }
+    });
+
+    return () => {
+      active = false;
+      signingRequest.current++;
+      clearInterval(interval);
+      foreground.remove();
+    };
+  }, [user?.id, milestones, isFocused, isOffline, photoRevision]);
+
+  useEffect(() => {
+    if (selectedPhoto && !photoUrls[selectedPhoto]) {
+      setSelectedPhoto(null);
+    }
+  }, [selectedPhoto, photoUrls]);
+
+  const invalidatePhoto = useCallback((milestoneId: string) => {
+    signingRequest.current++;
+    milestoneRequest.current++;
+    hasAuthoritativeMilestones.current = true;
+    setLoading(false);
+    delete signedPhotos.current[milestoneId];
+
+    setPhotoUrls(previous => {
+      const next = { ...previous };
+      delete next[milestoneId];
+      return next;
+    });
+
+    setSelectedPhoto(previous =>
+      previous === milestoneId ? null : previous
+    );
+
+    setPhotoRevision(previous => previous + 1);
+  }, []);
 
   const uploadPhoto = useCallback(async (milestoneId: string, selected: PreparedPhoto) => {
     if (!session?.access_token) throw new Error('auth_required');
@@ -85,11 +251,12 @@ export default function MilestoneTrackerScreen() {
       form.append('photo', selected as unknown as Blob);
       const response = await fetch(`${WEB_URL}/api/milestones/${milestoneId}/photo`, { method: 'POST', headers: { Authorization: `Bearer ${session.access_token}` }, body: form });
       if (!response.ok) throw new Error('upload_failed');
+      invalidatePhoto(milestoneId);
       trackEvent('milestone_photo_uploaded', { milestone_id: milestoneId }, user?.id);
       await refresh(); await refreshDashboard();
     } catch { setFormError('We could not save the milestone photo. Please try again.'); }
     finally { setPhotoTarget(null); }
-  }, [isOffline, refresh, refreshDashboard, session?.access_token, showOfflineAction, user?.id]);
+  }, [invalidatePhoto, isOffline, refresh, refreshDashboard, session?.access_token, showOfflineAction, user?.id]);
 
   const pickPhoto = useCallback(async (target?: string) => {
     const reportPhotoProblem = (problem: string) => setFormError(problem);
@@ -157,12 +324,31 @@ export default function MilestoneTrackerScreen() {
         setPhotoTarget(milestone.id);
         void (async () => {
           try {
-            if (milestone.photo_url && session?.access_token) {
+            if (milestone.photo_url) {
+              if (!session?.access_token) throw new Error('auth_required');
               const photoResponse = await fetch(`${WEB_URL}/api/milestones/${milestone.id}/photo`, { method: 'DELETE', headers: { Authorization: `Bearer ${session.access_token}` } });
               if (!photoResponse.ok) throw new Error('photo_delete_failed');
+              invalidatePhoto(milestone.id);
+              setMilestones(previous => previous.map(item =>
+                item.id === milestone.id
+                  ? { ...item, photo_url: null }
+                  : item
+              ));
+              setSelectedMilestone(previous =>
+                previous?.id === milestone.id
+                  ? { ...previous, photo_url: null }
+                  : previous
+              );
             }
             const { error: deleteError } = await supabase.from('milestones').delete().eq('id', milestone.id).eq('user_id', user.id);
             if (deleteError) throw deleteError;
+            invalidatePhoto(milestone.id);
+            setMilestones(previous =>
+              previous.filter(item => item.id !== milestone.id)
+            );
+            setSelectedMilestone(previous =>
+              previous?.id === milestone.id ? null : previous
+            );
             if (editingId === milestone.id) cancelEdit();
             trackEvent('milestone_deleted', { milestone_id: milestone.id }, user.id);
             await refresh();
@@ -175,7 +361,7 @@ export default function MilestoneTrackerScreen() {
         })();
       } },
     ]);
-  }, [cancelEdit, editingId, isOffline, refresh, refreshDashboard, session?.access_token, showOfflineAction, user?.id]);
+  }, [cancelEdit, editingId, invalidatePhoto, isOffline, refresh, refreshDashboard, session?.access_token, showOfflineAction, user?.id]);
 
   const removePhoto = useCallback((milestone: Milestone) => {
     Alert.alert('Remove photo?', 'The milestone will remain in your history.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => {
@@ -183,12 +369,30 @@ export default function MilestoneTrackerScreen() {
       if (isOffline) { showOfflineAction('milestone_update'); return; }
       setPhotoTarget(milestone.id);
       void fetch(`${WEB_URL}/api/milestones/${milestone.id}/photo`, { method: 'DELETE', headers: { Authorization: `Bearer ${session.access_token}` } })
-        .then((response) => { if (!response.ok) throw new Error('remove_failed'); return refresh(); })
+        .then((response) => {
+          if (!response.ok) throw new Error('remove_failed');
+
+          invalidatePhoto(milestone.id);
+
+          setMilestones(previous => previous.map(item =>
+            item.id === milestone.id
+              ? { ...item, photo_url: null }
+              : item
+          ));
+
+          setSelectedMilestone(previous =>
+            previous?.id === milestone.id
+              ? { ...previous, photo_url: null }
+              : previous
+          );
+
+          return refresh();
+        })
         .then(() => refreshDashboard())
         .catch(() => setFormError('We could not remove the milestone photo. Please try again.'))
         .finally(() => setPhotoTarget(null));
     } }]);
-  }, [isOffline, refresh, refreshDashboard, session?.access_token, showOfflineAction]);
+  }, [invalidatePhoto, isOffline, refresh, refreshDashboard, session?.access_token, showOfflineAction]);
 
   const nearLimit = storageBytes >= STORAGE_WARNING;
   const entitlement = useEntitlement({ isPro: dashboardData?.isPro ?? null, trialActive: dashboardData?.trialActive ?? null, loading: dashboardData == null });
@@ -210,9 +414,9 @@ export default function MilestoneTrackerScreen() {
       {/* Logging milestones is free; photos and insights are the Pro layer. */}
       {!effectiveIsPro && entitlementKnown ? <ProUpgradeSection moment={PRO_LOCKS.milestonePhotos} source="milestone_photos" feature="milestone_photos" userId={user?.id} onPress={() => navigateToProSubscription(navigation, 'milestone_photos', 'Milestone photos and insights', user?.id, 'lock')} size="sm" /> : null}
       {nearLimit ? <View className="border border-lime/30 bg-lime/10 p-md"><Text className="font-body text-tertiary-text text-[14px]">Photo storage: {formatStorage(storageBytes)} of {formatStorage(STORAGE_LIMIT)}.</Text></View> : null}
-      <View className="gap-sm"><Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Your milestones</Text>{milestones.length === 0 ? <Text className="font-body text-muted-text text-[14px]">No milestones yet.</Text> : milestones.map((milestone) => <View key={milestone.id} className="border-b border-border py-md gap-sm">{milestone.photo_url ? <Pressable onPress={() => setSelectedPhoto(milestone.photo_url)}><Image source={{ uri: milestone.photo_url }} className="h-[170px] w-full rounded-button" resizeMode="cover" /></Pressable> : null}<View className="flex-row gap-md"><View className="rounded-[4px] bg-lime px-sm py-xs self-start"><Text className="font-heading-bold text-dark text-[10px] uppercase">{formatMilestoneDate(milestone.date)}</Text></View><View className="flex-1"><Text className="font-body text-muted-text text-[14px] leading-[20px]">{milestone.text}</Text><Text className="font-heading-bold text-tertiary-text text-[10px] uppercase mt-xs">{milestone.tag}</Text></View></View><View className="flex-row flex-wrap gap-md"><Pressable onPress={() => setSelectedMilestone(milestone)}><Text className="font-heading-bold text-lime text-[11px] uppercase">View</Text></Pressable><Pressable onPress={() => editMilestone(milestone)} disabled={photoTarget === milestone.id}><Text className="font-heading-bold text-lime text-[11px] uppercase">Edit</Text></Pressable><Pressable onPress={() => deleteMilestone(milestone)} disabled={photoTarget === milestone.id}><Text className="font-heading-bold text-red-300 text-[11px] uppercase">Delete</Text></Pressable>{effectiveIsPro ? <Pressable onPress={() => void pickPhoto(milestone.id)} disabled={photoTarget === milestone.id}><Text className="font-heading-bold text-lime text-[11px] uppercase">{milestone.photo_url ? 'Replace photo' : 'Add photo'}</Text></Pressable> : null}{effectiveIsPro && milestone.photo_url ? <Pressable onPress={() => removePhoto(milestone)} disabled={photoTarget === milestone.id}><Text className="font-heading-bold text-red-300 text-[11px] uppercase">Remove photo</Text></Pressable> : null}</View></View>)}</View>
+      <View className="gap-sm"><Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Your milestones</Text>{milestones.length === 0 ? <Text className="font-body text-muted-text text-[14px]">No milestones yet.</Text> : milestones.map((milestone) => <View key={milestone.id} className="border-b border-border py-md gap-sm">{milestone.photo_url ? <View>{photoUrls[milestone.id] ? <Pressable onPress={() => setSelectedPhoto(milestone.id)}><Image source={{ uri: photoUrls[milestone.id] }} className="h-[170px] w-full rounded-button" resizeMode="cover" /></Pressable> : <Text className="font-body text-muted-text text-[14px]">Photo temporarily unavailable.</Text>}</View> : null}<View className="flex-row gap-md"><View className="rounded-[4px] bg-lime px-sm py-xs self-start"><Text className="font-heading-bold text-dark text-[10px] uppercase">{formatMilestoneDate(milestone.date)}</Text></View><View className="flex-1"><Text className="font-body text-muted-text text-[14px] leading-[20px]">{milestone.text}</Text><Text className="font-heading-bold text-tertiary-text text-[10px] uppercase mt-xs">{milestone.tag}</Text></View></View><View className="flex-row flex-wrap gap-md"><Pressable onPress={() => setSelectedMilestone(milestone)}><Text className="font-heading-bold text-lime text-[11px] uppercase">View</Text></Pressable><Pressable onPress={() => editMilestone(milestone)} disabled={photoTarget === milestone.id}><Text className="font-heading-bold text-lime text-[11px] uppercase">Edit</Text></Pressable><Pressable onPress={() => deleteMilestone(milestone)} disabled={photoTarget === milestone.id}><Text className="font-heading-bold text-red-300 text-[11px] uppercase">Delete</Text></Pressable>{effectiveIsPro ? <Pressable onPress={() => void pickPhoto(milestone.id)} disabled={photoTarget === milestone.id}><Text className="font-heading-bold text-lime text-[11px] uppercase">{milestone.photo_url ? 'Replace photo' : 'Add photo'}</Text></Pressable> : null}{effectiveIsPro && milestone.photo_url ? <Pressable onPress={() => removePhoto(milestone)} disabled={photoTarget === milestone.id}><Text className="font-heading-bold text-red-300 text-[11px] uppercase">Remove photo</Text></Pressable> : null}</View></View>)}</View>
     </View>}
-  </ScrollView><Modal visible={Boolean(selectedMilestone)} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSelectedMilestone(null)}><SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-dark"><ScrollView contentContainerClassName="px-lg py-lg gap-xl"><View className="flex-row items-center justify-between"><Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Milestone memory</Text><Pressable onPress={() => setSelectedMilestone(null)} accessibilityRole="button" accessibilityLabel="Close memory" className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"><Feather name="x" size={20} color={colors.text} /></Pressable></View>{selectedMilestone?.photo_url ? <Image source={{ uri: selectedMilestone.photo_url }} className="h-[320px] w-full rounded-button" resizeMode="cover" /> : <View className="h-[180px] items-center justify-center border-y border-border"><Feather name="heart" size={30} color={colors.lime} /></View>}<View className="gap-md"><View className="flex-row items-center gap-sm"><Text className="font-heading-bold text-lime text-[12px] uppercase">{selectedMilestone ? formatMilestoneDate(selectedMilestone.date) : ''}</Text><Text className="font-heading-bold text-tertiary-text text-[11px] uppercase">{selectedMilestone?.tag}</Text></View><Text className="font-body text-white text-[20px] leading-[30px]">{selectedMilestone?.text}</Text></View></ScrollView></SafeAreaView></Modal><Modal visible={Boolean(selectedPhoto)} transparent animationType="fade" onRequestClose={() => setSelectedPhoto(null)}><Pressable onPress={() => setSelectedPhoto(null)} className="flex-1 bg-black/95 items-center justify-center p-lg"><Image source={{ uri: selectedPhoto ?? '' }} className="w-full h-[70%]" resizeMode="contain" /><View className="absolute top-xl right-lg h-[44px] w-[44px] rounded-full bg-white/10 items-center justify-center"><Feather name="x" size={22} color={colors.text} /></View></Pressable></Modal></SafeAreaView>;
+  </ScrollView><Modal visible={Boolean(selectedMilestone)} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSelectedMilestone(null)}><SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-dark"><ScrollView contentContainerClassName="px-lg py-lg gap-xl"><View className="flex-row items-center justify-between"><Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Milestone memory</Text><Pressable onPress={() => setSelectedMilestone(null)} accessibilityRole="button" accessibilityLabel="Close memory" className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"><Feather name="x" size={20} color={colors.text} /></Pressable></View>{selectedMilestone && photoUrls[selectedMilestone.id] ? <Image source={{ uri: photoUrls[selectedMilestone.id] }} className="h-[320px] w-full rounded-button" resizeMode="cover" /> : <View className="h-[180px] items-center justify-center border-y border-border"><Feather name="heart" size={30} color={colors.lime} /></View>}<View className="gap-md"><View className="flex-row items-center gap-sm"><Text className="font-heading-bold text-lime text-[12px] uppercase">{selectedMilestone ? formatMilestoneDate(selectedMilestone.date) : ''}</Text><Text className="font-heading-bold text-tertiary-text text-[11px] uppercase">{selectedMilestone?.tag}</Text></View><Text className="font-body text-white text-[20px] leading-[30px]">{selectedMilestone?.text}</Text></View></ScrollView></SafeAreaView></Modal><Modal visible={Boolean(selectedPhoto && photoUrls[selectedPhoto])} transparent animationType="fade" onRequestClose={() => setSelectedPhoto(null)}><Pressable onPress={() => setSelectedPhoto(null)} className="flex-1 bg-black/95 items-center justify-center p-lg"><Image source={{ uri: selectedPhoto ? photoUrls[selectedPhoto] : undefined }} className="w-full h-[70%]" resizeMode="contain" /><View className="absolute top-xl right-lg h-[44px] w-[44px] rounded-full bg-white/10 items-center justify-center"><Feather name="x" size={22} color={colors.text} /></View></Pressable></Modal></SafeAreaView>;
 }
 
 function formatStorage(bytes: number) { return `${Math.round((bytes / 1024 / 1024) * 10) / 10}MB`; }
