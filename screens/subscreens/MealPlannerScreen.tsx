@@ -156,8 +156,29 @@ export default function MealPlannerScreen() {
         },
         body: JSON.stringify({ calorieTarget, dietaryPreference, preferences: preferences.trim(), mealsPerDay, adults }),
       });
-      const payload = await response.json() as MealPlan & { error?: string };
-      if (!response.ok) throw new Error('generation_failed');
+      const payload = await response.json() as MealPlan & {
+        error?: string;
+        code?: string;
+        source?: string;
+      };
+
+      if (
+        payload?.code === 'provider_unavailable' ||
+        payload?.source === 'fallback'
+      ) {
+        setError('Meal planner is temporarily unavailable. Please try again later.');
+        return;
+      }
+
+      if (
+        !response.ok ||
+        payload?.source !== 'ai_generated' ||
+        !Array.isArray(payload.plan) ||
+        payload.plan.length === 0
+      ) {
+        throw new Error('generation_failed');
+      }
+
       Keyboard.dismiss();
       setOpenFilter(null);
       revealResults.current = true;
