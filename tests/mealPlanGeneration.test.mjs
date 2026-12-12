@@ -120,6 +120,7 @@ async function execute(options = {}) {
       }
 
       return {
+        status: options.status ?? 200,
         ok: (options.status ?? 200) < 300,
         async json() {
           if (options.invalidJson) {
@@ -232,5 +233,16 @@ test('Invalid JSON preserves previous plan', async () => {
   assertFailed(
     await execute({ invalidJson: true }),
     genericMessage
+  );
+});
+
+
+test('BUG-12: hourly rate limit preserves the saved meal plan', async () => {
+  assertFailed(
+    await execute({
+      status: 429,
+      payload: { code: 'rate_limited' }
+    }),
+    'You have reached your hourly meal plan limit. Please wait and try again.'
   );
 });

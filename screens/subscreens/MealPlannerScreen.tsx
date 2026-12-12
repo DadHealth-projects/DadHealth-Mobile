@@ -156,6 +156,11 @@ export default function MealPlannerScreen() {
         },
         body: JSON.stringify({ calorieTarget, dietaryPreference, preferences: preferences.trim(), mealsPerDay, adults }),
       });
+      if (response.status === 429) {
+        setError('You have reached your hourly meal plan limit. Please wait and try again.');
+        return;
+      }
+
       const payload = await response.json() as MealPlan & {
         error?: string;
         code?: string;
