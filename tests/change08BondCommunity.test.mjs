@@ -5,13 +5,18 @@ import test from 'node:test';
 const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 
-test('Bond exposes only the four approved tools and preserves Change 07 logging', async () => {
+test('Bond exposes the six approved tools including restored calendar and milestones', async () => {
   const source = await read('screens/BondScreen.tsx');
   assert.match(source, /<PresentDadMode/);
   assert.match(source, /navigate\('DadDaysSearch'\)/);
   assert.match(source, /navigate\('CookTogether'\)/);
   assert.match(source, /<ManualActivitySection pillar="bond"/);
-  for (const removed of ['Dad date ideas', 'Co-parenting calendar', 'Milestone tracker', 'Conversation starters', 'familyActivityPlans']) {
+  // Client-approved restoration: 11 December 2026.
+  assert.match(source, /navigate\('SharedCalendar'\)/);
+  assert.match(source, /navigate\('MilestoneTracker'\)/);
+  assert.match(source, /accessibilityLabel="Open co-parenting calendar"/);
+  assert.match(source, /accessibilityLabel="Open milestone tracker"/);
+  for (const removed of ['Dad date ideas', 'Conversation starters', 'familyActivityPlans']) {
     assert.equal(source.toLowerCase().includes(removed.toLowerCase()), false, `${removed} should not appear in BondScreen`);
   }
 });

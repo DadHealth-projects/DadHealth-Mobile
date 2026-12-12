@@ -172,6 +172,42 @@ export default function BondScreen({
         </View>
       </FadeInView>
 
+      <FadeInView delay={270}>
+        <Pressable
+          onPress={() => navigation.navigate('SharedCalendar')}
+          accessibilityRole="button"
+          accessibilityLabel="Open co-parenting calendar"
+          className="min-h-[92px] flex-row items-center gap-md rounded-button border border-lime/25 bg-card px-md py-md active:opacity-75"
+        >
+          <View className="h-[42px] w-[42px] rounded-full bg-lime items-center justify-center">
+            <Feather name="calendar" size={19} color={colors.dark} />
+          </View>
+          <View className="flex-1 min-w-0">
+            <Text className="font-heading-bold text-white text-[17px] uppercase">Co-parenting calendar</Text>
+            <Text className="font-body text-muted-text text-[14px] leading-[18px] mt-xs">Manage custody dates and shared events.</Text>
+          </View>
+          <Feather name="chevron-right" size={20} color={colors.lime} />
+        </Pressable>
+      </FadeInView>
+
+      <FadeInView delay={310}>
+        <Pressable
+          onPress={() => navigation.navigate('MilestoneTracker')}
+          accessibilityRole="button"
+          accessibilityLabel="Open milestone tracker"
+          className="min-h-[92px] flex-row items-center gap-md rounded-button border border-lime/25 bg-card px-md py-md active:opacity-75"
+        >
+          <View className="h-[42px] w-[42px] rounded-full bg-lime items-center justify-center">
+            <Feather name="heart" size={19} color={colors.dark} />
+          </View>
+          <View className="flex-1 min-w-0">
+            <Text className="font-heading-bold text-white text-[17px] uppercase">Milestone tracker</Text>
+            <Text className="font-body text-muted-text text-[14px] leading-[18px] mt-xs">Log the moments that matter.</Text>
+          </View>
+          <Feather name="chevron-right" size={20} color={colors.lime} />
+        </Pressable>
+      </FadeInView>
+
       <ManualActivitySection pillar="bond" userId={user?.id} />
     </PillarScreen>
   );
