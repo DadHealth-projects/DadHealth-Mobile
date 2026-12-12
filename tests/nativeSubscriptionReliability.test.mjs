@@ -140,6 +140,60 @@ test('missing group, missing offer and eligibility failure never promise a trial
     assert.notEqual(plan.trialEligibility, 'eligible');
   }
 });
+
+test('BUG-13: purchase preparation sends the authenticated account request', async () => {
+  const h = serviceHarness();
+  h.payload = {
+    provider: 'apple',
+    productId: monthly,
+    appAccountToken: 'owner-a'
+  };
+
+  const result = await h.api.prepareNativePurchase('monthly', 'owner-a');
+
+  assert.equal(h.requests.length, 1);
+  const [url, options] = h.requests[0];
+
+  assert.ok(String(url).endsWith('/api/native-subscriptions/prepare'));
+  assert.equal(options.method, 'POST');
+  assert.equal(new Headers(options.headers).get('Authorization'), 'Bearer mock-token');
+  assert.deepEqual(JSON.parse(options.body), {
+    provider: 'apple',
+    plan: 'monthly'
+  });
+  assert.equal(result.appAccountToken, 'owner-a');
+});
+
+test('BUG-13: verification sends the signed transaction using the authenticated session', async () => {
+  const h = serviceHarness();
+  h.payload = { ok: true, summary: pro };
+
+  const result = await h.api.verifyNativePurchase(receipt(), 'owner-a');
+
+  assert.equal(h.requests.length, 1);
+  const [url, options] = h.requests[0];
+
+  assert.ok(String(url).endsWith('/api/native-subscriptions/verify/apple'));
+  assert.equal(options.method, 'POST');
+  assert.equal(new Headers(options.headers).get('Authorization'), 'Bearer mock-token');
+  assert.deepEqual(JSON.parse(options.body), {
+    signedTransaction: 'mock-signed-transaction'
+  });
+  assert.equal(result.isPro, true);
+});
+
+test('BUG-13: changed account cannot dispatch purchase verification', async () => {
+  const h = serviceHarness();
+  h.owner = 'owner-b';
+
+  await assert.rejects(
+    h.api.verifyNativePurchase(receipt(), 'owner-a'),
+    /account changed/
+  );
+
+  assert.equal(h.requests.length, 0);
+});
+
 test('account-bound API rejects a changed owner before dispatch', async () => {
   const h = serviceHarness(); h.owner = 'owner-b';
   await assert.rejects(h.api.prepareNativePurchase('monthly', 'owner-a'), /account changed/);
@@ -329,10 +383,11 @@ function screen(overrides = {}, harness = {}) {
     '../../lib/analyticsContract': { upgradeSource: (source) => source },
     '../../lib/nativeSubscriptions': { trialDisclosure: serviceHarness().api.trialDisclosure },
   };
-  for (const name of ['AppTopBar', 'InlineFormError', 'LimeButton', 'mockup/ScreenHero', 'subscriptions/CancellationFlow', 'skeleton/SkeletonBlock']) mocks[`../../components/${name}`] = { __esModule: true, default: name };
+  for (const name of ['AppTopBar', 'InlineFormError', 'LimeButton', 'mockup/ScreenHero', 'dashboard/ProBadge', 'subscriptions/CancellationFlow', 'skeleton/SkeletonBlock']) mocks[`../../components/${name}`] = { __esModule: true, default: name };
   mocks['../../components/subscriptions/CancellationFlow'] = { __esModule: true, ...load('components/subscriptions/CancellationFlow.tsx', {
     react: { ...react, default: react }, 'react-native': mocks['react-native'], '@expo/vector-icons': mocks['@expo/vector-icons'],
     'react-native-safe-area-context': mocks['react-native-safe-area-context'], 'expo-crypto': { randomUUID: () => 'test' },
+    '../FormKeyboard': { FormScrollView: 'ScrollView' },
     '../../lib/nativeSubscriptions': {}, '../../theme': { colors: {} }, '../../lib/offlineStorage': { enqueueOfflineWrite: async () => {} },
   }) };
   const module = load('screens/subscreens/ProSubscriptionScreen.tsx', mocks, harness.globals);
@@ -346,16 +401,16 @@ test('paywall renders trial/paid CTAs, blocks unknown/loading and preserves Back
   const trial = screen();
   assert.match(trial.text, /START MY 7-DAY FREE TRIAL/);
   assert.ok(trial.nodes.some((n) => n.type === 'Pressable' && n.props.accessibilityLabel === 'Start my 7-day free trial'));
-  assert.match(trial.text, /Your free trial ends on \d{1,2} [A-Z][a-z]+ \d{4}\. Your first payment of GBP 49\.99 is taken on \d{1,2} [A-Z][a-z]+ \d{4}, then GBP 49\.99 every year unless you cancel\./);
+  assert.match(trial.text, /Payment details are required to start your free trial\. Your trial ends on (\d{1,2} [A-Z][a-z]+ \d{4})\. Unless you cancel before it ends, your first payment of GBP 49\.99 will be taken on \1, then GBP 49\.99 every year until you cancel\./);
   const paid = screen({ products: [{ plan: 'annual', displayPrice: 'GBP 49.99', trialEligibility: 'ineligible' }] });
-  assert.match(paid.text, /Subscribe/); assert.doesNotMatch(paid.text, /START MY 7-DAY|Start my 7-day|free trial ends|first payment/);
+  assert.match(paid.text, /Subscribe/); assert.doesNotMatch(paid.text, /START MY 7-DAY|Start my 7-day|trial ends|first payment/);
   const unknown = screen({ products: [{ plan: 'annual', displayPrice: 'GBP 49.99', trialEligibility: 'unknown' }] });
   assert.equal(unknown.nodes.filter((n) => n.type === 'Pressable' && ['Start my 7-day free trial', 'Subscribe'].includes(n.props.accessibilityLabel)).length, 0);
-  assert.doesNotMatch(unknown.text, /free trial ends|first payment/);
+  assert.doesNotMatch(unknown.text, /trial ends|first payment/);
   assert.doesNotMatch(unknown.text, /"Retry"/);
   unknown.nodes.find((n) => n.props?.accessibilityLabel === 'Close Dad Health Pro').props.onPress();
   assert.deepEqual(unknown.actions, ['back']);
-  const loading = screen({ catalogLoading: true, products: [], storeAvailable: false }); assert.doesNotMatch(loading.text, /START MY 7-DAY|Start my 7-day|Subscribe"|free trial ends|first payment/);
+  const loading = screen({ catalogLoading: true, products: [], storeAvailable: false }); assert.doesNotMatch(loading.text, /START MY 7-DAY|Start my 7-day|Subscribe"|trial ends|first payment/);
   assert.doesNotMatch(loading.text, /Checking subscription|"Retry"/);
   const unsupported = screen({ products: [], storeAvailable: false, storeSupported: false });
   assert.doesNotMatch(unsupported.text, />Retry|"Retry"/); assert.match(unsupported.text, /available on this device/);
@@ -575,7 +630,7 @@ test('offline to online automatically recovers and retains verified access', asy
 });
 test('Pro rendering preserves action errors and removes routine Retry presentation', () => {
   const heading = screen({ context: 'Dad Health Pro' });
-  assert.equal(heading.nodes.filter((n) => n.type === 'Text' && n.children.includes('Dad Health Pro')).length, 0);
+  assert.equal(heading.nodes.filter((n) => n.type === 'Text' && n.children.includes('Dad Health Pro')).length, 1);
   assert.equal(heading.nodes.filter((n) => n.type === 'Text' && n.children.includes('DAD HEALTH PRO')).length, 1);
   const unknown = screen({ status: null, statusError: 'Status failed', catalogError: 'Catalog failed' });
   assert.equal(unknown.nodes.filter((n) => n.type === 'InlineFormError' && n.props.message).length, 0);
@@ -748,16 +803,23 @@ test('unified paid, trial and manual cards use verified rows and outlined manage
       manage[0].props.onPress(); assert.deepEqual(h.actions, ['manage']);
       assert.match(h.text, /Current period ends/);
     }
-    assert.doesNotMatch(h.text, /Renews on|Trial ends|won.t be charged|Start 7-day|START MY 7-DAY|Start my 7-day|free trial ends|first payment/);
+    assert.doesNotMatch(h.text, /Renews on|Trial ends|won.t be charged|Start 7-day|START MY 7-DAY|Start my 7-day|trial ends|first payment/);
   }
 });
 
-test('compact footer preserves restore and existing policy destination; chevron is sole exit', () => {
+test('compact footer preserves restore, policy destinations and Free paywall dismissal', () => {
   for (const status of [free, pro, { ...pro, status: 'trialing' }, { ...pro, primaryProvider: 'manual' }, null]) {
     const h = screen({ status });
     const close = h.nodes.filter(n => n.props.accessibilityLabel === 'Close Dad Health Pro');
     assert.equal(close.length, 1);
-    assert.ok(!h.nodes.some(n => n.type === 'Text' && n.children.some(c => c === 'Back' || c === 'Not now')));
+    assert.ok(!h.nodes.some(n => n.type === 'Text' && n.children.includes('Back')));
+    const dismiss = h.nodes.filter(n => n.type === 'Pressable' && JSON.stringify(n.children).includes('Not now'));
+    assert.equal(dismiss.length, status?.isPro === false ? 1 : 0);
+    if (dismiss.length) {
+      dismiss[0].props.onPress();
+      assert.deepEqual(h.actions, ['back']);
+      h.actions.length = 0;
+    }
     close[0].props.onPress(); assert.deepEqual(h.actions, ['back']);
     const links = h.nodes.filter(n => n.props.accessibilityRole === 'link');
     assert.equal(links.length, 2);
@@ -1023,7 +1085,7 @@ test('paywall recalculates trial dates when they expire and when the app returns
     react: { useEffect: (fn, deps) => effects.push({ fn, deps }), useReducer: (_reducer, initial) => [initial, () => { renders += 1; }] },
     globals: { setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: (id) => cleared.push(id) },
   });
-  assert.match(h.text, /Your free trial ends on/);
+  assert.match(h.text, /Your trial ends on/);
   const trialEffect = effects.find(({ deps }) => Array.isArray(deps) && deps.length === 1 && typeof deps[0] === 'number');
   assert.ok(trialEffect, 'trial date effect is registered with its expiry');
   const before = Date.now();
@@ -1061,14 +1123,14 @@ test('trial disclosure is withheld unless eligibility, offer and price are all v
 
 test('paywall shows trial dates only for an eligible verified offer and never for paid, unknown or Pro states', () => {
   const offerless = screen({ products: [{ plan: 'annual', displayPrice: 'GBP 49.99', trialEligibility: 'eligible', hasSevenDayTrial: false }] });
-  assert.doesNotMatch(offerless.text, /free trial ends|first payment/);
+  assert.doesNotMatch(offerless.text, /trial ends|first payment/);
   const ineligible = screen({ products: [{ plan: 'annual', displayPrice: 'GBP 49.99', trialEligibility: 'ineligible', hasSevenDayTrial: true }] });
-  assert.match(ineligible.text, /Subscribe/); assert.doesNotMatch(ineligible.text, /free trial ends|first payment|START MY 7-DAY/);
+  assert.match(ineligible.text, /Subscribe/); assert.doesNotMatch(ineligible.text, /trial ends|first payment|START MY 7-DAY/);
   for (const status of [pro, { ...pro, status: 'trialing' }, { ...pro, primaryProvider: 'manual' }]) {
-    assert.doesNotMatch(screen({ status }).text, /free trial ends|first payment|START MY 7-DAY/);
+    assert.doesNotMatch(screen({ status }).text, /trial ends|first payment|START MY 7-DAY/);
   }
   const signedOutPrices = screen({ status: null, statusError: 'Could not verify access' });
-  assert.doesNotMatch(signedOutPrices.text, /free trial ends|first payment/);
+  assert.doesNotMatch(signedOutPrices.text, /trial ends|first payment/);
 });
 
 test('a stalled status check ends with a truthful, retryable error instead of an endless skeleton', async () => {
