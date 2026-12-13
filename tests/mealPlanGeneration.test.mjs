@@ -246,3 +246,15 @@ test('BUG-12: hourly rate limit preserves the saved meal plan', async () => {
     'You have reached your hourly meal plan limit. Please wait and try again.'
   );
 });
+
+
+test('BUG-06: preferences input is limited to 300 characters', () => {
+  const input = source.match(/<TextInput\s+value=\{preferences\}[\s\S]*?\/>/);
+  assert.ok(input, 'Preferences input not found');
+  assert.match(input[0], /maxLength=\{300\}/);
+});
+
+
+test('BUG-06: meal dropdown matches backend limits', () => {
+  assert.ok(source.includes('const MEALS = [2, 3, 4, 5] as const;'));
+});

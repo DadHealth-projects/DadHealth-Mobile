@@ -25,7 +25,7 @@ import { colors } from '../../theme';
 
 const WEB_URL = webUrl;
 const CALORIES = [1800, 2000, 2200, 2500, 2800] as const;
-const MEALS = [2, 3, 4, 5, 6] as const;
+const MEALS = [2, 3, 4, 5] as const;
 const ADULTS = [1, 2, 3, 4, 5, 6] as const;
 const DIETS = [
   { value: 'none', label: 'No strict diet' },
@@ -237,7 +237,7 @@ export default function MealPlannerScreen() {
           {openFilter === 'diet' ? <DropdownOptions options={DIETS} value={dietaryPreference} onChange={(value) => { setDietaryPreference(value); setOpenFilter(null); setError(null); }} /> : null}
           <View className="gap-xs">
             <Text className="font-heading-bold text-tertiary-text text-[9px] tracking-[0.8px] uppercase">Preferences</Text>
-            <TextInput value={preferences} onChangeText={(value) => { setPreferences(value); setError(null); }} placeholder="e.g. high-protein, no fish" placeholderTextColor="rgba(255,255,255,0.6)" accessibilityLabel="Other meal preferences" returnKeyType="done" onSubmitEditing={() => Keyboard.dismiss()} className="min-h-[48px] border-b border-border font-body text-white text-[14px] py-sm" />
+            <TextInput value={preferences} maxLength={300} onChangeText={(value) => { setPreferences(value); setError(null); }} placeholder="e.g. high-protein, no fish" placeholderTextColor="rgba(255,255,255,0.6)" accessibilityLabel="Other meal preferences" returnKeyType="done" onSubmitEditing={() => Keyboard.dismiss()} className="min-h-[48px] border-b border-border font-body text-white text-[14px] py-sm" />
           </View>
         </View>
 
