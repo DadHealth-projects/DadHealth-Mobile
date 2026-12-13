@@ -1,4 +1,6 @@
-import { AppState } from 'react-native';
+import { Platform } from 'react-native';
+import { syncAppleHealthIfConnected } from '../lib/appleHealth';
+import { syncHealthConnectIfConnected } from '../lib/healthConnect';
 import { useFocusEffect } from '@react-navigation/native';
 import { subscribeHealthDataChanges } from '../lib/healthDataChanges';
 import {
@@ -22,13 +24,35 @@ type BreakdownState = {
   rows: DailyHealthBreakdown[];
 };
 
+let cachedSnapshot: BreakdownState | null = null;
+let cacheDirty = false;
+
+subscribeHealthDataChanges(changedOwner => {
+  if (cachedSnapshot?.owner === changedOwner) cacheDirty = true;
+});
+
+subscribeManualActivityChanges(() => {
+  cacheDirty = true;
+});
+
+function getCachedSnapshot(userId?: string) {
+  if (
+    cachedSnapshot?.owner !== userId ||
+    cachedSnapshot?.generation !== getHealthSyncGeneration()
+  ) {
+    cachedSnapshot = null;
+    cacheDirty = false;
+  }
+  return cachedSnapshot;
+}
+
 export function useDailyHealthBreakdown(userId?: string) {
   const { isOffline } = useNetworkStatus();
 
   const [snapshot, setSnapshot] =
-    useState<BreakdownState | null>(null);
+    useState<BreakdownState | null>(() => getCachedSnapshot(userId));
 
-  const [loading, setLoading] = useState(Boolean(userId));
+  const [loading, setLoading] = useState(Boolean(userId && !getCachedSnapshot(userId)));
   const [error, setError] = useState<string | null>(null);
 
   const owner = useRef(userId);
@@ -46,7 +70,7 @@ export function useDailyHealthBreakdown(userId?: string) {
     };
   }, []);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (silent = false) => {
     if (!mounted.current || owner.current !== userId) return;
 
     const id = ++request.current;
@@ -71,7 +95,7 @@ export function useDailyHealthBreakdown(userId?: string) {
       return;
     }
 
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(null);
 
     try {
@@ -79,11 +103,14 @@ export function useDailyHealthBreakdown(userId?: string) {
 
       if (!isCurrent()) return;
 
-      setSnapshot({
+      const nextSnapshot = {
         owner: userId,
         generation,
         rows,
-      });
+      };
+      cachedSnapshot = nextSnapshot;
+      cacheDirty = false;
+      setSnapshot(nextSnapshot);
     } catch {
       if (!isCurrent()) return;
 
@@ -101,23 +128,82 @@ export function useDailyHealthBreakdown(userId?: string) {
     }
   }, [isOffline, userId]);
 
+  const [refreshing, setRefreshing] = useState(false);
+  const syncLock = useRef(false);
+
+  const syncAndRefresh = useCallback(async () => {
+    if (!userId || isOffline || syncLock.current) return;
+
+    syncLock.current = true;
+    setRefreshing(true);
+    const generation = getHealthSyncGeneration();
+
+    const isCurrent = () =>
+      mounted.current &&
+      owner.current === userId &&
+      generation === getHealthSyncGeneration();
+
+    let syncFailed = false;
+
+    try {
+      if (Platform.OS === 'ios') {
+        await syncAppleHealthIfConnected(userId, {
+          force: true, days: 7,
+        });
+      } else if (Platform.OS === 'android') {
+        await syncHealthConnectIfConnected(userId, {
+          force: true, days: 7,
+        });
+      }
+    } catch {
+      syncFailed = true;
+    } finally {
+      try {
+        if (isCurrent()) {
+          await refresh(true);
+          if (syncFailed && isCurrent()) {
+            setError('Could not sync your health data. Please try again.');
+          }
+        }
+      } finally {
+        syncLock.current = false;
+        if (mounted.current && owner.current === userId) {
+          setRefreshing(false);
+        }
+      }
+    }
+  }, [userId, isOffline, refresh]);
+
   useEffect(() => {
-    setSnapshot(null);
+    const cached = getCachedSnapshot(userId);
+    setSnapshot(cached);
+    setLoading(Boolean(userId && !cached && !isOffline));
     setError(null);
   }, [userId]);
 
   useFocusEffect(useCallback(() => {
-    void refresh();
-    const app = AppState.addEventListener('change', state => {
-      if (state === 'active') void refresh();
+    const cached = getCachedSnapshot(userId);
+
+    if (cached) {
+      setSnapshot(cached);
+      setLoading(false);
+      if (cacheDirty && !syncLock.current) void refresh(true);
+    } else if (!syncLock.current) {
+      void refresh();
+    }
+
+    const manual = subscribeManualActivityChanges(() => {
+      if (!syncLock.current) void refresh(true);
     });
-    const manual = subscribeManualActivityChanges(() => { void refresh(); });
+
     const health = subscribeHealthDataChanges(changedOwner => {
-      if (changedOwner === userId) void refresh();
+      if (changedOwner === userId && !syncLock.current) {
+        void refresh(true);
+      }
     });
+
     return () => {
       request.current += 1;
-      app.remove();
       manual();
       health();
     };
@@ -135,5 +221,7 @@ export function useDailyHealthBreakdown(userId?: string) {
     error,
     isOffline,
     refresh,
+    refreshing,
+    syncAndRefresh,
   };
 }

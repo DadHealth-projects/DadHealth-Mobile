@@ -19,8 +19,8 @@ export default function DailyHealthDataScreen() {
   const healthBreakdown = useDailyHealthBreakdown(user?.id);
   return <SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-dark">
     <ScrollView contentContainerClassName="px-lg pt-lg pb-xl gap-lg"
-      refreshControl={user ? <RefreshControl refreshing={healthBreakdown.loading}
-        onRefresh={() => void healthBreakdown.refresh()} tintColor={colors.lime} /> : undefined}>
+      refreshControl={user ? <RefreshControl refreshing={healthBreakdown.refreshing}
+        onRefresh={() => void healthBreakdown.syncAndRefresh()} tintColor={colors.lime} /> : undefined}>
       <AppTopBar leftAccessory={<Pressable onPress={() => navigation.goBack()}
         accessibilityRole="button" accessibilityLabel="Go back"
         className="h-[48px] w-[48px] rounded-full border border-border items-center justify-center">
