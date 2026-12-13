@@ -117,13 +117,6 @@ export type CommunityPostItem = {
 
 export type BadgeItem = { icon: string; name: string };
 
-export type MealPlanSummary = {
-  /** Web: `Cook Together: {mealTitle}` */
-  title: string;
-  /** Web: `prep_time` or "Recipe available" */
-  time: string;
-  loggedDate: string | null;
-};
 
 export type DashboardData = {
   displayName: string | null;
@@ -158,7 +151,6 @@ export type DashboardData = {
     description: string | null;
     participants_count: number;
   } | null;
-  dadsCount: number;
   /** `user_streaks.streak_count` — the web sidebar's "N-day streak". */
   streak: number | null;
   /** From the authenticated status API; null when no fresh server value is available. */
@@ -184,7 +176,6 @@ export type DashboardData = {
   savedDadActivities: DadDateItem[];
   savedDadActivitiesError: string | null;
   milestones: MilestoneItem[];
-  mealPlan: MealPlanSummary | null;
 
   // ── Community (web dashboardPreview/CommunityScreen.tsx) ──
   circles: CircleItem[];
@@ -298,6 +289,34 @@ async function withTimeout<T>(promise: Promise<T>, ms = 12000): Promise<T> {
   ]);
 }
 
+
+const SAVED_DAD_DATES_PAGE_SIZE = 50;
+
+async function fetchSavedDadDates(userId: string) {
+  const fetchPage = (offset: number) => supabase
+    .from('dad_dates')
+    .select('id,user_id,icon,name,booking_url,description,distance_miles,address,requires_booking,source,age_range,budget,time_of_day,duration_minutes', { count: 'exact' })
+    .eq('user_id', userId)
+    .eq('source', 'ai_search')
+    .order('id', { ascending: true })
+    .range(offset, offset + SAVED_DAD_DATES_PAGE_SIZE - 1);
+
+  const first = await fetchPage(0);
+  if (first.error) return first;
+
+  const rows = [...(first.data ?? [])];
+  const count = first.count ?? rows.length;
+
+  while (rows.length < count) {
+    const page = await fetchPage(rows.length);
+    if (page.error) return page;
+    if (!page.data?.length) break;
+    rows.push(...page.data);
+  }
+
+  return { ...first, data: rows };
+}
+
 async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
   const calendarResult = await supabase.rpc('get_scoring_calendar');
   const checkInCalendar = calendarResult.error ? null : parseCheckInCalendar(calendarResult.data);
@@ -328,7 +347,6 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
     scoresResult,
     moodsResult,
     challengeResult,
-    countResult,
     dashboardResult,
     streakResult,
     remindersResult,
@@ -343,7 +361,6 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
     bodyWeekResult,
     bodyManualWeekResult,
     latestWorkoutResult,
-    mealPlansResult,
     circlesResult,
     userCirclesResult,
     badgesResult,
@@ -360,11 +377,10 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
-    supabase.from('user_profile').select('id', { count: 'exact', head: true }),
     supabase.from('dashboard_view').select('*').eq('user_id', userId).maybeSingle(),
     supabase.from('user_streaks').select('streak_count').eq('user_id', userId).maybeSingle(),
     // Same source as the web dashboard (src/hooks/useDashboard.ts).
-    supabase.from('reminders').select('id,type,text,time').eq('user_id', userId).order('time', { ascending: true }),
+    supabase.from('reminders').select('id,type,text,time').eq('user_id', userId).order('time', { ascending: true }).limit(5),
     supabase.from('workout_sessions').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('performed_at', monthStart).lte('performed_at', monthEnd),
     supabase.from('journal_entries').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', monthStart).lte('created_at', `${monthEndDate}T23:59:59`),
     supabase.from('milestones').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('date', monthStart).lte('date', monthEndDate),
@@ -373,18 +389,13 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
       .from('dad_dates')
       .select('id,user_id,icon,name,booking_url,description,distance_miles,address,requires_booking,source,age_range,budget,time_of_day,duration_minutes')
       .eq('source', 'admin')
-      .is('user_id', null),
-    supabase
-      .from('dad_dates')
-      .select('id,user_id,icon,name,booking_url,description,distance_miles,address,requires_booking,source,age_range,budget,time_of_day,duration_minutes', { count: 'exact' })
-      .eq('user_id', userId)
-      .eq('source', 'ai_search'),
+      .is('user_id', null).order('id', { ascending: true }).limit(3),
+    fetchSavedDadDates(userId),
     supabase.from('body_metrics').select('value').eq('user_id', userId).eq('metric_type', 'weight').order('recorded_at', { ascending: false }).limit(2),
     supabase.from('workout_sessions').select('duration_minutes').eq('user_id', userId).gte('performed_at', todayStart.toISOString()).lte('performed_at', todayEnd.toISOString()),
     supabase.from('workout_sessions').select('exercise_name,performed_at,duration_minutes').eq('user_id', userId).gte('performed_at', bodyWeekStart.toISOString()).lt('performed_at', bodyWeekEnd.toISOString()),
     supabase.from('activity_logs').select('activity_date,activity_type,other_activity_text,duration_minutes').eq('user_id', userId).eq('pillar', 'body').gte('activity_date', weekStart).lt('activity_date', toLocalDateKey(bodyWeekEnd)),
     supabase.from('workout_sessions').select('exercise_name,duration_minutes,calories,performed_at').eq('user_id', userId).order('performed_at', { ascending: false }).limit(1).maybeSingle(),
-    supabase.from('meal_plans').select('id,plan,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1),
     supabase.from('circles').select('id,icon,name,members_count').order('members_count', { ascending: false }).limit(6),
     supabase.from('user_circles').select('circle_id').eq('user_id', userId),
     supabase.from('earned_badges').select('badges(icon,name)').eq('user_id', userId),
@@ -471,21 +482,6 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
         photo_url: textOrNull(row.photo_url),
       }];
     });
-
-  // Same shape the web BondScreen derives from `meal_plans[0].plan.meals`.
-  const mealPlanRow = (mealPlansResult.error ? [] : (mealPlansResult.data ?? []))[0] as
-    | { plan?: { meals?: Record<string, { name?: string; prep_time?: string }> }; created_at?: string }
-    | undefined;
-  const firstMeal = mealPlanRow?.plan?.meals
-    ? Object.values(mealPlanRow.plan.meals)[0]
-    : undefined;
-  const mealPlan: MealPlanSummary | null = mealPlanRow?.plan
-    ? {
-        title: textOrNull(firstMeal?.name) ?? 'Recipe',
-        time: textOrNull(firstMeal?.prep_time) ?? 'Recipe available',
-        loggedDate: mealPlanRow.created_at ? mealPlanRow.created_at.slice(0, 10) : null,
-      }
-    : null;
 
   // Community ────────────────────────────────────────────────────────────────
   const joinedCircleIds = new Set(
@@ -574,7 +570,6 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
     checkedInToday: moodsResult.error || !accountDate ? null : moodLogs.some((log) => log.date === accountDate),
     reminders,
     challenge: challengeResult.error ? null : challengeResult.data ?? null,
-    dadsCount: countResult.count ?? 0,
     streak: streakResult.error
       ? null
       : typeof streakResult.data?.streak_count === 'number' ? streakResult.data.streak_count : 0,
@@ -600,7 +595,6 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
       ? "We couldn't load your saved activities. Please retry."
       : null,
     milestones,
-    mealPlan,
 
     circles,
     posts,
