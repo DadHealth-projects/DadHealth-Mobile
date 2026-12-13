@@ -246,7 +246,7 @@ test('health breakdown screen integrates refresh and account key', () => {
   assert.ok(body.includes("navigation.navigate('DailyHealthData')"));
   assert.ok(read('navigation/AppNavigator.tsx').includes('component={DailyHealthDataScreen}'));
   assert.ok(screen.includes('key={user.id}'));
-  assert.ok(screen.includes('healthBreakdown.refresh()'));
+  assert.ok(screen.includes('healthBreakdown.syncAndRefresh()'));
 });
 
 test('health breakdown UI conditionally exposes active scoring points', () => {
@@ -370,4 +370,23 @@ test('health breakdown blocks fallback after account switching', async () => {
   );
 
   assert.equal(calls, 1);
+});
+
+test('Daily Health preserves cached data across navigation', () => {
+  assert.ok(hook.includes('let cachedSnapshot: BreakdownState | null'));
+  assert.ok(hook.includes('cachedSnapshot?.owner !== userId'));
+  assert.ok(hook.includes('cachedSnapshot?.generation !== getHealthSyncGeneration()'));
+  assert.ok(hook.includes('cachedSnapshot = nextSnapshot'));
+  assert.ok(hook.includes('if (cached) {'));
+  assert.ok(!hook.includes('AppState.addEventListener'));
+  assert.ok(hook.includes('if (cacheDirty && !syncLock.current) void refresh(true)'));
+});
+
+test('Daily Health pull-to-refresh forces native sync on both platforms', () => {
+  assert.match(hook, /syncAppleHealthIfConnected\(userId,\s*\{\s*force: true/);
+  assert.match(hook, /syncHealthConnectIfConnected\(userId,\s*\{\s*force: true/);
+  assert.ok(screen.includes('refreshing={healthBreakdown.refreshing}'));
+  assert.ok(screen.includes('onRefresh={() => void healthBreakdown.syncAndRefresh()}'));
+  assert.ok(hook.includes('if (!silent) setLoading(true)'));
+  assert.ok(hook.includes('syncLock.current'));
 });
