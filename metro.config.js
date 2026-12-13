@@ -28,4 +28,12 @@ metroConfig.server.rewriteRequestUrl = (requestUrl) => {
   return rewritten.startsWith('/') ? `${url.pathname}${url.search}${url.hash}` : url.href;
 };
 
-module.exports = metroConfig;
+const { withSentryConfig } = require('@sentry/react-native/metro');
+
+module.exports = withSentryConfig(metroConfig, {
+  annotateReactComponents: false,
+  includeWebReplay: false,
+  includeWebFeedback: false,
+  enableSourceContextInDevelopment: false,
+  optionsFile: false,
+});
