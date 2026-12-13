@@ -9,10 +9,16 @@
       "distribution": "internal",
       "ios": {
         "credentialsSource": "local"
+      },
+      "env": {
+        "EXPO_PUBLIC_CRASH_REPORTING_ENABLED": "false"
       }
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_CRASH_REPORTING_ENABLED": "false"
+      }
     },
     "production": {
       "autoIncrement": true,
@@ -21,6 +27,9 @@
       },
       "android": {
         "credentialsSource": "remote"
+      },
+      "env": {
+        "EXPO_PUBLIC_CRASH_REPORTING_ENABLED": "true"
       }
     }
   },
