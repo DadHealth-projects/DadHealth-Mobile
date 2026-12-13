@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Image, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useNavigation, type NavigationProp } from "@react-navigation/native";
@@ -13,6 +13,7 @@ import { useNetworkStatus } from "../../contexts/NetworkContext";
 import { useDashboard } from "../../hooks/useDashboard";
 import {
   type CookTogetherRecipe,
+  loadRecipeDetails,
   useCookTogetherRecipes,
 } from "../../hooks/useCookTogetherRecipes";
 import type { AppStackParamList } from "../../navigation/AppNavigator";
@@ -37,6 +38,18 @@ export default function CookTogetherScreen() {
   const { refresh: refreshDashboard } = useDashboard(user?.id);
   const recipeData = useCookTogetherRecipes(user?.id);
   const [active, setActive] = useState<CookTogetherRecipe | null>(null);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const openingLock = useRef(false);
+  const detailVersion = useRef(0);
+  const detailOwner = useRef(user?.id);
+  detailOwner.current = user?.id;
+
+  useEffect(() => {
+    setActive(null);
+    setOpeningId(null);
+    openingLock.current = false;
+    return () => { detailVersion.current += 1; };
+  }, [user?.id]);
   const [openFilter, setOpenFilter] = useState<"difficulty" | "time" | null>(
     null,
   );
@@ -60,6 +73,29 @@ export default function CookTogetherScreen() {
     recipeData.setFilters((current) => ({ ...current, maxMins: value }));
     setOpenFilter(null);
   };
+  const openRecipe = async (recipeId: string) => {
+    if (isOffline) { showOfflineAction("cook_together"); return; }
+    if (openingLock.current) return;
+    const version = ++detailVersion.current;
+    const owner = user?.id;
+    const valid = () => version === detailVersion.current && detailOwner.current === owner;
+    openingLock.current = true;
+    setOpeningId(recipeId);
+    setMessage(null);
+    setCompletion(null);
+    try {
+      const recipe = await loadRecipeDetails(recipeId);
+      if (valid()) setActive(recipe);
+    } catch {
+      if (valid()) setMessage("We could not load this recipe. Please try again.");
+    } finally {
+      if (valid()) {
+        openingLock.current = false;
+        setOpeningId(null);
+      }
+    }
+  };
+
   const difficultyLabel = DIFFICULTIES.find(
     (item) => item.value === recipeData.filters.difficulty,
   )?.label;
@@ -222,9 +258,6 @@ export default function CookTogetherScreen() {
                       <Text className="font-heading-bold text-muted-text text-[11px] uppercase">
                         {recipe.prep_mins} min
                       </Text>
-                      <Text className="font-heading-bold text-muted-text text-[11px] uppercase">
-                        {recipe.ingredients.length} {recipe.ingredients.length === 1 ? "ingredient" : "ingredients"}
-                      </Text>
                       <Text className="font-heading-bold text-lime text-[11px] uppercase">
                         Kid friendly
                       </Text>
@@ -236,16 +269,24 @@ export default function CookTogetherScreen() {
                     </View>
                     <LimeButton
                       label={completed ? "Cook again" : "Start recipe"}
-                      onPress={() => {
-                        setMessage(null);
-                        setCompletion(null);
-                        setActive(recipe);
-                      }}
+                      loading={openingId === recipe.id}
+                      disabled={openingId !== null}
+                      onPress={() => void openRecipe(recipe.id)}
                     />
                   </View>
                 </View>
               );
             })}
+            {recipeData.paginationError ? (
+              <ScreenErrorNotice message={recipeData.paginationError} />
+            ) : null}
+            {recipeData.hasMore && !isOffline ? (
+              <LimeButton
+                label={recipeData.paginationError ? "Retry" : "Load more recipes"}
+                loading={recipeData.loadingMore}
+                onPress={() => void recipeData.loadMore()}
+              />
+            ) : null}
           </View>
         )}
       </ScrollView>
