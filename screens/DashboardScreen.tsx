@@ -176,7 +176,7 @@ export function DashboardScreenContent({
   const { requestMoment } = useUpgradeMomentManager();
   const { data, loading, error: dashboardError, syncError, checkingIn, refresh, saveCheckIn } = useDashboard(user.id);
   const weeklyWorkoutState = useFitnessLibrary(user.id, activeSection === 'HOME', activeSection === 'HOME' && isFocused);
-  const cookTogetherState = useCookTogetherRecipes(user.id);
+  const cookTogetherState = useCookTogetherRecipes(user.id, true);
   const {
     weeklyWorkout,
     assignmentKnown,

@@ -313,7 +313,9 @@ test('Today uses the assigned Cook Together recipe for Free and Pro users', asyn
   assert.ok(screen.includes('refreshCookTogether()'));
   assert.ok(screen.includes("navigation.navigate('CookTogether')"));
   assert.ok(cookHook.includes(".from('free_weekly_recipe_assignments').select('week_start,recipe_id').maybeSingle()"));
-  assert.ok(cookHook.includes('allRecipes.find((recipe) => recipe.id === weeklyRecipeId)'));
+  assert.ok(cookHook.includes('await fetchWeeklyRecipe(assignedId)'));
+  assert.ok(screen.includes('useCookTogetherRecipes(user.id, true)'));
+  assert.ok(cookHook.includes(".eq('id', recipeId)"));
   assert.ok(cookHook.includes('if (!recipeResult.error) {'));
   assert.ok(cookHook.includes('if (!savedResult.error) {'));
   assert.doesNotMatch(cookHook, /isPro|useEntitlement/);
