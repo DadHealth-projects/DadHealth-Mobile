@@ -87,42 +87,59 @@ export async function generateAIWorkout(
     );
   }
 
-  let response: Response;
-  const requestId = `mobile-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  try {
-    response = await fetch(`${WEB_URL}/api/generate-workout`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-        'X-Request-Id': requestId,
-      },
-      body: JSON.stringify({
-        durationMins: options.durationMins,
-        equipment: options.equipment,
-        focus: options.focus,
-      }),
-    });
-  } catch {
-    throw new WorkoutGenerationError(
-      "We couldn't reach Dad Health. Check your connection and try again.",
-      'connection_failed',
-    );
-  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 40000);
 
-  let payload: FitnessWorkout | ErrorPayload | null = null;
-  try {
-    payload = await response.json() as FitnessWorkout | ErrorPayload;
-  } catch {
-    // The status still provides a safe, useful client message below.
-  }
+  const timeoutError = () => new WorkoutGenerationError(
+    "We couldn't create your workout right now. Please try again.",
+    'timeout',
+  );
 
-  if (!response.ok) throw responseError(response.status, (payload ?? {}) as ErrorPayload);
-  if (!payload || !('id' in payload) || !('exercises' in payload)) {
-    throw new WorkoutGenerationError(
-      "Your workout was created, but we couldn't load it. Please try again.",
-      'invalid_response',
-    );
+  try {
+    let response: Response;
+    const requestId = `mobile-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    try {
+      response = await fetch(`${WEB_URL}/api/generate-workout`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          'X-Request-Id': requestId,
+        },
+        body: JSON.stringify({
+          durationMins: options.durationMins,
+          equipment: options.equipment,
+          focus: options.focus,
+        }),
+      });
+    } catch {
+      if (controller.signal.aborted) throw timeoutError();
+
+      throw new WorkoutGenerationError(
+        "We couldn't reach Dad Health. Check your connection and try again.",
+        'connection_failed',
+      );
+    }
+
+    let payload: FitnessWorkout | ErrorPayload | null = null;
+    try {
+      payload = await response.json() as FitnessWorkout | ErrorPayload;
+    } catch {
+      // The status still provides a safe, useful client message below.
+    }
+
+    if (controller.signal.aborted) throw timeoutError();
+
+    if (!response.ok) throw responseError(response.status, (payload ?? {}) as ErrorPayload);
+    if (!payload || !('id' in payload) || !('exercises' in payload)) {
+      throw new WorkoutGenerationError(
+        "Your workout was created, but we couldn't load it. Please try again.",
+        'invalid_response',
+      );
+    }
+    return payload;
+  } finally {
+    clearTimeout(timeout);
   }
-  return payload;
 }

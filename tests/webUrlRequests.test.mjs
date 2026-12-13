@@ -20,6 +20,9 @@ function load(path, globals = {}) {
   const exports = {};
   vm.runInNewContext(compile(read(path)), {
     exports,
+    AbortController,
+    setTimeout,
+    clearTimeout,
     ...globals,
   });
   return exports;
@@ -167,3 +170,74 @@ test('BUG-24: meal-plan request uses configured localhost', async () => {
   assert.equal(plans.length, 1);
   assert.deepEqual(errors, [null]);
 });
+
+
+for (const phase of ['fetch', 'response body']) {
+  test('BUG-04: workout timeout during ' + phase, async () => {
+    const scheduled = [];
+    const cleared = [];
+    let requestSignal;
+
+    const api = load('lib/aiWorkout.ts', {
+      require(name) {
+        if (name === './webUrl') return config;
+        if (name === './supabase') return { supabase };
+        throw new Error('Unexpected dependency: ' + name);
+      },
+
+      setTimeout(callback, delay) {
+        scheduled.push(delay);
+        return setTimeout(callback, 10);
+      },
+
+      clearTimeout(timer) {
+        cleared.push(timer);
+        clearTimeout(timer);
+      },
+
+      fetch: async (url, init) => {
+        requestSignal = init.signal;
+        assert.ok(requestSignal, 'Workout request must have an AbortSignal');
+
+        const stall = () => new Promise((resolve, reject) => {
+          if (requestSignal.aborted) {
+            reject(new Error('Aborted'));
+            return;
+          }
+
+          requestSignal.addEventListener(
+            'abort',
+            () => reject(new Error('Aborted')),
+            { once: true }
+          );
+        });
+
+        if (phase === 'fetch') return stall();
+
+        return {
+          ok: true,
+          status: 200,
+          json: stall,
+        };
+      },
+    });
+
+    await assert.rejects(
+      api.generateAIWorkout('test-token', {
+        durationMins: 20,
+        equipment: 'none',
+        focus: 'full_body',
+      }),
+      error => {
+        assert.equal(error.name, 'WorkoutGenerationError');
+        assert.equal(error.code, 'timeout');
+        assert.match(error.message, /try again/i);
+        return true;
+      }
+    );
+
+    assert.deepEqual(scheduled, [40000]);
+    assert.equal(requestSignal.aborted, true);
+    assert.equal(cleared.length, 1);
+  });
+}
