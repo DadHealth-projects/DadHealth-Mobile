@@ -1,6 +1,6 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation, useRoute, type NavigationProp, type RouteProp } from '@react-navigation/native';
 
@@ -32,6 +32,7 @@ import { PRO_LOCKS, PRO_MOMENTS } from '../lib/proMoments';
 import type { AppStackParamList } from '../navigation/AppNavigator';
 import type { BottomTabsParamList } from '../navigation/BottomTabNavigator';
 import { syncAppleHealthIfConnected } from '../lib/appleHealth';
+import { syncHealthConnectIfConnected } from '../lib/healthConnect';
 import { navigateToProSubscription } from '../lib/proNavigation';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
@@ -169,7 +170,11 @@ export default function FitnessScreen({
     try {
       if (user?.id) {
         try {
-          await syncAppleHealthIfConnected(user.id, { force: true, days: 7 });
+          if (Platform.OS === 'android') {
+            await syncHealthConnectIfConnected(user.id, { force: true, days: 7 });
+          } else if (Platform.OS === 'ios') {
+            await syncAppleHealthIfConnected(user.id, { force: true, days: 7 });
+          }
         } catch {}
       }
       await refresh();
