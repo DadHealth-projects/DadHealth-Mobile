@@ -73,7 +73,7 @@ function harness({ revoked = false, fails = false, partial = false, changes = []
       }
       calls.push({ name, args }); return { data: { synced_at: args.p_complete ? '2026-11-26T12:00:00Z' : null }, error: null }; },
   };
-  vm.runInNewContext(compile('healthConnect.ts'), { exports, require: name => ({
+  vm.runInNewContext(compile('healthConnect.ts'), { exports, Date, require: name => ({
     'react-native': { Platform: { OS: 'android' }, NativeModules: {}, TurboModuleRegistry: { get: () => ({}) } },
     'react-native-health-connect': native,
     './healthSyncCore': core,
@@ -359,4 +359,56 @@ test('HealthConnect: A/B/A starts fresh sync and stale cleanup preserves it', as
   await Promise.all([fresh, joined]);
 
   assert.equal(h.calls.length, 1, 'fresh operation uploads exactly once');
+});
+
+
+test('PERF-03: Android automatic sync skips recent success but manual refresh bypasses interval', async () => {
+  const h = harness({ partial: true });
+  await h.api.syncHealthConnectIfConnected('a');
+  assert.equal(h.calls.length, 1);
+
+  await h.api.syncHealthConnectIfConnected('a');
+  assert.equal(h.calls.length, 1, 'second foreground must not upload');
+
+  await h.api.syncHealthConnectIfConnected('a', { force: true, days: 7 });
+  assert.equal(h.calls.length, 2, 'manual refresh must upload');
+});
+
+
+test('PERF-03: interval expires after 15 minutes', async () => {
+  const h = harness({ partial: true });
+  const originalNow = Date.now;
+  const start = originalNow();
+
+  try {
+    Date.now = () => start;
+    await h.api.syncHealthConnectIfConnected('a');
+    assert.equal(h.calls.length, 1);
+
+    Date.now = () => start + 60_000;
+    await h.api.syncHealthConnectIfConnected('a');
+    assert.equal(h.calls.length, 1);
+
+    Date.now = () => start + 15 * 60_000 - 1;
+    await h.api.syncHealthConnectIfConnected('a');
+    assert.equal(h.calls.length, 1);
+
+    Date.now = () => start + 15 * 60_000;
+    await h.api.syncHealthConnectIfConnected('a');
+    assert.equal(h.calls.length, 2);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test('PERF-03: session invalidation discards previous success interval', async () => {
+  const h = harness({ partial: true });
+
+  await h.api.syncHealthConnectIfConnected('a');
+  assert.equal(h.calls.length, 1);
+
+  h.core.invalidateHealthSyncs();
+
+  await h.api.syncHealthConnectIfConnected('a');
+  assert.equal(h.calls.length, 2);
 });

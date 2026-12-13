@@ -77,7 +77,7 @@ function appleHarness({ steps = 'empty', workouts = [], sleep = [], timezone = '
           ? { data: null, error: new Error('calendar unavailable') }
           : { data: { timezone, changes }, error: null };
       }
-      h.rpc.push([name, plain(args)]); if (h.rpcError) return { data: null, error: { message: h.rpcError } }; return { data: { metrics_written: args.p_metrics.length, sleep_written: args.p_sleep.length }, error: null }; },
+      h.rpc.push([name, plain(args)]); if (h.rpcError) return { data: null, error: { message: h.rpcError } }; return { data: { metrics_written: args.p_metrics.length, sleep_written: args.p_sleep.length, synced_at: args.p_complete ? new Date().toISOString() : null }, error: null }; },
   };
   const exports = {};
   vm.runInNewContext(compile('lib/appleHealth.ts'), {
@@ -170,7 +170,7 @@ test('calendar: workout days follow the saved account timezone', async () => {
 
 test('wiring: logout/account switch invalidate syncs; hooks ignore stale results; Health Connect mirrors the rules', () => {
   const auth = read('contexts/AuthContext.tsx');
-  assert.match(auth, /setOnboarding\(null\);\s*\/\/ Discard any native health read[^\n]*\n\s*invalidateHealthSyncs\(\);/);
+  assert.match(auth, /setOnboarding\(null\);\s*setDeletionPendingOwner\(null\);\s*\/\/ Discard any native health read[^\n]*\n\s*invalidateHealthSyncs\(\);/);
   assert.match(auth, /setPendingEnrollment\(null\);\s*invalidateHealthSyncs\(\);/);
   for (const hook of ['hooks/useAppleHealth.ts', 'hooks/useHealthConnect.ts']) {
     const src = read(hook);
@@ -394,4 +394,71 @@ test('AppleHealth: A/B/A starts fresh sync and stale cleanup preserves it', asyn
   await Promise.all([fresh, joined]);
 
   assert.equal(h.rpc.length, 1, 'fresh operation uploads exactly once');
+});
+
+
+test('PERF-03: Apple automatic sync skips recent success but manual refresh bypasses interval', async () => {
+  const h = appleHarness();
+  await h.api.syncAppleHealthIfConnected('user-a');
+  assert.equal(h.rpc.length, 1);
+
+  await h.api.syncAppleHealthIfConnected('user-a');
+  assert.equal(h.rpc.length, 1, 'second foreground must not upload');
+
+  await h.api.syncAppleHealthIfConnected('user-a', { force: true, days: 7 });
+  assert.equal(h.rpc.length, 2, 'manual refresh must upload');
+});
+
+test('PERF-03: Apple failed sync does not suppress retry', async () => {
+  const h = appleHarness();
+  h.rpcError = 'temporary_failure';
+  await assert.rejects(h.api.syncAppleHealthIfConnected('user-a'));
+  h.rpcError = null;
+  await h.api.syncAppleHealthIfConnected('user-a');
+  assert.equal(h.rpc.length, 2);
+});
+
+test('PERF-03: Body supports forced refresh for both native providers', () => {
+  const screen = read('screens/FitnessScreen.tsx');
+  assert.ok(screen.includes("syncAppleHealthIfConnected(user.id, { force: true, days: 7 })"));
+  assert.ok(screen.includes("syncHealthConnectIfConnected(user.id, { force: true, days: 7 })"));
+});
+
+
+test('PERF-03: interval expires after 15 minutes', async () => {
+  const h = appleHarness();
+  const originalNow = Date.now;
+  const start = originalNow();
+
+  try {
+    Date.now = () => start;
+    await h.api.syncAppleHealthIfConnected('user-a');
+    assert.equal(h.rpc.length, 1);
+
+    Date.now = () => start + 60_000;
+    await h.api.syncAppleHealthIfConnected('user-a');
+    assert.equal(h.rpc.length, 1);
+
+    Date.now = () => start + 15 * 60_000 - 1;
+    await h.api.syncAppleHealthIfConnected('user-a');
+    assert.equal(h.rpc.length, 1);
+
+    Date.now = () => start + 15 * 60_000;
+    await h.api.syncAppleHealthIfConnected('user-a');
+    assert.equal(h.rpc.length, 2);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test('PERF-03: session invalidation discards previous success interval', async () => {
+  const h = appleHarness();
+
+  await h.api.syncAppleHealthIfConnected('user-a');
+  assert.equal(h.rpc.length, 1);
+
+  h.core.invalidateHealthSyncs();
+
+  await h.api.syncAppleHealthIfConnected('user-a');
+  assert.equal(h.rpc.length, 2);
 });
