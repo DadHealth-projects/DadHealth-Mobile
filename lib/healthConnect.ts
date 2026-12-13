@@ -68,6 +68,10 @@ const READ_PERMISSIONS: HealthConnectPermission[] = [
 ];
 const HEALTH_CONNECT_PROVIDER = 'health_connect';
 const AUTO_SYNC_INTERVAL_MS = 15 * 60 * 1000;
+const lastSuccessfulSyncs = new Map<string, {
+  generation: number;
+  completedAt: number;
+}>();
 const MAX_PAGE_SIZE = 1000;
 const ASLEEP_STAGE_TYPES = new Set([2, 4, 5, 6]);
 
@@ -175,7 +179,14 @@ export async function syncHealthConnect(userId: string, days = 7): Promise<Healt
   activeSyncs.set(userId, entry);
 
   try {
-    return await sync;
+    const result = await sync;
+    if (result.syncedAt && generation === getHealthSyncGeneration()) {
+      lastSuccessfulSyncs.set(userId, {
+        generation,
+        completedAt: Date.now(),
+      });
+    }
+    return result;
   } finally {
     if (activeSyncs.get(userId) === entry) activeSyncs.delete(userId);
   }
@@ -185,6 +196,12 @@ export async function syncHealthConnectIfConnected(
   userId: string,
   options: { force?: boolean; days?: number } = {},
 ): Promise<HealthConnectSyncResult | null> {
+  const lastSuccess = lastSuccessfulSyncs.get(userId);
+  if (!options.force && lastSuccess?.generation === getHealthSyncGeneration()) {
+    const elapsed = Date.now() - lastSuccess.completedAt;
+    if (elapsed >= 0 && elapsed < AUTO_SYNC_INTERVAL_MS) return null;
+  }
+
   const { guard } = await healthTransport(userId);
   if (await getHealthConnectCapability() !== 'available') return null;
 
@@ -333,6 +350,7 @@ async function performHealthConnectSync(userId: string, days: number): Promise<H
  */
 export async function disconnectHealthConnect(userId: string): Promise<void> {
   invalidateHealthSyncs();
+  lastSuccessfulSyncs.delete(userId);
   activeSyncs.delete(userId);
   const { client: healthClient } = await healthTransport(userId);
   const { error } = await healthClient.from('user_integrations').delete()
