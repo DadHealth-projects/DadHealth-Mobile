@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useNetworkStatus } from '../contexts/NetworkContext';
 import { trackEvent } from '../lib/analytics';
@@ -41,10 +41,90 @@ function steps(value: unknown): RecipeStep[] {
   });
 }
 
-export function useCookTogetherRecipes(userId?: string) {
+
+export const RECIPE_PAGE_SIZE = 20;
+
+const RECIPE_SUMMARY_COLUMNS =
+  'id,title,description,difficulty,age_min,prep_mins,image_url';
+
+export type CookTogetherRecipeSummary = Omit<
+  CookTogetherRecipe, 'ingredients' | 'steps'
+>;
+
+export async function fetchRecipePage(filters: Filters, offset = 0) {
+  let query = supabase
+    .from('recipes')
+    .select(RECIPE_SUMMARY_COLUMNS, { count: 'exact' })
+    .eq('cook_together', true);
+
+  if (filters.difficulty !== 'all') {
+    query = query.eq('difficulty', filters.difficulty);
+  }
+
+  if (filters.maxMins !== 'all') {
+    query = query.lte('prep_mins', filters.maxMins);
+  }
+
+  return query
+    .order('prep_mins', { ascending: true })
+    .order('id', { ascending: true })
+    .range(offset, offset + RECIPE_PAGE_SIZE - 1);
+}
+
+export async function fetchWeeklyRecipe(recipeId: string) {
+  return supabase
+    .from('recipes')
+    .select(RECIPE_SUMMARY_COLUMNS)
+    .eq('cook_together', true)
+    .eq('id', recipeId)
+    .maybeSingle();
+}
+
+export async function fetchRecipeDetails(recipeId: string) {
+  return supabase
+    .from('recipes')
+    .select('*')
+    .eq('cook_together', true)
+    .eq('id', recipeId)
+    .single();
+}
+
+function mapRecipeSummary(row: Record<string, unknown>): CookTogetherRecipeSummary {
+  return {
+    id: String(row.id),
+    title: String(row.title ?? 'Untitled recipe'),
+    description: typeof row.description === 'string' ? row.description : null,
+    difficulty: row.difficulty === 'medium' ? 'medium' : 'easy',
+    age_min: Number(row.age_min ?? 0),
+    prep_mins: Number(row.prep_mins ?? 0),
+    image_url: typeof row.image_url === 'string' ? row.image_url : null,
+  };
+}
+
+export async function loadRecipeDetails(recipeId: string): Promise<CookTogetherRecipe> {
+  const result = await fetchRecipeDetails(recipeId);
+  if (result.error || !result.data) {
+    throw new Error('We could not load this recipe. Please try again.');
+  }
+  return {
+    ...mapRecipeSummary(result.data),
+    ingredients: strings(result.data.ingredients),
+    steps: steps(result.data.steps),
+  };
+}
+
+export function useCookTogetherRecipes(userId?: string, weeklyOnly = false) {
   const { isOffline } = useNetworkStatus();
-  const [allRecipes, setAllRecipes] = useState<CookTogetherRecipe[]>([]);
-  const [weeklyRecipeId, setWeeklyRecipeId] = useState<string | null>(null);
+  const [allRecipes, setAllRecipes] = useState<CookTogetherRecipeSummary[]>([]);
+  const [weeklyRecipe, setWeeklyRecipe] = useState<CookTogetherRecipeSummary | null>(null);
+  const [pageSize, setPageSize] = useState(RECIPE_PAGE_SIZE);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [paginationError, setPaginationError] = useState<string | null>(null);
+  const pageLock = useRef(false);
+  const requestVersion = useRef(0);
+  const ownerRef = useRef(userId);
+  ownerRef.current = userId;
   const [assignmentKnown, setAssignmentKnown] = useState(false);
   const [weeklyRecipeError, setWeeklyRecipeError] = useState<string | null>(null);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
@@ -56,6 +136,11 @@ export function useCookTogetherRecipes(userId?: string) {
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
+    const version = ++requestVersion.current;
+    const valid = () => version === requestVersion.current && ownerRef.current === userId;
+    pageLock.current = false;
+    setLoadingMore(false);
+    setPaginationError(null);
     if (isOffline) {
       setLoading(false);
       setError(null);
@@ -67,34 +152,39 @@ export function useCookTogetherRecipes(userId?: string) {
     setWeeklyRecipeError(null);
     try {
     const [recipeResult, savedResult, scoreResult, completedResult, assignmentResult] = await Promise.all([
-      supabase.from('recipes').select('*').eq('cook_together', true).order('prep_mins', { ascending: true }),
+      weeklyOnly ? Promise.resolve({ data: [], error: null, count: 0 }) : fetchRecipePage(filters),
       userId ? supabase.from('user_saved_recipes').select('recipe_id').eq('user_id', userId) : Promise.resolve({ data: [], error: null }),
       userId ? supabase.from('dad_score_view').select('bond_score').eq('user_id', userId).maybeSingle() : Promise.resolve({ data: null, error: null }),
       userId ? supabase.from('bond_logs').select('recipe_id').eq('user_id', userId).eq('activity_type', 'cook_together_recipe').not('recipe_id', 'is', null) : Promise.resolve({ data: [], error: null }),
       supabase.from('free_weekly_recipe_assignments').select('week_start,recipe_id').maybeSingle(),
     ]);
+    if (!valid()) return;
     setAssignmentKnown(!assignmentResult.error);
-    setWeeklyRecipeId(assignmentResult.data
+    const assignedId = assignmentResult.data
       ? (assignmentResult.data as WeeklyRecipeAssignmentRow).recipe_id
-      : null);
-    if (recipeResult.error || assignmentResult.error) {
+      : null;
+    const assignedResult = assignedId
+      ? await fetchWeeklyRecipe(assignedId)
+      : { data: null, error: null };
+
+    if (!valid()) return;
+    if (!assignmentResult.error && !assignedResult.error) {
+      setWeeklyRecipe(assignedResult.data
+        ? mapRecipeSummary(assignedResult.data)
+        : null);
+    }
+
+    if (assignmentResult.error || assignedResult.error || (assignedId && !assignedResult.data)) {
       setWeeklyRecipeError("We couldn't load this week's featured recipe. Please try again.");
     }
     if (recipeResult.error || savedResult.error) {
       setError('Cook Together recipes are unavailable. Please try again.');
     }
     if (!recipeResult.error) {
-      setAllRecipes((recipeResult.data ?? []).map((row: Record<string, unknown>) => ({
-        id: String(row.id),
-        title: String(row.title ?? 'Untitled recipe'),
-        description: typeof row.description === 'string' ? row.description : null,
-        difficulty: row.difficulty === 'medium' ? 'medium' : 'easy',
-        age_min: Number(row.age_min ?? 0),
-        prep_mins: Number(row.prep_mins ?? 0),
-        ingredients: strings(row.ingredients),
-        steps: steps(row.steps),
-        image_url: typeof row.image_url === 'string' ? row.image_url : null,
-      })));
+      const rows = recipeResult.data ?? [];
+      setAllRecipes(rows.map(mapRecipeSummary));
+      setPageSize(rows.length);
+      setHasMore(rows.length < (recipeResult.count ?? rows.length));
     }
     if (!savedResult.error) {
       setSavedIds(new Set((savedResult.data ?? []).map((row: { recipe_id: string }) => row.recipe_id)));
@@ -106,23 +196,51 @@ export function useCookTogetherRecipes(userId?: string) {
       setBondScore(typeof scoreResult.data?.bond_score === 'number' ? scoreResult.data.bond_score : null);
     }
     } catch {
+      if (!valid()) return;
       setError('Cook Together recipes are unavailable. Please try again.');
       setWeeklyRecipeError("We couldn't load this week's featured recipe. Please try again.");
     } finally {
-      setLoading(false);
+      if (valid()) setLoading(false);
     }
-  }, [isOffline, userId]);
+  }, [isOffline, userId, weeklyOnly, filters]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+    return () => { requestVersion.current += 1; };
+  }, [refresh]);
+
+  const loadMore = useCallback(async () => {
+    if (weeklyOnly || isOffline || loading || !hasMore || pageLock.current) return;
+    const version = requestVersion.current;
+    const valid = () => version === requestVersion.current && ownerRef.current === userId;
+    pageLock.current = true;
+    setLoadingMore(true);
+    setPaginationError(null);
+    try {
+      const result = await fetchRecipePage(filters, pageSize);
+      if (!valid()) return;
+      if (result.error) throw result.error;
+      const rows = result.data ?? [];
+      setAllRecipes(current => {
+        const existing = new Set(current.map(recipe => recipe.id));
+        return [...current, ...rows.map(mapRecipeSummary).filter(recipe => !existing.has(recipe.id))];
+      });
+      const nextOffset = pageSize + rows.length;
+      setPageSize(nextOffset);
+      setHasMore(rows.length > 0 && nextOffset < (result.count ?? nextOffset));
+    } catch {
+      if (valid()) setPaginationError('We could not load more recipes. Please try again.');
+    } finally {
+      if (valid()) {
+        pageLock.current = false;
+        setLoadingMore(false);
+      }
+    }
+  }, [weeklyOnly, isOffline, loading, hasMore, filters, pageSize, userId]);
 
   const recipes = useMemo(() => allRecipes.filter((recipe) =>
     (filters.difficulty === 'all' || recipe.difficulty === filters.difficulty)
     && (filters.maxMins === 'all' || recipe.prep_mins <= filters.maxMins)), [allRecipes, filters]);
-  const weeklyRecipe = useMemo(
-    () => allRecipes.find((recipe) => recipe.id === weeklyRecipeId) ?? null,
-    [allRecipes, weeklyRecipeId],
-  );
-
   const toggleSaved = useCallback(async (recipeId: string) => {
     if (!userId) return { error: 'Log in to save recipes.' };
     setBusyId(recipeId);
@@ -149,5 +267,5 @@ export function useCookTogetherRecipes(userId?: string) {
     return { error: null };
   }, [refresh, userId]);
 
-  return { recipes, weeklyRecipe, assignmentKnown, weeklyRecipeError, savedIds, completedIds, bondScore, filters, setFilters, loading, busyId, error, refresh, toggleSaved, complete };
+  return { recipes, hasMore, loadingMore, paginationError, loadMore, weeklyRecipe, assignmentKnown, weeklyRecipeError, savedIds, completedIds, bondScore, filters, setFilters, loading, busyId, error, refresh, toggleSaved, complete };
 }
