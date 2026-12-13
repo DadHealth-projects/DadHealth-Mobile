@@ -1,8 +1,28 @@
+import { readFileSync as readWebUrlSource } from 'node:fs';
+
+function loadWebUrlFixture() {
+  const exports = {};
+  const code = ts.transpileModule(
+    readWebUrlSource(new URL('../lib/webUrl.ts', import.meta.url), 'utf8'),
+    { compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    }}
+  ).outputText;
+
+  vm.runInNewContext(code, {
+    exports,
+    process: { env: { EXPO_PUBLIC_WEB_URL: "https://fixture.invalid" } },
+  });
+
+  return exports;
+}
+
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import ts from 'typescript';import {readFileSync} from 'node:fs';
 const id='05000000-0000-4000-8000-000000000011',owner='05000000-0000-4000-8000-000000000001';
 function harness(options={}){const h={session:{user:{id:owner},access_token:'fixture-only'},calls:[],result:null,ok:true,writes:[],logs:[]};const exports={};
 const deps={'../FormKeyboard':{FormScrollView:'ScrollView',FormKeyboardAvoidingView:'KeyboardAvoidingView'},'expo-crypto':{getRandomBytesAsync:async()=>new Uint8Array(32).fill(7),randomUUID:()=>id},'./supabase':{supabase:{auth:{getSession:async()=>({data:{session:h.session},error:null}),getUser:async()=>({data:{user:h.session?{...h.session.user,email:'private@example.invalid',app_metadata:{provider:'email'}}:null},error:null}),signInWithPassword:async()=>{h.session={user:{id:owner},access_token:'fresh-private-token'};return {error:null};}}}},'./oauth':{},'expo-secure-store':{setItemAsync:async(k,v)=>h.writes.push({k,v})}};
-vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../lib/accountPrivacy.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,Date,Uint8Array,btoa,__DEV__:options.dev??false,console:{info:(...v)=>h.logs.push(v)},process:{env:{EXPO_PUBLIC_WEB_URL:'https://fixture.invalid',EXPO_PUBLIC_PRIVACY_DEBUG:options.debug?'true':'false'}},require:id=>{assert.ok(id in deps,id);return deps[id];},fetch:async(url,init)=>{h.calls.push({url,init});return {ok:h.ok,status:h.ok?200:503,headers:{get:()=>id},json:async()=>h.result};}});return {h,api:exports};}
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../lib/accountPrivacy.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,Date,Uint8Array,btoa,__DEV__:options.dev??false,console:{info:(...v)=>h.logs.push(v)},process:{env:{EXPO_PUBLIC_WEB_URL:'https://fixture.invalid',EXPO_PUBLIC_PRIVACY_DEBUG:options.debug?'true':'false'}},require:id=>{if (id === './webUrl' || id === '../lib/webUrl' || id === '../../lib/webUrl') return loadWebUrlFixture();assert.ok(id in deps,id);return deps[id];},fetch:async(url,init)=>{h.calls.push({url,init});return {ok:h.ok,status:h.ok?200:503,headers:{get:()=>id},json:async()=>h.result};}});return {h,api:exports};}
 const op={id,owner,kind:'delete',recovery:'a'.repeat(43)};
 const status=()=>({id,kind:'delete',state:'cleanup_pending',accountRemoved:true,cleanupCompleted:false,updatedAt:'2026-11-18T10:00:00Z'});
 test('deletion status separates removed account from completed cleanup',()=>{const {api}=harness();const s=api.parsePrivacyStatus(status(),op);assert.match(api.privacyStatusMessage(s),/cleanup is still in progress/);assert.throws(()=>api.parsePrivacyStatus({...s,cleanupCompleted:true},op));});
@@ -22,7 +42,7 @@ test('biometric deletion cleanup preserves another owner and removes matching cr
   deleteItemAsync:async key=>{removed.push(key);values.delete(key);}},
   './supabase':{supabase:{auth:{getSession:async()=>({data:{session:{user:{id:owner}}}})}}}};
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../lib/biometric.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,
-  {exports,process:{env:{}},require:id=>{assert.ok(id in deps,id);return deps[id];}});
+  {exports,process:{env:{}},require:id=>{if (id === './webUrl' || id === '../lib/webUrl' || id === '../../lib/webUrl') return loadWebUrlFixture();assert.ok(id in deps,id);return deps[id];}});
  await exports.clearOwnerBiometricCredentials(owner);assert.equal(removed.length,0);
  values.set('dadhealth.biometric.device.owner',owner);await exports.clearOwnerBiometricCredentials(owner);
  assert.ok(removed.includes('dadhealth.biometric.device.v4.credential'));assert.ok(!values.has('dadhealth.biometric.device.owner'));
@@ -37,7 +57,7 @@ test('unmounted privacy hook cannot start delayed identity confirmation', async 
   '../lib/accountPrivacy':{newPrivacyOperation:async()=>{calls.push('create');return op;},privacyRequest:async()=>{calls.push('request');},PrivacyRequestError:class extends Error{}}};
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../hooks/useAccountPrivacy.ts',import.meta.url),'utf8'),
   {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,
-  {exports,AbortController,require:id=>{assert.ok(id in deps,id);return deps[id];}});
+  {exports,AbortController,require:id=>{if (id === './webUrl' || id === '../lib/webUrl' || id === '../../lib/webUrl') return loadWebUrlFixture();assert.ok(id in deps,id);return deps[id];}});
  const hook=exports.useAccountPrivacy(owner,'delete');await new Promise(resolve=>setImmediate(resolve));
  cleanups.forEach(cleanup=>cleanup());await hook.prepare('fixture-code');assert.deepEqual(calls,[]);
 });
@@ -75,7 +95,7 @@ test('idle recovery does not exhaust checks before a deletion is submitted',asyn
  privacyRequest:async()=>{h.reads++;return {id,kind:'delete',state:'queued',accountRemoved:false,cleanupCompleted:false};}}};
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../components/settings/AccountPrivacySheet.tsx',import.meta.url),'utf8'),
  {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React}}).outputText,
- {exports,AbortController,setInterval:fn=>{callbacks.push(fn);return 1;},clearInterval(){},require:id=>{assert.ok(id in deps,id);return deps[id];}});
+ {exports,AbortController,setInterval:fn=>{callbacks.push(fn);return 1;},clearInterval(){},require:id=>{if (id === './webUrl' || id === '../lib/webUrl' || id === '../../lib/webUrl') return loadWebUrlFixture();assert.ok(id in deps,id);return deps[id];}});
  exports.AccountPrivacyRecovery();await new Promise(r=>setImmediate(r));
  for(let i=0;i<30;i++){callbacks.forEach(fn=>fn());await new Promise(r=>setImmediate(r));}
  assert.equal(h.reads,0);h.saved=JSON.stringify(op);h.listener();await new Promise(r=>setImmediate(r));
@@ -141,7 +161,7 @@ function privacyUi(card = false) {
  const exports={};
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../components/settings/AccountPrivacySheet.tsx',import.meta.url),'utf8')+'\nexport { ExportEmailVerification };',
  {compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022}}).outputText,
- {exports,AbortController,require:n=>{assert.ok(n in deps,n);return deps[n];},setTimeout:(fn,ms)=>{const key={};h.timers.set(key,{fn,at:h.clock+ms});return key;},clearTimeout:k=>h.timers.delete(k)});
+ {exports,AbortController,require:n=>{if (n === './webUrl' || n === '../lib/webUrl' || n === '../../lib/webUrl') return loadWebUrlFixture();assert.ok(n in deps,n);return deps[n];},setTimeout:(fn,ms)=>{const key={};h.timers.set(key,{fn,at:h.clock+ms});return key;},clearTimeout:k=>h.timers.delete(k)});
  const component=card?exports.ExportEmailVerification:exports.default;
  h.render=()=>{let cycles=0;do{dirty=false;cursor=0;pending=[];props={owner:h.owner,kind:h.kind,onClose:()=>h.closed++,onBack:()=>h.closed++};tree=component(props);pending.forEach(fn=>fn());assert.ok(++cycles<20);}while(dirty);return tree;};
  h.settle=async()=>{for(let i=0;i<8;i++){await Promise.resolve();h.render();}};

@@ -1,3 +1,4 @@
+import { webUrl } from '../../lib/webUrl';
 import React, { useCallback, useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -14,7 +15,7 @@ import { type Therapist, useTherapists } from '../../hooks/useTherapists';
 import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { colors } from '../../theme';
 
-const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk').replace(/\/$/, '');
+const WEB_URL = webUrl;
 
 export default function TherapistDirectoryScreen() {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();

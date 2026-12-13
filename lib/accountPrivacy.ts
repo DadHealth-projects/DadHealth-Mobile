@@ -1,3 +1,4 @@
+import { webUrl } from './webUrl';
 import * as Crypto from 'expo-crypto';
 import { supabase } from './supabase';
 import { signInWithApple, signInWithGoogle } from './oauth';
@@ -83,7 +84,7 @@ export async function privacyRequest(owner: string, path: string, signal: AbortS
     if (signal.aborted || (data.session && data.session.user.id !== owner) || (!recovery && (error || !data.session))) {
       throw new PrivacyRequestError('account_changed');
     }
-    const base = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk').replace(/\/$/, '');
+    const base = webUrl;
     const response = await fetch(base + '/api/account/' + path, { method: body ? 'POST' : 'GET', signal,
       headers: { 'X-Privacy-Request-ID': requestId, ...(data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {}),
         ...(recovery ? { 'X-Privacy-Recovery': recovery } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },

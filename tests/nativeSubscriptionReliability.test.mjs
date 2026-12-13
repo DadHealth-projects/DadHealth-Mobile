@@ -1,3 +1,23 @@
+import { readFileSync as readWebUrlSource } from 'node:fs';
+
+function loadWebUrlFixture() {
+  const exports = {};
+  const code = ts.transpileModule(
+    readWebUrlSource(new URL('../lib/webUrl.ts', import.meta.url), 'utf8'),
+    { compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    }}
+  ).outputText;
+
+  vm.runInNewContext(code, {
+    exports,
+    process: { env: { EXPO_PUBLIC_WEB_URL: "https://www.dadhealth.co.uk" } },
+  });
+
+  return exports;
+}
+
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -10,7 +30,7 @@ const compile = (source) => ts.transpileModule(source, { compilerOptions: {
 } }).outputText;
 function load(path, mocks, globals = {}) {
   const exports = {};
-  vm.runInNewContext(compile(read(path)), { exports, ...globals, require(name) {
+  vm.runInNewContext(compile(read(path)), { exports, ...globals, require(name) {if (name === './webUrl' || name === '../lib/webUrl' || name === '../../lib/webUrl') return loadWebUrlFixture();
     assert.ok(name in mocks, `Unexpected dependency: ${name}`); return mocks[name];
   } });
   return exports;

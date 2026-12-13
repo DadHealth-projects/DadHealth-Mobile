@@ -1,3 +1,29 @@
+import { readFileSync as readWebUrlSource } from 'node:fs';
+import webUrlTs from 'typescript';
+import webUrlVm from 'node:vm';
+
+function loadWebUrlFixture() {
+  const exports = {};
+  const code = webUrlTs.transpileModule(
+    readWebUrlSource(new URL('../lib/webUrl.ts', import.meta.url), 'utf8'),
+    { compilerOptions: {
+      module: webUrlTs.ModuleKind.CommonJS,
+      target: webUrlTs.ScriptTarget.ES2022,
+    }}
+  ).outputText;
+
+  webUrlVm.runInNewContext(code, {
+    exports,
+    process: {
+      env: {
+        EXPO_PUBLIC_WEB_URL: 'https://www.dadhealth.co.uk'
+      }
+    },
+  });
+
+  return exports;
+}
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -9,7 +35,7 @@ function load(path, mocks = {}, globals = {}) {
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
   }).outputText, { exports, Date, Intl, AbortController, setTimeout, clearTimeout, process: { env: {} }, __DEV__: false,
-    ...globals, require: name => { assert.ok(name in mocks, name); return mocks[name]; } });
+    ...globals, require: name => {if (name === './webUrl' || name === '../lib/webUrl' || name === '../../lib/webUrl') return loadWebUrlFixture(); assert.ok(name in mocks, name); return mocks[name]; } });
   return exports;
 }
 const trend = { formatScoreTrend: value => ({ arrow: '', change: value }) };

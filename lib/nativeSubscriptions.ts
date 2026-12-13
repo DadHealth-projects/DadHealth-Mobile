@@ -1,3 +1,4 @@
+import { webUrl } from './webUrl';
 import { Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import type {
@@ -10,7 +11,7 @@ import type {
 
 import { supabase } from './supabase';
 
-const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk').replace(/\/$/, '');
+const WEB_URL = webUrl;
 
 export type SubscriptionPlan = 'monthly' | 'annual';
 export type SubscriptionProvider = 'stripe' | 'apple' | 'google' | 'manual';

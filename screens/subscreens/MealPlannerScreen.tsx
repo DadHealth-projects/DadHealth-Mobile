@@ -1,3 +1,4 @@
+import { webUrl } from '../../lib/webUrl';
 import { FormScrollView as ScrollView, FormKeyboardAvoidingView as KeyboardAvoidingView } from '../../components/FormKeyboard';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, Text, TextInput, View } from 'react-native';
@@ -21,8 +22,8 @@ import { supabase } from '../../lib/supabase';
 import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { colors } from '../../theme';
 
-const CONFIGURED_WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk';
-const WEB_URL = CONFIGURED_WEB_URL.replace(/^https:\/\/dadhealth\.co\.uk(?=\/|$)/, 'https://www.dadhealth.co.uk').replace(/\/$/, '');
+
+const WEB_URL = webUrl;
 const CALORIES = [1800, 2000, 2200, 2500, 2800] as const;
 const MEALS = [2, 3, 4, 5, 6] as const;
 const ADULTS = [1, 2, 3, 4, 5, 6] as const;

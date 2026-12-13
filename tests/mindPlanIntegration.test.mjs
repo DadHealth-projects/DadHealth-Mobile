@@ -1,3 +1,23 @@
+import { readFileSync as readWebUrlSource } from 'node:fs';
+
+function loadWebUrlFixture() {
+  const exports = {};
+  const code = ts.transpileModule(
+    readWebUrlSource(new URL('../lib/webUrl.ts', import.meta.url), 'utf8'),
+    { compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    }}
+  ).outputText;
+
+  vm.runInNewContext(code, {
+    exports,
+    process: { env: { EXPO_PUBLIC_WEB_URL: "https://www.dadhealth.co.uk" } },
+  });
+
+  return exports;
+}
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -6,7 +26,7 @@ import ts from 'typescript';
 const read = f => readFileSync(new URL('../'+f, import.meta.url),'utf8');
 function load(f,mocks={},globals={}) {
  const exports={};vm.runInNewContext(ts.transpileModule(read(f),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}}).outputText,
- {exports,require:n=>{assert.ok(n in mocks,n);return mocks[n];},AbortController,Date,Set,setTimeout,clearTimeout,process,...globals});return exports;
+ {exports,require:n=>{if (n === './webUrl' || n === '../lib/webUrl' || n === '../../lib/webUrl') return loadWebUrlFixture();assert.ok(n in mocks,n);return mocks[n];},AbortController,Date,Set,setTimeout,clearTimeout,process,...globals});return exports;
 }
 const api=load('lib/mindPlan.ts',{'./supabase':{supabase:{}}});
 const plain=v=>JSON.parse(JSON.stringify(v));

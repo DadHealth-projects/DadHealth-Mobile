@@ -1,3 +1,29 @@
+import { readFileSync as readWebUrlSource } from 'node:fs';
+import webUrlTs from 'typescript';
+import webUrlVm from 'node:vm';
+
+function loadWebUrlFixture() {
+  const exports = {};
+  const code = webUrlTs.transpileModule(
+    readWebUrlSource(new URL('../lib/webUrl.ts', import.meta.url), 'utf8'),
+    { compilerOptions: {
+      module: webUrlTs.ModuleKind.CommonJS,
+      target: webUrlTs.ScriptTarget.ES2022,
+    }}
+  ).outputText;
+
+  webUrlVm.runInNewContext(code, {
+    exports,
+    process: {
+      env: {
+        EXPO_PUBLIC_WEB_URL: 'https://www.dadhealth.co.uk'
+      }
+    },
+  });
+
+  return exports;
+}
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -6,7 +32,7 @@ import ts from 'typescript';
 function load(path,mocks={},extra={}){
  const exports={};vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../'+path,import.meta.url),'utf8'),
  {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React}}).outputText,
- {exports,Date,Intl,AbortController,process:{env:{EXPO_PUBLIC_ONESIGNAL_APP_ID:'test'}},...extra,require:n=>{assert.ok(n in mocks,n);return mocks[n];}});return exports;
+ {exports,Date,Intl,AbortController,process:{env:{EXPO_PUBLIC_ONESIGNAL_APP_ID:'test'}},...extra,require:n=>{if (n === './webUrl' || n === '../lib/webUrl' || n === '../../lib/webUrl') return loadWebUrlFixture();assert.ok(n in mocks,n);return mocks[n];}});return exports;
 }
 const id='03200000-0000-4000-8000-000000000001',other='03200000-0000-4000-8000-000000000002';
 const isUuid=v=>typeof v==='string'&&/^[0-9a-f-]{36}$/.test(v);

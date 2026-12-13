@@ -1,3 +1,4 @@
+import { webUrl } from './webUrl';
 import { supabase } from './supabase';
 import { fetchItem02 } from '../hooks/useWeeklyReport';
 import { resolveNotificationDestination } from './notificationDestinations';
@@ -39,7 +40,7 @@ export async function acknowledgeInbox(
 ): Promise<InboxPage> {
  const session=await supabase.auth.getSession();
  if(signal.aborted||session.error||session.data.session?.user.id!==owner) throw Error('Account changed');
- const base=(process.env.EXPO_PUBLIC_WEB_URL??'https://www.dadhealth.co.uk').replace(/\/$/,'');
+ const base = webUrl;
  const response=await fetch(base+'/api/notifications/inbox',{method:'POST',signal,
    headers:{Authorization:`Bearer ${session.data.session.access_token}`,'Content-Type':'application/json'},
       body: JSON.stringify(

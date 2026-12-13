@@ -1,3 +1,4 @@
+import { webUrl } from './webUrl';
 import { supabase } from './supabase';
 import { uuid } from './analyticsContract';
 
@@ -25,7 +26,7 @@ export async function requestBillingChoice(owner: string, signal: AbortSignal, c
     if (controller.signal.aborted) throw new Error('Session changed');
     const { data, error } = await Promise.race([supabase.auth.getSession(), stopped]);
     if (error || data.session?.user.id !== owner || controller.signal.aborted) throw new Error('Session changed');
-    const base = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk').replace(/\/$/, '');
+    const base = webUrl;
     const response = await Promise.race([
       fetch(`${base}/api/analytics/billing-consent`, {
         method: change ? 'POST' : 'GET',

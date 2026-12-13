@@ -1,3 +1,4 @@
+import { webUrl } from './webUrl';
 import { Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -18,10 +19,8 @@ function withCredentialLock<T>(work: () => Promise<T>): Promise<T> {
   return next;
 }
 
-const CONFIGURED_WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk';
-const WEB_URL = CONFIGURED_WEB_URL
-  .replace(/^https:\/\/dadhealth\.co\.uk(?=\/|$)/, 'https://www.dadhealth.co.uk')
-  .replace(/\/$/, '');
+
+const WEB_URL = webUrl;
 
 export type BiometricResult = { success: boolean; error?: string; code?: string };
 

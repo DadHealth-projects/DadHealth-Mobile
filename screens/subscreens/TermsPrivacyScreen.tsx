@@ -1,3 +1,4 @@
+import { webUrl } from '../../lib/webUrl';
 import React, { useCallback } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,9 +9,7 @@ import AppTopBar from '../../components/AppTopBar';
 import ScreenHero from '../../components/mockup/ScreenHero';
 import { colors } from '../../theme';
 
-const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk')
-  .replace(/^https:\/\/dadhealth\.co\.uk(?=\/|$)/, 'https://www.dadhealth.co.uk')
-  .replace(/\/$/, '');
+const WEB_URL = webUrl;
 
 const documents = [
   { label: 'Terms and conditions', path: '/terms' },

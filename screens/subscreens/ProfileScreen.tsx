@@ -1,3 +1,4 @@
+import { webUrl } from '../../lib/webUrl';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,7 +19,7 @@ import { supabase } from '../../lib/supabase';
 import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { colors } from '../../theme';
 
-const WEB_BASE_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk').replace(/\/+$/, '');
+const WEB_BASE_URL = webUrl;
 const PROFILE_PHOTO_API_URL = `${WEB_BASE_URL}/api/profile/photo`;
 const MAX_SOURCE_PHOTO_SIZE = 20 * 1024 * 1024;
 const MAX_FUNCTION_UPLOAD_SIZE = 4 * 1024 * 1024;

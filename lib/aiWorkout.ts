@@ -1,10 +1,9 @@
+import { webUrl } from './webUrl';
 import type { FitnessWorkout } from '../hooks/useFitnessLibrary';
 import { supabase } from './supabase';
 
-const CONFIGURED_WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk';
-const WEB_URL = CONFIGURED_WEB_URL
-  .replace(/^https:\/\/dadhealth\.co\.uk(?=\/|$)/, 'https://www.dadhealth.co.uk')
-  .replace(/\/$/, '');
+
+const WEB_URL = webUrl;
 
 export type AIWorkoutRequest = {
   durationMins: number;

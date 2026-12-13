@@ -1,3 +1,4 @@
+import { webUrl } from '../../lib/webUrl';
 import { FormScrollView as ScrollView } from '../../components/FormKeyboard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Keyboard, Linking, Modal, Pressable, Text, TextInput, View } from 'react-native';
@@ -39,7 +40,7 @@ type ResultCardData = {
 };
 type QuickFilter = '60_minutes' | 'under_20' | 'raining' | 'active' | 'creative' | 'at_home';
 
-const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk').replace(/\/$/, '');
+const WEB_URL = webUrl;
 const RADIUS_KEY = 'dadHealth.dadDaysRadius';
 const FREE_LIMIT = 3;
 const BUDGETS = [{ value: 'free', label: 'Free' }, { value: 'under_20', label: 'Under £20' }, { value: 'over_20', label: 'Over £20' }] as const;

@@ -1,3 +1,23 @@
+import { readFileSync as readWebUrlSource } from 'node:fs';
+
+function loadWebUrlFixture() {
+  const exports = {};
+  const code = ts.transpileModule(
+    readWebUrlSource(new URL('../lib/webUrl.ts', import.meta.url), 'utf8'),
+    { compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    }}
+  ).outputText;
+
+  vm.runInNewContext(code, {
+    exports,
+    process: { env: { EXPO_PUBLIC_WEB_URL: "https://backend.example.invalid/" } },
+  });
+
+  return exports;
+}
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -7,7 +27,7 @@ import ts from 'typescript';
 const owner='11111111-1111-4111-8111-111111111111';
 function load(path,mocks,globals={}) {
  const exports={};vm.runInNewContext(ts.transpileModule(readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,esModuleInterop:false,target:ts.ScriptTarget.ES2022}}).outputText,
- {exports,Date,AbortController,setTimeout,clearTimeout,require:n=>{assert.ok(n in mocks,n);return mocks[n];},...globals});return exports;
+ {exports,Date,AbortController,setTimeout,clearTimeout,require:n=>{if (n === './webUrl' || n === '../lib/webUrl' || n === '../../lib/webUrl') return loadWebUrlFixture();assert.ok(n in mocks,n);return mocks[n];},...globals});return exports;
 }
 function fixture({enabled=true,status=200,code='configuration_required',sessionOwner=owner,invalid=false,malformed=false,restored=false,expired=false,localOwner=owner,waitForRenewal}={}) {
  const logs=[],requests=[];let stored=null;

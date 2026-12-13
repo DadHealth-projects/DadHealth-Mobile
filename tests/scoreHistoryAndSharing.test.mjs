@@ -1,3 +1,23 @@
+import { readFileSync as readWebUrlSource } from 'node:fs';
+
+function loadWebUrlFixture() {
+  const exports = {};
+  const code = ts.transpileModule(
+    readWebUrlSource(new URL('../lib/webUrl.ts', import.meta.url), 'utf8'),
+    { compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    }}
+  ).outputText;
+
+  vm.runInNewContext(code, {
+    exports,
+    process: { env: { EXPO_PUBLIC_WEB_URL: "https://www.dadhealth.co.uk" } },
+  });
+
+  return exports;
+}
+
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -24,7 +44,7 @@ async function loadModule(path, mocks = {}, globals = {}) {
   vm.runInNewContext(outputText, {
     module,
     exports: module.exports,
-    require(name) {
+    require(name) {if (name === './webUrl' || name === '../lib/webUrl' || name === '../../lib/webUrl') return loadWebUrlFixture();
       if (!(name in mocks)) {
         throw new Error(`Unexpected import: ${name}`);
       }

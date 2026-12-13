@@ -1,3 +1,4 @@
+import { webUrl } from '../lib/webUrl';
 import { supabase } from '../lib/supabase';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -105,7 +106,7 @@ export async function fetchItem02(owner: string, path: string, parentSignal: Abo
       (async () => {
         const { data, error } = await supabase.auth.getSession();
         if (error || data.session?.user.id !== owner || controller.signal.aborted) throw new Item02ReadError('account_changed');
-        const base = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk').replace(/\/$/, '');
+        const base = webUrl;
         const response = await fetch(`${base}${path}`, { signal: controller.signal,
           headers: { Authorization: `Bearer ${data.session.access_token}` } });
         if (response.status === 401 || response.status === 403) {

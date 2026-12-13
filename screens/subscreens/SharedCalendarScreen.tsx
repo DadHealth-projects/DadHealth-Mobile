@@ -1,3 +1,4 @@
+import { webUrl } from '../../lib/webUrl';
 import { FormScrollView as ScrollView } from '../../components/FormKeyboard';
 import { useNotificationPresentation } from '../../contexts/NotificationInboxContext';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -60,9 +61,7 @@ type SharedMilestone = {
   text: string;
   tag: string | null;
 };
-const WEB_URL = (
-  process.env.EXPO_PUBLIC_WEB_URL ?? "https://www.dadhealth.co.uk"
-).replace(/\/$/, "");
+const WEB_URL = webUrl;
 
 export default function SharedCalendarScreen() {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();

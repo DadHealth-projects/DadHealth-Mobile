@@ -1,3 +1,29 @@
+import { readFileSync as readWebUrlSource } from 'node:fs';
+import webUrlTs from 'typescript';
+import webUrlVm from 'node:vm';
+
+function loadWebUrlFixture() {
+  const exports = {};
+  const code = webUrlTs.transpileModule(
+    readWebUrlSource(new URL('../lib/webUrl.ts', import.meta.url), 'utf8'),
+    { compilerOptions: {
+      module: webUrlTs.ModuleKind.CommonJS,
+      target: webUrlTs.ScriptTarget.ES2022,
+    }}
+  ).outputText;
+
+  webUrlVm.runInNewContext(code, {
+    exports,
+    process: {
+      env: {
+        EXPO_PUBLIC_WEB_URL: 'https://www.dadhealth.co.uk'
+      }
+    },
+  });
+
+  return exports;
+}
+
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -34,7 +60,7 @@ async function profileHarness() {
   for (const name of ['AppTopBar', 'Card', 'FadeInView']) mocks[`../../components/${name}`] = { default: name };
   const exports = {};
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React } }).outputText,
-    { exports, process: { env: {} }, require: name => { assert.ok(name in mocks, name); return mocks[name]; } });
+    { exports, process: { env: {} }, require: name => {if (name === './webUrl' || name === '../lib/webUrl' || name === '../../lib/webUrl') return loadWebUrlFixture(); assert.ok(name in mocks, name); return mocks[name]; } });
   h.render = () => {
     cursor = 0; const tree = exports.default(); h.nodes = [];
     function visit(node) { if (Array.isArray(node)) node.forEach(visit); else if (node && typeof node === 'object') { h.nodes.push(node); visit(node.children); } }

@@ -1,3 +1,4 @@
+import { webUrl } from '../../lib/webUrl';
 import { FormScrollView as ScrollView } from '../../components/FormKeyboard';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, Image, Keyboard, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
@@ -33,7 +34,7 @@ import { colors } from '../../theme';
 type Milestone = { id: string; date: string; text: string; tag: string; photo_url: string | null };
 type PreparedPhoto = { uri: string; name: string; type: string };
 
-const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk').replace(/\/$/, '');
+const WEB_URL = webUrl;
 const STORAGE_LIMIT = 500 * 1024 * 1024;
 const STORAGE_WARNING = 450 * 1024 * 1024;
 

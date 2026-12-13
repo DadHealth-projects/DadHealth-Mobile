@@ -1,3 +1,4 @@
+import { webUrl } from './webUrl';
 import { analyticsRequestOwner, analyticsRequestScopes } from './analyticsOccurrence';
 import { createAnalyticsSessions } from './analyticsSessions';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -19,7 +20,7 @@ async function request(scope: AnalyticsScope, event: AnalyticsEvent | null, sign
     headers.Authorization = `Bearer ${data.session.access_token}`;
   }
   if (signal.aborted) return null;
-  const base = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk').replace(/\/$/, '');
+  const base = webUrl;
   return fetch(`${base}/api/analytics/events`, { method: 'POST', headers, signal,
     body: JSON.stringify({ action: event ? 'capture' : 'withdraw', consent: scope.consent, secret: scope.secret,
       owner: scope.owner, ...(event ? { event } : {}) }) });
@@ -37,7 +38,7 @@ const queue = createAnalyticsQueue({
         headers.Authorization=`Bearer ${data.session.access_token}`;
       }
       if(signal.aborted) return null;
-      const base=(process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk').replace(/\/$/,'');
+      const base = webUrl;
       const response=await fetch(`${base}/api/analytics/events`,{method:'POST',headers,signal,body:JSON.stringify(previous
         ? {action:'renew',owner,consent:previous.consent,secret:previous.secret}
         : {action:'grant',owner})});

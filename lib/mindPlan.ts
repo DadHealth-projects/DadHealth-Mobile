@@ -1,3 +1,4 @@
+import { webUrl } from './webUrl';
 import { supabase } from './supabase';
 
 export type PlanAction = { id: string; title: string; instruction: string; route: 'Journal' | 'BreathingSession' };
@@ -57,7 +58,7 @@ export async function requestMindPlan(owner: string, operation: PlanOperation | 
       (async () => {
         const { data, error } = await supabase.auth.getSession();
         if (error || data.session?.user.id !== owner || controller.signal.aborted) throw Error('Account changed');
-        const base = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.dadhealth.co.uk').replace(/\/$/, '');
+        const base = webUrl;
         const response = await fetch(`${base}/api/mind/plan${operation ? '/' + operation.kind : ''}`, {
           method: operation ? 'POST' : 'GET', signal: controller.signal,
           headers: { Authorization: `Bearer ${data.session.access_token}`, ...(operation ? { 'Content-Type': 'application/json' } : {}) },
