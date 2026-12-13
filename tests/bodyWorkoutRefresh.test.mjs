@@ -49,3 +49,75 @@ test('optional Body summary refresh cannot replace an available dashboard', () =
   assert.equal(evaluate(null, true), true);
   assert.match(screen, /preserveContentOnRefresh/);
 });
+
+async function runBodyRefresh(platform, shouldFail) {
+  const screen = read('screens/FitnessScreen.tsx');
+  const handler = screen.slice(
+    screen.indexOf('  const onRefresh = useCallback('),
+    screen.indexOf('  const openTdee = useCallback(')
+  );
+
+  const calls = [];
+  const errors = [];
+  const refreshing = [];
+  const refreshInFlight = { current: false };
+
+  const sync = async (provider) => {
+    calls.push(provider);
+    if (shouldFail) throw new Error('permission_denied');
+    return { syncedAt: '2026-12-12T00:00:00Z' };
+  };
+
+  const callback = vm.runInNewContext(
+    handler + '\nonRefresh;',
+    {
+      useCallback: fn => fn,
+      user: { id: 'test-user' },
+      Platform: { OS: platform },
+      standalone: true,
+      refreshInFlight,
+      setRefreshing: value => refreshing.push(value),
+      setHealthSyncError: value => errors.push(value),
+      syncAppleHealthIfConnected: () => sync('apple'),
+      syncHealthConnectIfConnected: () => sync('android'),
+      refresh: async () => calls.push('dashboard'),
+      refreshSummary: async () => calls.push('summary'),
+      refreshLibrary: async () => calls.push('library'),
+    }
+  );
+
+  await callback();
+
+  return { calls, errors, refreshing, refreshInFlight };
+}
+
+for (const [platform, provider] of [
+  ['ios', 'apple'],
+  ['android', 'android'],
+]) {
+  test(`BUG-03: ${platform} sync failure is visible and Body still refreshes`, async () => {
+    const result = await runBodyRefresh(platform, true);
+
+    assert.deepEqual(result.calls, [
+      provider, 'dashboard', 'summary', 'library'
+    ]);
+
+    assert.ok(result.errors.some(Boolean),
+      'Health sync failure must be visible');
+
+    assert.deepEqual(result.refreshing, [true, false]);
+    assert.equal(result.refreshInFlight.current, false);
+  });
+
+  test(`BUG-03: ${platform} successful sync clears previous error`, async () => {
+    const result = await runBodyRefresh(platform, false);
+
+    assert.deepEqual(result.calls, [
+      provider, 'dashboard', 'summary', 'library'
+    ]);
+
+    assert.ok(result.errors.includes(null));
+    assert.equal(result.errors.some(Boolean), false);
+    assert.deepEqual(result.refreshing, [true, false]);
+  });
+}

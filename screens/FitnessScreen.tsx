@@ -104,6 +104,11 @@ export default function FitnessScreen({
   const refreshLibrary = fitnessLibrary.refresh;
   const refreshInFlight = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [healthSyncError, setHealthSyncError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setHealthSyncError(null);
+  }, [user?.id]);
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
   const [workoutLibraryOpen, setWorkoutLibraryOpen] = useState(false);
   useEffect(() => {
@@ -167,6 +172,7 @@ export default function FitnessScreen({
     if (refreshInFlight.current) return;
     refreshInFlight.current = true;
     setRefreshing(true);
+    setHealthSyncError(null);
     try {
       if (user?.id) {
         try {
@@ -175,7 +181,9 @@ export default function FitnessScreen({
           } else if (Platform.OS === 'ios') {
             await syncAppleHealthIfConnected(user.id, { force: true, days: 7 });
           }
-        } catch {}
+        } catch {
+          setHealthSyncError("Couldn't sync your health data. Pull down to try again.");
+        }
       }
       await refresh();
       await Promise.all([
@@ -558,6 +566,7 @@ export default function FitnessScreen({
               View your steps, sleep and workouts.
             </Text>
           </View>
+          <GlobalErrorToastReporter message={healthSyncError} />
           <LimeButton label="View health data" onPress={() => navigation.navigate('DailyHealthData')} />
         </FlatSection>
       </FadeInView>
