@@ -1,20 +1,33 @@
+import ButtonLoadingLine from '../ui/ButtonLoadingLine';
 import React, { useEffect, useRef, useState } from 'react';
 import { shareWeeklyDadHealthReport } from '../../lib/weeklyReportSharing';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../../theme';
-import { getScoreMaximum, getScoreProgress } from '../../lib/scorePresentation';
+import { getScoreMaximum } from '../../lib/scorePresentation';
 import { trackEvent } from '../../lib/analytics';
 import { displayReportValue, reportHeadline, reportChange, overallReportChange, reportFocus, reportProtection, reportStreakLabel, type ReportFocusPillar } from '../../lib/weeklyReportPresentation';
 import { reportDates, type SavedWeeklyReport } from '../../lib/weeklyReport';
 import type { EmptyReason } from '../../hooks/useWeeklyReport';
+import PillButton from '../ui/PillButton';
+import ScoreRings from '../ui/ScoreRings';
+import SectionLabel from '../ui/SectionLabel';
+import SheetHeader from '../ui/SheetHeader';
+import Surface from '../ui/Surface';
 
 type Props = { visible: boolean; report: SavedWeeklyReport | null; loading: boolean; error: string | null;
   empty: boolean; emptyReason?: EmptyReason | null; userId: string; accountName?: string; onClose: () => void; onDismiss: () => void; onShow?: () => void;
   onRetry: () => void; onUpgrade: () => void; onFocus: (pillar: ReportFocusPillar) => void };
 
-export default function WeeklyReportSheet({ visible, report, loading, empty, emptyReason,
+/** Saved pillar score for the rings, rounded as displayed; Free projections never pass pillar values. */
+function savedPillar(report: SavedWeeklyReport, name: string) {
+  if (report.access !== 'pro') return null;
+  const score = report.pillars.find((pillar) => pillar.name.toLowerCase() === name)?.score;
+  return score?.state === 'available' ? Math.round(score.value) : null;
+}
+
+export default function WeeklyReportSheet({ visible, report, loading, error, empty, emptyReason,
   userId, accountName, onClose, onDismiss, onShow, onUpgrade, onFocus }: Props) {
   const lockKey = useRef('');
   const [preparingExport, setPreparingExport] = useState(false);
@@ -75,43 +88,41 @@ export default function WeeklyReportSheet({ visible, report, loading, empty, emp
   const headlineTitle = headline?.title.replace(/, Dad\./g, () =>
     accountName?.trim() ? `, ${accountName.trim()}.` : '.');
   const focus = report ? reportFocus(report) : null;
-  const total = report?.totalScore?.state === 'available' ? report.totalScore.value : null;
   const overall = report ? overallReportChange(report) : null;
   const maximum = getScoreMaximum(report?.scoreModelVersion);
+  const pillarDot: Record<string, string> = { mind: colors.lime, body: colors.text, bond: colors.olive };
   return <Modal visible={visible} transparent animationType={Platform.OS === 'ios' ? 'slide' : 'none'}
     onRequestClose={onClose} onDismiss={onDismiss} onShow={onShow}>
-    <View className="flex-1 justify-end bg-black/55">
-      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close weekly report" className="h-[10%]" />
-      <SafeAreaView edges={['bottom']} className="h-[80%] rounded-t-[28px] bg-[#111214]">
-        <View className="flex-row items-center justify-between px-lg pt-lg pb-sm gap-md">
-          <View className="flex-1">
-            <Text className="font-heading-bold text-lime text-[19px] tracking-[1px] uppercase">Your week in Dad Health</Text>
-            <Text className="font-body text-white text-[14px] leading-[20px] mt-xs">
-              {report ? reportDates(report.weekStart, report.weekEndExclusive) : 'Your weekly summary.'}
-            </Text>
-          </View>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={4}
-            className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center">
-            <Feather name="x" size={20} color={colors.text} />
-          </Pressable>
+    <View style={{ flex: 1, justifyContent: "flex-end" }} className="bg-black/60">
+      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close weekly report" style={{ flex: 1 }} />
+      <SafeAreaView edges={['bottom']} style={{ height: "80%", maxHeight: "80%", flexShrink: 0, overflow: "hidden", borderCurve: "continuous" }} className="rounded-t-[28px] border-t border-track bg-dark">
+        <View style={{ flexShrink: 0, paddingTop: 32 }} className="px-[20px] pb-md">
+          <SheetHeader
+            title="Your week in Dad Health"
+            subtitle={report ? reportDates(report.weekStart, report.weekEndExclusive) : 'Your weekly summary.'}
+            onClose={onClose}
+          />
         </View>
-        <ScrollView
-          contentContainerClassName="px-lg pb-xl gap-lg"
+        <ScrollView style={{ flex: 1, minHeight: 0 }}
+          contentContainerClassName="px-[20px] pb-xl gap-[16px]"
           contentContainerStyle={!report ? { flexGrow: 1, justifyContent: 'center' } : undefined}
           showsVerticalScrollIndicator={false}>
           {!report ? <View className="min-h-[160px] justify-center gap-sm">
             {loading && !empty ? (
               <View accessibilityLabel="Preparing weekly report" className="gap-md">
-                <View className="h-[22px] w-3/4 rounded-lg bg-card" />
-                <View className="h-[100px] rounded-[24px] bg-card" />
+                <View className="h-[28px] w-3/4 rounded-[10px] bg-surface" />
+                <View className="h-[160px] rounded-[24px] bg-surface" />
+                <View className="h-[96px] rounded-[24px] bg-surface" />
               </View>
-            ) : (
-              <View className="rounded-[24px] bg-card p-lg gap-sm items-center">
-                <Feather name="calendar" size={26} color={colors.lime} />
-                <Text className="font-heading-bold text-white text-[22px] uppercase text-center">
+            ) : error ? null : empty ? (
+              <Surface className="items-center gap-sm py-[28px]">
+                <View className="h-[52px] w-[52px] items-center justify-center rounded-full bg-olive-tint">
+                  <Feather name="calendar" size={24} color={colors.lime} />
+                </View>
+                <Text className="font-heading text-white text-[26px] leading-[29px] uppercase text-center">
                   {emptyReason === 'not_released' ? 'Your next weekly report' : 'Your week in review'}
                 </Text>
-                <Text className="font-body text-white text-[14px] leading-[20px] text-center">
+                <Text className="font-body text-subtle text-[15px] leading-[21px] text-center">
                   {emptyReason === 'not_released'
                     ? 'Your next weekly report will be ready on Sunday at 6pm UK time.'
                     : emptyReason === 'snapshot_missing'
@@ -119,85 +130,89 @@ export default function WeeklyReportSheet({ visible, report, loading, empty, emp
                       : 'Your weekly summary will appear here when ready.'}
                 </Text>
                 {emptyReason !== 'not_released' ? (
-                  <Text className="font-body text-muted-text text-[12px] text-center">
+                  <Text className="font-body text-subtle text-[13px] text-center">
                     Reports are published Sundays at 6pm UK time.
                   </Text>
                 ) : null}
-              </View>
-            )}
+              </Surface>
+            ) : null}
           </View> : <>
-            {report.access === 'pro' ? <View className="gap-sm">
-              <Text className="font-heading-bold text-white text-[22px] leading-[26px] tracking-[0.5px] uppercase">{headlineTitle}</Text>
-              {headline?.body ? <Text className="font-body text-white text-[14px] leading-[20px]">{headline.body}</Text> : null}
+            {report.access === 'pro' ? <View className="gap-xs">
+              <Text className="font-heading text-white text-[28px] leading-[31px] uppercase">{headlineTitle}</Text>
+              {headline?.body ? <Text className="font-body text-subtle text-[15px] leading-[21px]">{headline.body}</Text> : null}
             </View> : null}
-            <View className="rounded-[24px] bg-card p-md flex-row items-center gap-md">
-              <View className="w-[120px] h-[120px] items-center justify-center" accessibilityLabel={`Dad Health score ${displayReportValue(report.totalScore)} out of ${maximum}`}>
-                <ReportRing score={total} scoreModelVersion={report.scoreModelVersion} />
-                <Text numberOfLines={1} adjustsFontSizeToFit className="font-heading text-white text-[52px] leading-[52px]">{displayReportValue(report.totalScore)}</Text>
-                <Text className="font-heading-bold text-white text-[11px] tracking-[1.5px] uppercase">/{maximum}</Text>
+            <Surface className="flex-row items-center gap-[18px]">
+              <View accessible accessibilityLabel={`Dad Health score ${displayReportValue(report.totalScore)} out of ${maximum}`}>
+                <ScoreRings
+                  size={120}
+                  scoreModelVersion={report.scoreModelVersion}
+                  values={{ mind: savedPillar(report, 'mind'), body: savedPillar(report, 'body'), bond: savedPillar(report, 'bond') }}
+                >
+                  <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} className="font-heading text-white text-[36px] leading-[40px]">{displayReportValue(report.totalScore)}</Text>
+                  <Text maxFontSizeMultiplier={1.2} className="font-heading-bold text-subtle text-[10px] tracking-[1.5px] uppercase">/{maximum}</Text>
+                </ScoreRings>
               </View>
-              <View className="flex-1 gap-sm">
-                <Text className="font-heading-bold text-white text-[14px] uppercase tracking-[1px]">Dad Health score</Text>
-                {overall ? <Text className="font-heading-bold text-[16px] leading-[20px]" style={{ color: report.overallChange?.state === 'available' && report.overallChange.value > 0 ? colors.lime : colors.text }}>{overall}</Text> : null}
+              <View className="flex-1 gap-xs">
+                <SectionLabel tone="subtle">Dad Health score</SectionLabel>
+                {overall ? <Text className="font-heading-bold text-[17px] leading-[22px]" style={{ color: report.overallChange?.state === 'available' && report.overallChange.value > 0 ? colors.lime : colors.text }}>{overall}</Text> : null}
               </View>
-            </View>
-                              {report.access === 'pro' ? <View className="rounded-[24px] bg-card px-md">
-              {report.pillars.map(pillar => { const change = reportChange(report, pillar.change); return <View key={pillar.name}
-                className="flex-row items-center gap-md py-md border-b border-border">
-                <Text className="font-heading-bold text-white text-[13px] uppercase flex-1">{pillar.name}</Text>
-                {report.access === 'pro' ? <Text className="font-heading-bold text-white text-[18px]">{displayReportValue(pillar.score)}<Text className="font-body text-[11px]"> /{maximum}</Text></Text> : null}
+            </Surface>
+            {report.access === 'pro' ? <Surface className="py-[6px]">
+              {report.pillars.map((pillar, index) => { const change = reportChange(report, pillar.change); return <View key={pillar.name}
+                className={`min-h-[52px] flex-row items-center gap-[10px] py-[10px] ${index ? 'border-t border-track' : ''}`}>
+                <View className="h-[9px] w-[9px] rounded-full" style={{ backgroundColor: pillarDot[pillar.name.toLowerCase()] }} />
+                <Text className="flex-1 font-heading-bold text-white text-[14px] tracking-[2px] uppercase">{pillar.name}</Text>
+                {report.access === 'pro' ? <Text className="font-heading text-white text-[24px] leading-[28px]">{displayReportValue(pillar.score)}<Text className="font-body text-subtle text-[12px]"> /{maximum}</Text></Text> : null}
                 {change ? <Text className="font-body-semibold text-[14px]" style={{ color: pillar.change.state === 'available' && pillar.change.value > 0 ? colors.lime : colors.text }}>{change}</Text> : null}
               </View>; })}
-            </View> : null}
+            </Surface> : null}
             {detail ? <>
-              <View className="flex-row gap-sm">
+              <View className="flex-row gap-[10px]">
                 {([[detail.workouts, 'workout', 'workouts'], [detail.bondSessions, 'Bond session', 'Bond sessions'], [detail.checkins, 'check-in', 'check-ins']] as const).map(([measurement, singular, plural]) =>
-                  <View key={plural} className="flex-1 rounded-[20px] bg-card px-sm py-md items-center gap-xs">
-                    <Text className="font-heading-bold text-white text-[18px]">{displayReportValue(measurement)}</Text>
-                    <Text className="font-body text-white text-[14px] leading-[20px] text-center">{measurement.state === 'available' && measurement.value === 1 ? singular : plural}</Text>
+                  <View key={plural} style={{ borderCurve: 'continuous' }} className="flex-1 rounded-[20px] bg-surface px-[12px] py-[14px] gap-[2px]">
+                    <Text className="font-heading text-white text-[28px] leading-[32px]">{displayReportValue(measurement)}</Text>
+                    <Text className="font-body text-subtle text-[14px] leading-[19px]">{measurement.state === 'available' && measurement.value === 1 ? singular : plural}</Text>
                   </View>)}
               </View>
-              <View className="rounded-[24px] bg-card p-md gap-sm">
-                <Text className="font-heading-bold text-white text-[22px] leading-[26px]">{reportStreakLabel(detail.streak.days)}</Text>
-                <Text className="font-body text-white text-[14px] leading-[20px]">At report time</Text>
-                {detail.streak.protectedDates.length ? <>
+              <Surface className="gap-xs">
+                <Text className="font-heading text-white text-[26px] leading-[29px] uppercase">{reportStreakLabel(detail.streak.days)}</Text>
+                <Text className="font-body text-subtle text-[14px] leading-[20px]">At report time</Text>
+                {detail.streak.protectedDates.length ? <View className="mt-sm gap-xs border-t border-track pt-md">
                   <View className="flex-row items-center gap-xs">
-                    <MaterialCommunityIcons name="snowflake" size={22} color="#9DDFFF" />
-                    <Text className="font-heading-bold text-[19px]" style={{ color: '#9DDFFF' }}>Streak protected</Text>
+                    <MaterialCommunityIcons name="snowflake" size={20} color="#9DDFFF" />
+                    <Text className="font-heading-bold text-[15px] tracking-[1.5px] uppercase" style={{ color: '#9DDFFF' }}>Streak protected</Text>
                   </View>
                   {detail.streak.protectedDates.map(date => <View key={date}>
                     <Text className="font-body text-white text-[14px] leading-[20px]">{reportProtection(date)}</Text>
-                    <Text className="font-body text-white text-[12px] mt-xs">{new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</Text>
+                    <Text className="font-body text-subtle text-[12px] mt-[2px]">{new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</Text>
                   </View>)}
-                </> : null}
-              </View>
+                </View> : null}
+              </Surface>
             </> : report.access === 'free' ? <>
-              <View className="min-h-[240px] rounded-[24px] bg-card p-lg gap-md overflow-hidden items-center justify-center">
-                <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="absolute inset-0 justify-center px-lg gap-lg opacity-20">
-                  <View className="h-[24px] w-3/4 rounded-full bg-white/10" style={{ shadowColor: colors.text, shadowOpacity: 1, shadowRadius: 20, shadowOffset: { width: 0, height: 0 } }} />
-                  <View className="h-[24px] w-1/2 rounded-full bg-white/10" style={{ shadowColor: colors.text, shadowOpacity: 1, shadowRadius: 20, shadowOffset: { width: 0, height: 0 } }} />
-                  <View className="h-[48px] rounded-full bg-lime/20" style={{ shadowColor: colors.lime, shadowOpacity: 1, shadowRadius: 24, shadowOffset: { width: 0, height: 0 } }} />
+              <Surface variant="focus" className="items-center gap-sm py-[28px]">
+                <View className="h-[52px] w-[52px] items-center justify-center rounded-full bg-surface-raised">
+                  <Feather name="lock" size={22} color={colors.textSecondary} />
                 </View>
-                <Text className="font-heading-bold text-white text-[22px] leading-[26px] uppercase text-center">See what drove your week</Text>
-                <Text className="font-body text-white text-[14px] leading-[20px] text-center">Workouts, Bond sessions, your streak and your one focus for next week.</Text>
-                <View className="flex-row items-center gap-sm"><Feather name="lock" size={18} color={colors.lime} /><Text className="font-heading-bold text-lime text-[14px]">PRO</Text></View>
-              </View>
-              <Pressable onPress={onUpgrade} accessibilityRole="button" className="min-h-[48px] rounded-[20px] bg-lime px-lg py-md items-center">
-                <Text className="font-heading-bold text-dark text-[18px] leading-[26px] uppercase">See my full week →</Text>
-              </Pressable>
+                <Text className="font-heading text-white text-[26px] leading-[29px] uppercase text-center">See what drove your week</Text>
+                <Text className="font-body text-subtle text-[15px] leading-[21px] text-center">Workouts, Bond sessions, your streak and your one focus for next week.</Text>
+                <Text className="font-heading-bold text-lime text-[13px] tracking-[2px]">PRO</Text>
+              </Surface>
+              <PillButton label="See my full week →" onPress={onUpgrade} />
             </> : null}
             <Pressable onPress={() => void saveReport()} disabled={preparingExport} accessibilityRole="button"
-              accessibilityLabel="Save report" accessibilityState={{ disabled: preparingExport, busy: preparingExport }}
-              className="min-h-[44px] flex-row items-center gap-sm self-start border-b border-lime">
-              <Feather name="download" size={15} color={colors.lime} />
-              <Text className="font-heading-bold text-lime text-[11px] uppercase">Save report</Text>
+              accessibilityLabel={preparingExport ? 'Preparing report' : 'Save report'} accessibilityState={{ disabled: preparingExport, busy: preparingExport }}
+              style={{ opacity: 1 }}
+              className="min-h-[48px] flex-row items-center justify-center gap-sm rounded-full bg-surface-raised px-lg active:opacity-80">
+              <Feather name="download" size={17} color={colors.lime} />
+              <Text className="font-heading-bold text-white text-[15px] tracking-[2px] uppercase">{preparingExport ? 'Preparing report…' : 'Save report'}</Text>
+              {preparingExport ? <ButtonLoadingLine color={colors.text} /> : null}
             </Pressable>
-            {focus ? <View className="rounded-[24px] bg-lime p-lg gap-md">
-              <Text className="font-heading-bold text-dark text-[14px] tracking-[1px] uppercase">Your one focus for next week</Text>
-              <Text className="font-heading-bold text-dark text-[22px] leading-[26px] tracking-[0.5px] uppercase">{focus.title}</Text>
-              <Text className="font-body text-dark text-[14px] leading-[20px]">{focus.explanation}</Text>
-              <Pressable onPress={() => onFocus(focus.pillar)} accessibilityRole="button" className="min-h-[48px] rounded-[20px] bg-dark px-md py-md items-center">
-                <Text className="font-heading-bold text-lime text-[11px] uppercase">{focus.button} →</Text>
+            {focus ? <View style={{ borderCurve: 'continuous' }} className="rounded-[24px] bg-lime p-[20px] gap-sm">
+              <Text className="font-heading-bold text-dark text-[13px] tracking-[2px] uppercase">Your one focus for next week</Text>
+              <Text className="font-heading text-dark text-[28px] leading-[31px] uppercase">{focus.title}</Text>
+              <Text className="font-body text-dark text-[15px] leading-[21px]">{focus.explanation}</Text>
+              <Pressable onPress={() => onFocus(focus.pillar)} accessibilityRole="button" className="mt-sm min-h-[48px] items-center justify-center rounded-full bg-dark px-lg active:opacity-85">
+                <Text className="font-heading-bold text-lime text-[15px] tracking-[2px] uppercase">{focus.button}</Text>
               </Pressable>
             </View> : null}
           </>}
@@ -205,27 +220,4 @@ export default function WeeklyReportSheet({ visible, report, loading, empty, emp
       </SafeAreaView>
     </View>
   </Modal>;
-}
-
-/** Two clipped native semicircles; no new native dependency or score calculation. */
-function ReportRing({ score, scoreModelVersion }: {
-  score: number | null;
-  scoreModelVersion?: string | null;
-}) {
-  const degrees = getScoreProgress(score, scoreModelVersion) * 3.6;
-  return <View pointerEvents="none" accessible={false} style={{ position: 'absolute', width: 120, height: 120 }}>
-    <View style={{ position: 'absolute', width: 120, height: 120, borderRadius: 60, borderWidth: 9, borderColor: colors.border }} />
-    {degrees > 0 ? <>
-      {[true, false].map(right => <View key={String(right)} style={{ position: 'absolute', left: right ? 60 : 0, width: 60, height: 120, overflow: 'hidden' }}>
-        <View style={{ position: 'absolute', left: right ? -60 : 0, width: 120, height: 120,
-          transform: [{ rotate: `${right ? Math.min(degrees, 180) - 180 : Math.max(degrees - 180, 0) + 180}deg` }] }}>
-          <View style={{ position: 'absolute', left: right ? 60 : 0, width: 60, height: 120, overflow: 'hidden' }}>
-            <View style={{ position: 'absolute', left: right ? -60 : 0, width: 120, height: 120, borderRadius: 60, borderWidth: 9, borderColor: colors.lime }} />
-          </View>
-        </View>
-      </View>)}
-      {[0, degrees].map((angle, index) => <View key={index} style={{ position: 'absolute', width: 9, height: 9, borderRadius: 4.5, backgroundColor: colors.lime,
-        left: 55.5 + 55.5 * Math.sin(angle * Math.PI / 180), top: 55.5 - 55.5 * Math.cos(angle * Math.PI / 180) }} />)}
-    </> : null}
-  </View>;
 }

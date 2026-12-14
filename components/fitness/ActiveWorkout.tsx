@@ -1,5 +1,6 @@
+import ButtonLoadingLine from '../ui/ButtonLoadingLine';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Pressable, Text, View } from 'react-native';
 import { readOwnerSecret, writeOwnerSecret } from '../../lib/accountPrivacyCleanup';
 
 import type { FitnessWorkout, FitnessWorkoutExercise } from '../../hooks/useFitnessLibrary';
@@ -59,6 +60,47 @@ export default function ActiveWorkout({
   const { isOffline, showOfflineAction } = useNetworkStatus();
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [running, setRunning] = useState(false);
+  const timerOpacity = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    let active = true;
+    let animation: Animated.CompositeAnimation | undefined;
+
+    timerOpacity.setValue(1);
+
+    if (running) {
+      void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
+        if (!active || reduced) return;
+
+        animation = Animated.loop(
+          Animated.sequence([
+            Animated.timing(timerOpacity, {
+              toValue: 0.78,
+              duration: 900,
+              easing: Easing.inOut(Easing.ease),
+              useNativeDriver: true,
+              isInteraction: false,
+            }),
+            Animated.timing(timerOpacity, {
+              toValue: 1,
+              duration: 900,
+              easing: Easing.inOut(Easing.ease),
+              useNativeDriver: true,
+              isInteraction: false,
+            }),
+          ])
+        );
+
+        animation.start();
+      }).catch(() => undefined);
+    }
+
+    return () => {
+      active = false;
+      animation?.stop();
+      timerOpacity.setValue(1);
+    };
+  }, [running, timerOpacity]);
   const [currentExerciseIndex, setCurrentExerciseIndex] = useState(0);
   const [saving, setSaving] = useState(false);
   // One id per logged session, kept until the whole save succeeds. A retry after a lost
@@ -206,11 +248,19 @@ export default function ActiveWorkout({
 
   return (
     <View className="gap-lg">
-      <View>
-        <Text className="font-heading text-white text-[52px] leading-[52px]">
+      <View className="rounded-[24px] bg-surface p-[20px]">
+        <Animated.Text
+          style={{
+            opacity: timerOpacity,
+            textAlign: 'center',
+            fontVariant: ['tabular-nums'],
+            paddingVertical: 6,
+          }}
+          className="font-heading text-white text-[60px] leading-[68px]"
+        >
           {formatTime(elapsedSeconds)}
-        </Text>
-        <Text className="font-heading-semibold text-tertiary-text text-[11px] tracking-[1px] uppercase mt-xs">
+        </Animated.Text>
+        <Text className="font-heading-semibold text-subtle text-[12px] tracking-[1.5px] uppercase mt-xs text-center">
           Workout timer · {formatMoveCount(moves.length)}
         </Text>
         <View className="gap-sm mt-md">
@@ -220,7 +270,7 @@ export default function ActiveWorkout({
               onPress={handleNextExercise}
               accessibilityRole="button"
               accessibilityLabel="Next exercise"
-              className="flex-1 min-h-[48px] rounded-button border border-white/25 items-center justify-center active:opacity-70"
+              className="flex-1 min-h-[48px] rounded-full bg-surface-raised border border-track px-[8px] items-center justify-center active:opacity-70"
             >
               <Text className="font-heading-bold text-white text-[12px] tracking-[1px] uppercase">
                 Next exercise
@@ -230,12 +280,14 @@ export default function ActiveWorkout({
               onPress={() => void handleLogSession()}
               disabled={saving}
               accessibilityRole="button"
-              accessibilityLabel="Log session"
-              className="flex-1 min-h-[48px] rounded-button border border-white/25 items-center justify-center active:opacity-70 disabled:opacity-40"
+              accessibilityLabel={saving ? 'Saving session' : 'Log session'}
+              accessibilityState={{ disabled: saving, busy: saving }}
+              className="flex-1 min-h-[48px] rounded-full bg-surface-raised border border-track px-[8px] items-center justify-center active:opacity-70 disabled:opacity-40"
             >
               <Text className="font-heading-bold text-white text-[12px] tracking-[1px] uppercase">
-                {saving ? 'Saving...' : 'Log session →'}
+                {saving ? 'Saving…' : 'Log session →'}
               </Text>
+              {saving ? <ButtonLoadingLine color="#FFFFFF" /> : null}
             </Pressable>
           </View>
         </View>
@@ -260,18 +312,19 @@ export default function ActiveWorkout({
             return (
               <View
                 key={`${move.title}-${index}`}
-                className={`flex-row items-center gap-md p-md rounded-card border ${
-                  current ? 'bg-lime/10 border-lime' : 'bg-card border-border'
+                style={{ padding: 16, columnGap: 12 }}
+                className={`flex-row items-center rounded-[24px] border ${
+                  current ? 'bg-lime/10 border-lime/60' : 'bg-surface border-track'
                 }`}
               >
-                <View className="h-[28px] w-[28px] bg-lime/10 items-center justify-center">
+                <View className="h-[32px] w-[32px] shrink-0 rounded-full bg-lime/10 items-center justify-center">
                   <Text className="font-heading text-lime text-[13px]">{index + 1}</Text>
                 </View>
-                <View className="flex-1">
-                  <Text className="font-heading-bold text-white text-[15px] tracking-[0.5px] uppercase">
+                <View style={{ flex: 1, minWidth: 0, rowGap: 6 }}>
+                  <Text className="font-heading-bold text-white text-[15px] leading-[21px] tracking-[0.5px] uppercase">
                     {move.title}
                   </Text>
-                  <Text className="font-body text-muted-text text-[14px] leading-[20px] mt-xs">{move.detail}</Text>
+                  <Text className="font-body text-subtle text-[13px] leading-[19px]">{move.detail}</Text>
                 </View>
                 {move.tag ? <TagPill label={move.tag} /> : null}
               </View>
