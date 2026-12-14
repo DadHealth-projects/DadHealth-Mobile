@@ -78,14 +78,15 @@ test('Moment 2 keeps free recommendation and Build My Plan Pro row', async () =>
   assert.ok(advice.includes("\"You're feeling stressed today.\""));
   assert.ok(advice.includes('stressLevel >= 4'));
   assert.ok(followUp.indexOf('advice.primary.recommendation') < followUp.indexOf('Build my plan'));
-  // Button styling was aligned with the check-in actions in 228c1c9.
-  assert.ok(followUp.includes('rounded-button bg-lime py-md items-center'));
-  assert.ok(followUp.includes('min-h-[60px] flex-row items-center justify-between'));
+  // Rings stage 1: the free recommendation is a secondary pill; Build my plan is a shared list row.
+  assert.ok(followUp.includes('<PillButton'));
+  assert.ok(followUp.includes('variant="secondary"'));
+  assert.ok(followUp.includes('<ListRow'));
   assert.ok(followUp.indexOf('onAction(action.action)') < followUp.indexOf('onPlan'));
   assert.ok(followUp.includes("planAccess === false ? 'Build my plan with Dad Health Pro' : 'Build my plan'"));
   assert.ok(followUp.includes('planAccess === false ? <ProBadge /> : null'));
-  // Subtitle copy changed in fa529f1.
-  assert.ok(followUp.includes("' · A seven-day plan shaped around your goals.'"));
+  // Subtitle copy changed in fa529f1; Rings stage 1 shows it as the row detail.
+  assert.ok(followUp.includes('detail="A seven-day plan shaped around your goals."'));
   assert.ok(dashboard.includes('<CheckInFollowUp'));
   assert.ok(dashboard.includes('planAccess={buildMyPlanAccess}'));
   assert.match(dashboard, /id: 'checkIn'/);

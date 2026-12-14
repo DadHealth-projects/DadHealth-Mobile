@@ -58,6 +58,8 @@ async function profileHarness() {
     '../../lib/supabase': { supabase: {} }, '../../theme': { colors: {} },
   };
   for (const name of ['AppTopBar', 'Card', 'FadeInView']) mocks[`../../components/${name}`] = { default: name };
+  // Rings stage 1: Profile is built from the shared Rings primitives.
+  for (const name of ['IconButton', 'ListRow', 'Notice', 'SectionLabel', 'StackHeader', 'StackScreen', 'Surface']) mocks[`../../components/ui/${name}`] = { default: name };
   const exports = {};
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React } }).outputText,
     { exports, process: { env: {} }, require: name => {if (name === './webUrl' || name === '../lib/webUrl' || name === '../../lib/webUrl') return loadWebUrlFixture(); assert.ok(name in mocks, name); return mocks[name]; } });
