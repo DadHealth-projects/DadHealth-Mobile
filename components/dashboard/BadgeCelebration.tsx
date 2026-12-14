@@ -31,11 +31,11 @@ export default function BadgeCelebration({ userId, badges }: { userId: string; b
   const message = celebrationText(fresh);
   if (!message) return null;
   return (
-    <View accessibilityLiveRegion="polite" className="flex-row items-center gap-md rounded-[14px] border border-lime bg-card p-md">
+    <View accessibilityLiveRegion="polite" style={{ borderCurve: 'continuous' }} className="flex-row items-center gap-md rounded-[20px] border border-olive-tint bg-surface px-md py-sm">
       <Text className="text-[22px]" accessibilityElementsHidden importantForAccessibility="no">{fresh[0].icon}</Text>
       <Text className="flex-1 font-body text-white text-[14px] leading-[20px]">{message}</Text>
-      <Pressable onPress={() => setFresh([])} accessibilityRole="button" accessibilityLabel="Dismiss badge message" className="min-h-[44px] justify-center">
-        <Text className="font-heading-bold text-lime text-[12px] uppercase">Nice</Text>
+      <Pressable onPress={() => setFresh([])} accessibilityRole="button" accessibilityLabel="Dismiss badge message" className="min-h-[44px] justify-center px-xs">
+        <Text className="font-heading-bold text-lime text-[13px] tracking-[2px] uppercase">Nice</Text>
       </Pressable>
     </View>
   );
