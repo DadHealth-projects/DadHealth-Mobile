@@ -25,7 +25,10 @@ test('persistent offline state uses the bottom connectivity toast without changi
   assert.ok(toast.includes('toast && toast.tone !== \'online\''));
   assert.ok(toast.includes('toast?.message ?? null'));
   assert.ok(toast.includes("You're offline. Some features may be unavailable."));
-  assert.ok(toast.includes('bottom: insets.bottom + BOTTOM_NAV_CLEARANCE'));
+  assert.ok(toast.includes('paddingBottom: Math.max(insets.bottom, 12)'));
+  assert.ok((await source('navigation/BottomTabNavigator.tsx')).includes('<GlobalConnectivityToast inTabBar />'));
+  assert.ok((await source('navigation/BottomTabNavigator.tsx')).includes('mb-[10px] flex-row items-end'));
+  assert.ok((await source('navigation/tabBarLayout.ts')).includes('Math.max(measuredHeight ?? 0, minimumHeight)'));
   assert.equal(network.includes('showOfflineNotice'), false);
   assert.equal(topBar.includes('banner'), false);
 });
@@ -36,8 +39,11 @@ test('connectivity transitions and attempted offline actions use the auto-dismis
     source('contexts/NetworkContext.tsx'),
   ]);
 
-  assert.ok(toast.includes('BOTTOM_NAV_CLEARANCE'));
-  assert.ok(toast.includes('bottom: insets.bottom + BOTTOM_NAV_CLEARANCE'));
+  assert.equal(toast.includes('BOTTOM_NAV_CLEARANCE'), false);
+  assert.ok(toast.includes('paddingBottom: Math.max(insets.bottom, 12)'));
+  assert.ok((await source('navigation/BottomTabNavigator.tsx')).includes('<GlobalConnectivityToast inTabBar />'));
+  assert.ok((await source('navigation/BottomTabNavigator.tsx')).includes('mb-[10px] flex-row items-end'));
+  assert.ok((await source('navigation/tabBarLayout.ts')).includes('Math.max(measuredHeight ?? 0, minimumHeight)'));
   assert.equal(toast.includes('top: insets.top'), false);
   assert.ok(network.includes('TOAST_DISMISS_MS = 4000'));
   assert.ok(network.includes('dismissToast'));

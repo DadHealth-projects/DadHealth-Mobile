@@ -24,9 +24,10 @@ test('Fitness calorie calculator teaser keeps its supporting copy above the acti
   const source = await readFile(new URL('screens/FitnessScreen.tsx', root), 'utf8');
   const teaser = source.match(/Calorie calculator[\s\S]*?accessibilityLabel="Calculate daily calories"[^>]*\/>/)?.[0] ?? '';
 
+  assert.match(source, /const ActionButton = standalone \? LimeButton : PillButton;/);
   assert.match(teaser, /Know your number/);
   assert.match(teaser, /Find the daily calories your body needs to perform, recover and feel like yourself\./);
-  assert.match(teaser, /<LimeButton label="Calculate/);
+  assert.match(teaser, /<ActionButton label="Calculate/);
   assert.doesNotMatch(teaser, /<View className="flex-1">/);
 });
 
