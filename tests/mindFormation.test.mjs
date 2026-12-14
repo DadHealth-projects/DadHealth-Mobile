@@ -8,7 +8,7 @@ test('Mind puts approved actions before scores, logging and education', async ()
   const source = await readFile(new URL('screens/MindScreen.tsx', root), 'utf8');
 
   const feeling = source.indexOf('How are you feeling');
-  const description = source.indexOf('Opening up about feelings');
+  const description = source.indexOf('Opening up about feelings', feeling);
   const mindReset = source.indexOf('title="Mind Reset"');
   const quickFixes = source.indexOf('<MindQuickFixes');
   const mindPlan = source.indexOf('<MindPlanLockedCard');
@@ -38,7 +38,7 @@ test('Mind keeps the existing action routes', async () => {
   const source = await readFile(new URL('screens/MindScreen.tsx', root), 'utf8');
 
   assert.match(source, /eyebrow="5 minutes"[\s\S]*?title="Mind Reset"[\s\S]*?navigate\('BreathingSession'\)/);
-  assert.match(source, /<MindQuickFixes\s*\/>/);
+  assert.match(source, /<MindQuickFixes rings=\{Boolean\(dashboardSection\)\} \/>/);
   assert.match(source, /eyebrow="Private journal"[\s\S]*?navigate\('Journal'\)/);
   assert.match(source, /eyebrow="Talk to someone"[\s\S]*?navigate\('TherapistDirectory'\)/);
   assert.match(source, /eyebrow="I just need to talk"[\s\S]*?navigate\('Tabs', \{ screen: 'Squad' \}\)/);

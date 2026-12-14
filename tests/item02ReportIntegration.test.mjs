@@ -54,6 +54,7 @@ test('verified freeze allowance remains visible when dashboard access is unknown
     'react-native': { Pressable: 'Pressable', Text: 'Text', View: 'View' },
     '../../theme': { colors: { dark: '#000' } }, './ProBadge': { default: 'ProBadge' },
     '../../lib/analytics': { trackEvent() {} }, '../../lib/streakPresentation': load('lib/streakPresentation.ts'),
+    '../ui/ListRow': { default: 'ListRow' }, '../ui/Surface': { default: 'Surface' },
   }).default;
   const status = { state: 'current', count: 6, allowance: 1, protectedDates: [], calendarDays: [] };
   const render = (changes = {}) => JSON.stringify(Card({ status, freezeAccess: null, error: null,
@@ -237,7 +238,8 @@ test('approved report sheet uses saved overall and rounded pillars without mutat
     'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},'../../theme':{colors:{dark:'#000',text:'#fff',lime:'#cf5',border:'#333'}},
     '../../lib/analytics':{trackEvent(){}},'../../lib/weeklyReport':api, '../../lib/weeklyReportPresentation':presentation,
     '../../lib/weeklyReportSharing':{shareWeeklyDadHealthReport:async()=>null},
-    './DadScoreCard':{__esModule:true,default:'DadScoreCard'},'./SectionHeader':{__esModule:true,default:'SectionHeader'},
+    // Rings stage 1: the sheet composes the shared UI primitives.
+    '../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
   });
   let dismissed=0;
   const report=api.parseSavedReport(payload());
@@ -355,6 +357,7 @@ function t02StreakCard() {
     'react-native': { Pressable: 'Pressable', Text: 'Text', View: 'View' },
     '../../theme': { colors: { dark: '#000' } }, './ProBadge': { default: 'ProBadge' },
     '../../lib/analytics': { trackEvent() {} }, '../../lib/streakPresentation': streakPresentation(),
+    '../ui/ListRow': { default: 'ListRow' }, '../ui/Surface': { default: 'Surface' },
   }).default;
 }
 function t02Sheet() {
@@ -366,6 +369,7 @@ function t02Sheet() {
     '../../theme': { colors: { dark: '#000', text: '#fff', lime: '#cf5', border: '#333' } }, '../../lib/analytics': { trackEvent() {} },
     '../../lib/weeklyReport': api, '../../lib/weeklyReportPresentation': presentation,
     '../../lib/weeklyReportSharing': { shareWeeklyDadHealthReport: async () => null },
+    '../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
   }).default;
 }
 function t02Nodes(tree) {
