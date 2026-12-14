@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import SectionLabel from './ui/SectionLabel';
+import Surface from './ui/Surface';
 import { isDailyHealthV4 } from '../lib/scorePresentation';
 import type { DailyHealthBreakdown as DailyRow } from '../lib/dailyHealthBreakdown';
 
@@ -9,10 +11,9 @@ type Props = {
   loading: boolean;
   error: string | null;
   isOffline: boolean;
-  onRetry: () => void;
 };
 
-function sourceLabel(source: string | null): string {
+export function sourceLabel(source: string | null): string {
   switch (source) {
     case 'apple_health':
       return 'Apple Health';
@@ -25,6 +26,15 @@ function sourceLabel(source: string | null): string {
   }
 }
 
+/** Sleep hours as "6h 48m"; missing sleep is labelled "Not recorded". */
+export function formatSleepDuration(hours: number | null | undefined): string {
+  if (hours == null) return 'Not recorded';
+  let whole = Math.floor(hours);
+  let minutes = Math.round((hours - whole) * 60);
+  if (minutes === 60) { whole += 1; minutes = 0; }
+  return `${whole}h ${minutes}m`;
+}
+
 function formatValue(
   value: number | null,
   unit = ''
@@ -34,7 +44,7 @@ function formatValue(
   return Number(value.toFixed(2)).toLocaleString() + unit;
 }
 
-function dayLabel(date: string, short = false): string {
+export function dayLabel(date: string, short = false): string {
   return new Date(date + 'T00:00:00Z').toLocaleDateString(
     'en-GB',
     {
@@ -56,30 +66,32 @@ function HealthRow({
   detail?: string;
 }) {
   return (
-    <View className="flex-row items-center justify-between gap-md border-b border-border py-sm">
-      <View className="flex-1 gap-xs">
-        <Text className="font-body-semibold text-white text-[14px]">
+    <View className="min-h-[52px] flex-row items-center justify-between gap-md border-t border-track py-[10px]">
+      <View className="flex-1 gap-[2px]">
+        <Text className="font-body-semibold text-white text-[15px]">
           {label}
         </Text>
         {detail ? (
-          <Text className="font-body text-muted-text text-[12px]">
+          <Text className="font-body text-subtle text-[13px] leading-[18px]">
             {detail}
           </Text>
         ) : null}
       </View>
-      <Text className="max-w-[48%] shrink font-heading-semibold text-white text-[16px] text-right">
+      <Text selectable className={value === 'Not recorded'
+          ? 'max-w-[48%] shrink font-body text-subtle text-[13px] text-right'
+          : 'max-w-[48%] shrink font-heading text-white text-[18px] text-right'}>
         {value}
       </Text>
     </View>
   );
 }
 
+/** Day-by-day breakdown of the genuine scoring rows, with source and (V4) point contributions. */
 export default function DailyHealthBreakdown({
   rows,
   loading,
   error,
   isOffline,
-  onRetry,
 }: Props) {
   const [selectedDate, setSelectedDate] =
     useState<string | null>(null);
@@ -93,13 +105,11 @@ export default function DailyHealthBreakdown({
   );
 
   return (
-    <View className="gap-md border-b border-border pb-lg">
-      <Text className="font-heading-bold text-white text-[20px] uppercase">
-        Last 7 days
-      </Text>
+    <Surface className="gap-md">
+      <SectionLabel>Last 7 days</SectionLabel>
 
       {isOffline ? (
-        <Text className="font-body text-muted-text text-[12px]">
+        <Text className="font-body text-subtle text-[13px]">
           {selected
             ? 'Offline - showing previously loaded data.'
             : 'Connect to the internet to view your health data.'}
@@ -108,54 +118,36 @@ export default function DailyHealthBreakdown({
 
       {loading && !selected ? (
         <View className="gap-md" accessibilityLabel="Loading health data">
-          <View className="flex-row gap-[4px]">
+          <View className="flex-row gap-[6px]">
             {Array.from({ length: 7 }, (_, index) => (
               <View
                 key={index}
-                className="flex-1 h-[58px] rounded-button bg-white/5"
+                className="flex-1 h-[58px] rounded-[14px] bg-surface-raised"
               />
             ))}
           </View>
 
-          <View className="h-[20px] w-[120px] rounded bg-white/5" />
+          <View className="h-[18px] w-[140px] rounded-full bg-surface-raised" />
 
-          {Array.from({ length: 6 }, (_, index) => (
+          {Array.from({ length: 4 }, (_, index) => (
             <View
               key={index}
-              className="flex-row items-center justify-between border-b border-border py-md"
+              className="flex-row items-center justify-between border-t border-track py-md"
             >
               <View className="gap-xs flex-1">
-                <View className="h-[14px] w-[45%] rounded bg-white/5" />
-                <View className="h-[10px] w-[30%] rounded bg-white/5" />
+                <View className="h-[14px] w-[45%] rounded-full bg-surface-raised" />
+                <View className="h-[10px] w-[30%] rounded-full bg-surface-raised" />
               </View>
-              <View className="h-[18px] w-[60px] rounded bg-white/5" />
+              <View className="h-[18px] w-[60px] rounded-full bg-surface-raised" />
             </View>
           ))}
         </View>
       ) : null}
 
-      {error && !isOffline ? (
-        <View className="gap-xs">
-          <Text className="font-body text-muted-text text-[13px]">
-            {error}
-          </Text>
-          <Pressable
-            onPress={onRetry}
-            disabled={loading}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: loading }}
-            className="self-start min-h-[48px] justify-center"
-          >
-            <Text className="font-body-semibold text-lime text-[14px]">
-              Try again
-            </Text>
-          </Pressable>
-        </View>
-      ) : null}
 
       {selected ? (
         <>
-          <View className="w-full flex-row flex-nowrap justify-center gap-[4px]">
+          <View className="w-full flex-row flex-nowrap gap-[6px]">
             {[...rows].reverse().map(row => {
               const active =
                 row.activity_date === selected.activity_date;
@@ -174,24 +166,24 @@ export default function DailyHealthBreakdown({
                   accessibilityRole="button"
                   accessibilityLabel={dayLabel(row.activity_date)}
                   accessibilityState={{ selected: active }}
+                  style={{ borderCurve: 'continuous' }}
                   className={
-                    'flex-1 min-w-0 min-h-[58px] items-center justify-center rounded-button border py-xs ' +
-                    (active
-                      ? 'border-lime bg-lime'
-                      : 'border-border')
+                    'flex-1 min-w-0 min-h-[58px] items-center justify-center rounded-[14px] py-xs active:opacity-80 ' +
+                    (active ? 'bg-lime' : 'bg-surface-raised')
                   }
                 >
                   <Text
                     numberOfLines={1}
+                    maxFontSizeMultiplier={1.3}
                     className={
-                      'font-heading-semibold text-center text-[11px] ' +
-                      (active ? 'text-dark' : 'text-white')
+                      'font-heading-bold text-center text-[11px] uppercase ' +
+                      (active ? 'text-dark' : 'text-subtle')
                     }
                   >
                     {weekday}
                   </Text>
-                  <Text className={
-                    'font-heading-bold text-center text-[18px] ' +
+                  <Text maxFontSizeMultiplier={1.3} className={
+                    'font-heading text-center text-[18px] ' +
                     (active ? 'text-dark' : 'text-white')
                   }>
                     {Number(row.activity_date.slice(-2))}
@@ -201,8 +193,8 @@ export default function DailyHealthBreakdown({
             })}
           </View>
 
-          <View className="gap-xs">
-            <Text className="font-heading-bold text-lime text-[16px] uppercase">
+          <View>
+            <Text className="font-heading-bold text-lime text-[13px] tracking-[2px] uppercase pb-xs">
               {dayLabel(selected.activity_date)}
             </Text>
 
@@ -252,17 +244,17 @@ export default function DailyHealthBreakdown({
               />
             ) : null}
 
-            <Text className="font-body text-muted-text text-[12px] leading-[18px] mt-xs">
+            <Text className="font-body text-subtle text-[13px] leading-[18px] mt-sm">
               Exercise totals use the highest daily duration across
               sources to avoid counting the same workout twice.
             </Text>
           </View>
         </>
       ) : !loading && !error && !isOffline ? (
-        <Text className="font-body text-muted-text text-[14px]">
+        <Text className="font-body text-subtle text-[14px]">
           No health data is available yet.
         </Text>
       ) : null}
-    </View>
+    </Surface>
   );
 }
