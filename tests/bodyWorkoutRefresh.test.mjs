@@ -22,6 +22,8 @@ function renderShell(props) {
     // 8bf325c: the shell reports presentation to the notification inbox.
     '../contexts/NotificationInboxContext': { useNotificationPresentation: () => {} },
     '../theme': { colors: {} },
+    // Rings stage 1: tab screens pad their scroll content clear of the floating tab bar.
+    '../navigation/tabBarLayout': { useTabBarClearance: () => 0 },
   };
   const code = ts.transpileModule(read('components/PillarScreen.tsx'), { compilerOptions: {
     jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,

@@ -50,12 +50,13 @@ test('hook reads catalogue ids and keeps the offline fast path', () => {
 
 test('score details list locked badges greyed, labelled for screen readers, never behind Pro or a lock icon', () => {
   const sheet = source('components/dashboard/ScoreDetailSheet.tsx');
-  const start = sheet.indexOf('<SectionHeader title="Badges"');
+  const start = sheet.indexOf('<SectionLabel tone="subtle">Badges</SectionLabel>');
   const end = sheet.indexOf('Share report', start);
   assert.ok(start > 0 && end > start);
   const section = sheet.slice(start, end);
   assert.match(section, /badgeData\.catalogue\.map\(\(badge\) =>/);
-  assert.match(section, /badge\.earned \? 'border-lime\/20' : 'border-border opacity-40'/);
+  // Rings stage 1: earned badges sit on the olive tint; locked ones are greyed out.
+  assert.match(section, /badge\.earned \? 'bg-olive-tint' : 'bg-surface-raised opacity-40'/);
   assert.match(section, /\$\{badge\.earned \? 'earned' : 'locked'\}/);
   assert.doesNotMatch(section, /isPro|entitlement|LockedPreview|name="lock"/);
 });
