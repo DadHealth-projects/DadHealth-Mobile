@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import AppTopBar from '../../components/AppTopBar';
 import ScreenErrorNotice from '../../components/ScreenErrorNotice';
-import LimeButton from '../../components/LimeButton';
+import PillButton from '../../components/ui/PillButton';
 import ScreenHero from '../../components/mockup/ScreenHero';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNetworkStatus } from '../../contexts/NetworkContext';
@@ -35,10 +35,10 @@ export default function TherapistDirectoryScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.dark }}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-lg pt-lg pb-xl gap-xl">
-        <AppTopBar
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-[20px] pt-md pb-xl gap-[20px]">
+        <AppTopBar variant="rings"
           leftAccessory={
-            <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center active:opacity-70">
+            <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70">
               <Feather name="chevron-left" size={20} color={colors.text} />
             </Pressable>
           }
@@ -49,21 +49,21 @@ export default function TherapistDirectoryScreen() {
           headline={'Find someone\nwho gets it'}
           sub="Dad-friendly sessions, including evening and weekend availability."
         />
-        <ScreenErrorNotice message={bookingError ?? directory.error} />
+        <ScreenErrorNotice message={bookingError ?? (directory.therapists.length === 0 ? directory.error : null)} />
 
         {!user ? (
-          <View className="gap-md border-y border-border py-xl">
+          <View className="gap-md rounded-[24px] bg-surface p-[20px]">
             <Feather name="lock" size={24} color={colors.lime} />
             <Text className="font-heading-bold text-white text-[18px] uppercase">Login required</Text>
             <Text className="font-body text-muted-text text-[14px] leading-[20px]">Log in to access the therapist and counsellor directory.</Text>
-            <LimeButton label="Log in" onPress={openLogin} />
+            <PillButton label="Log in" onPress={openLogin} />
           </View>
         ) : directory.loading ? (
           <View className="gap-sm">
-            {[0, 1, 2].map((item) => <View key={item} className="h-[112px] rounded-button bg-white/5" />)}
+            {[0, 1, 2].map((item) => <View key={item} className="h-[112px] rounded-[24px] bg-surface" />)}
           </View>
-        ) : directory.therapists.length === 0 ? (
-          <View className="border-y border-border py-xl">
+        ) : directory.therapists.length === 0 && directory.error ? null : directory.therapists.length === 0 ? (
+          <View className="rounded-[24px] bg-surface p-[20px]">
             <Text className="font-heading-bold text-white text-[17px] uppercase">No therapists available yet</Text>
             <Text className="font-body text-muted-text text-[14px] leading-[19px] mt-xs">Therapist and counsellor listings will appear here.</Text>
           </View>
@@ -79,7 +79,7 @@ export default function TherapistDirectoryScreen() {
 
 function TherapistRow({ therapist, onBook }: { therapist: Therapist; onBook: () => void }) {
   return (
-    <View className="rounded-button border border-border bg-card p-md gap-md">
+    <View className="rounded-[24px] bg-surface p-[20px] gap-md">
       <View className="flex-row items-start gap-md">
         <View className="h-[42px] w-[42px] rounded-full bg-lime items-center justify-center">
           <Feather name="heart" size={18} color={colors.dark} />
@@ -93,7 +93,7 @@ function TherapistRow({ therapist, onBook }: { therapist: Therapist; onBook: () 
         <Detail icon="calendar" label={therapist.availability ?? 'Unavailable'} />
         <Detail icon="credit-card" label={therapist.price_per_hour != null ? `Â£${therapist.price_per_hour}/hr` : 'Unavailable'} />
       </View>
-      <Pressable onPress={onBook} accessibilityRole="button" accessibilityLabel={`Book with ${therapist.name}`} className="min-h-[44px] rounded-button border border-white/25 items-center justify-center active:opacity-70">
+      <Pressable onPress={onBook} accessibilityRole="button" accessibilityLabel={`Book with ${therapist.name}`} className="min-h-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70">
         <Text className="font-heading-bold text-white text-[12px] uppercase">Book</Text>
       </Pressable>
     </View>
