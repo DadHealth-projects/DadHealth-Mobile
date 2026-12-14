@@ -8,17 +8,22 @@ async function source(path) {
   return readFile(new URL(path, root), 'utf8');
 }
 
-test('Today keeps its approved lime score and check-in surfaces', async () => {
+test('Today keeps its approved score rings and check-in surfaces', async () => {
   const [today, score, checkIn] = await Promise.all([
     source('screens/DashboardScreen.tsx'),
-    source('components/dashboard/DadScoreCard.tsx'),
+    // Rings stage 1: the client-approved Rings mockups replace the lime score card.
+    source('components/dashboard/TodayScoreRings.tsx'),
     source('components/dashboard/DailyCheckInModal.tsx'),
   ]);
 
-  // 07cd0d0 moved the lime check-in surface from the Today page into the check-in modal.
-  assert.ok(checkIn.includes('className="w-full overflow-hidden rounded-card bg-lime"'));
+  // 07cd0d0 moved the check-in surface from the Today page into the check-in modal;
+  // Rings stage 1 renders it as a dark Rings sheet with lime only on the selected answer and primary action.
+  assert.ok(checkIn.includes('className="w-full overflow-hidden rounded-[28px] border border-track bg-surface"'));
+  assert.equal(checkIn.includes('bg-lime"'), false, 'no full lime check-in surface');
+  assert.ok(checkIn.includes("selected ? 'bg-lime' : 'bg-surface-raised'"));
   assert.ok(today.includes('<DailyCheckInModal'));
-  assert.ok(score.includes('bg-lime rounded-t-[18px]'));
+  assert.ok(score.includes("import ScoreRings, { type RingPillar } from '../ui/ScoreRings';"));
+  assert.ok(today.includes('<TodayScoreRings'));
   assert.equal(today.includes('scoreLabel="of 100" flat'), false);
 });
 
@@ -37,7 +42,8 @@ test('Body uses divider-led sections instead of tall dark cards', async () => {
   assert.ok(stats.includes('rounded-card border border-lime/20 bg-card p-md'));
   assert.equal(body.includes('<Card'), false);
   assert.ok(body.includes("headline={'Body\\nand nutrition'}"));
-  assert.ok(body.includes('<ScreenHero eyebrow="Body"'));
+  assert.ok(body.includes('<DashboardSectionHeading title="Body"'));
+  assert.ok(body.includes('const Section = standalone ? FlatSection : Surface;'));
   assert.ok(account.includes("title: 'Body', section: 'FITNESS'"));
   assert.ok(body.indexOf('<SectionHeader title="Body this week"') < body.indexOf('<StatCard value={stats[0].value}'));
   assert.equal(body.includes('workoutSummary'), false);

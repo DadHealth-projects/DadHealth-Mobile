@@ -25,11 +25,18 @@ const scoreTrends = load('lib/scoreTrends.js', {});
 const native = { Pressable: 'Pressable', Text: 'Text', View: 'View', useWindowDimensions: () => ({ width: 390 }) };
 const icons = { Feather: 'Feather', MaterialCommunityIcons: 'MaterialCommunityIcons' };
 
-const DadScoreCard = load('components/dashboard/DadScoreCard.tsx', {
-  react: reactMock, 'react-native': native, '@expo/vector-icons': icons,
+// Rings stage 1: DadScoreCard was retired; Today and Score details render TodayScoreRings.
+// Its ring progress inputs replace the old bar widths (ring geometry: tests/ringsFoundation.test.mjs).
+let ringValues = null;
+const ScoreCard = load('components/dashboard/TodayScoreRings.tsx', {
+  react: reactMock, 'react-native': { ...native, useWindowDimensions: () => ({ width: 390, fontScale: 1 }) }, '@expo/vector-icons': icons,
   '../../lib/scoreTrends': scoreTrends, '../../lib/analytics': { trackEvent() {} },
   '../../lib/scorePresentation': load('lib/scorePresentation.ts', {}),
+  '../ui/ScoreRings': { __esModule: true, default: (props) => { ringValues = { ...props.values }; return { type: 'ScoreRings', props }; } },
+  '../../theme': { colors: { warningTint: 'rgba(184, 74, 66, 0.2)', surface: '#161616' }, pillarColors: {} },
 }).default;
+const DadScoreCard = (props) => { ringValues = null; return ScoreCard(props); };
+const NO_RINGS = { mind: null, body: null, bond: null };
 const PillarScoreRow = load('components/dashboard/PillarScoreRow.tsx', {
   react: reactMock, 'react-native': native, '../../lib/scoreTrends': scoreTrends,
   '../../lib/scorePresentation': load('lib/scorePresentation.ts', {}),
@@ -58,7 +65,7 @@ test('day one: total and pillar scores, and their bars, show while only trends w
   const tree = DadScoreCard({ score: 34, baselineBuilding: true, missingScore: '—', items: items([40, 22, 40], [3, -2, 0], true) });
   const shown = texts(tree);
   for (const value of ['34', '40%', '22%']) assert.ok(shown.includes(value), value);
-  assert.deepEqual(bars(tree), ['40%', '22%', '40%']);
+  assert.deepEqual(ringValues, { mind: 40, body: 22, bond: 40 });
   assert.ok(shown.includes('Building first 7 day trend'));
   assert.ok(!shown.some((t) => /pts|↑|↓|→|·/.test(t)), 'no trend or placeholder on day one');
   assert.ok(!nodes(tree).some((n) => n.props?.style?.backgroundColor === 'rgba(184, 74, 66, 0.2)'), 'comparison warning waits for baseline');
@@ -79,7 +86,7 @@ test('a genuine zero is shown; a missing score is "—", never a fabricated 0', 
   const missing = DadScoreCard({ score: null, baselineBuilding: true, missingScore: '—', items: items([null, null, null]) });
   const shown = texts(missing);
   assert.ok(shown.includes('—')); assert.ok(!shown.includes('0') && !shown.includes('0%'));
-  assert.deepEqual(bars(missing), []);
+  assert.deepEqual(ringValues, NO_RINGS);
 });
 
 test('loading placeholder and score errors stay distinct from day-one scores', () => {
@@ -90,14 +97,21 @@ test('loading placeholder and score errors stay distinct from day-one scores', (
   const shown = texts(failed);
   assert.ok(shown.includes('Dad Health Score unavailable. Pull to refresh.'));
   assert.ok(!shown.some((t) => /34|40%|22%|pts|Building first/.test(t)));
-  assert.deepEqual(bars(failed), []);
+  assert.deepEqual(ringValues, NO_RINGS);
 });
 
-test('locked values keep their existing permission behaviour', () => {
-  const tree = DadScoreCard({ score: 34, lockedValues: true, baselineBuilding: true, items: items([40, 22, 40]) });
-  const shown = texts(tree);
-  assert.ok(!shown.some((t) => /34|40%|22%/.test(t)));
-  assert.ok(nodes(tree).filter((n) => n.type === 'Feather' && n.props.name === 'lock').length >= 4);
+test('canonical scores are never value-locked; Pro gating stays on insights, not on Free scores', () => {
+  // The retired DadScoreCard `lockedValues` mode had no remaining caller. Free members see their
+  // canonical scores; Pro-only depth (history, monthly report) is gated in the score sheet.
+  const today = read('screens/DashboardScreen.tsx'), sheet = read('components/dashboard/ScoreDetailSheet.tsx');
+  const rings = read('components/dashboard/TodayScoreRings.tsx');
+  for (const source of [today, sheet, rings]) assert.doesNotMatch(source, /lockedValues/);
+  assert.match(sheet, /entitlementKnown \? <LockedPreview title="See your score history" onUpgrade=\{onUpgrade\} \/> : null/);
+  assert.match(sheet, /entitlementKnown \? <LockedPreview title="Your monthly report" onUpgrade=\{onUpgrade\} \/> : null/);
+  // Locked insights are signposted with a lock, never by hiding the score.
+  const tree = DadScoreCard({ score: 34, baselineBuilding: true, items: items([40, 22, 40]), proTease: 'Your insights', proTeaseLocked: true, onInsightsPress() {} });
+  assert.ok(texts(tree).includes('34'));
+  assert.ok(nodes(tree).some((n) => n.type === 'Feather' && n.props.name === 'lock'));
 });
 
 test('Mind and Body rows show the rounded score from day one with the baseline message in the trend slot', () => {
@@ -140,7 +154,7 @@ test('Bond card shows the score and bar from day one; trends wait; missing and f
 test('every score surface receives server baseline state and no longer gates values on it', () => {
   const today = read('screens/DashboardScreen.tsx'), sheet = read('components/dashboard/ScoreDetailSheet.tsx');
   const bond = read('screens/BondScreen.tsx');
-  assert.match(today, /<DadScoreCard\s+score=\{score\}\s+missingScore="—"\s+scoreUnavailable=\{Boolean\(data\.scoreError\)\}\s+baselineBuilding=\{!data\.scoreError && !data\.baselineAvailable\}/);
+  assert.match(today, /<TodayScoreRings\s+score=\{score\}\s+missingScore="—"\s+scoreUnavailable=\{Boolean\(data\.scoreError\)\}\s+baselineBuilding=\{!data\.scoreError && !data\.baselineAvailable\}/);
   assert.match(sheet, /items=\{items\}\s+scoreModelVersion=\{scoreModelVersion\}\s+missingScore="—"/);
   // The Bond logging hint helps new accounts too.
   assert.match(bond, /\{data && !data\.scoreError && \(bondScore == null \|\| bondScore === 0\) \? \(/);
@@ -242,8 +256,6 @@ test('Existing score card renders V4 values without percentage labels', () => {
   const tree = DadScoreCard({
     score: 95,
     scoreModelVersion: V4_MODEL,
-    title: 'Dad Health Score',
-    scoreLabel: 'of 100',
     items: items([95, 95, 95]),
   });
 
@@ -251,28 +263,44 @@ test('Existing score card renders V4 values without percentage labels', () => {
 
   assert.ok(shown.includes('95'));
   assert.ok(shown.includes('of 95'));
-  assert.ok(shown.includes('Dad Health Score · Excellent'));
+  assert.ok(shown.includes('Excellent'));
   assert.ok(!shown.includes('95%'));
   assert.ok(!shown.includes('of 100'));
-  assert.deepEqual(bars(tree), ['100%', '100%', '100%']);
+  // 95 V4 points fill each ring (getScoreProgress → 100%; geometry in ringsFoundation).
+  assert.deepEqual(ringValues, { mind: 95, body: 95, bond: 95 });
+  // The compact Score details layout applies the same rules.
+  const compact = texts(DadScoreCard({ score: 95, scoreModelVersion: V4_MODEL, items: items([95, 95, 95]), layout: 'compact' }));
+  for (const value of ['95', 'of 95', 'Excellent']) assert.ok(compact.includes(value), value);
+  assert.ok(!compact.includes('95%'));
 });
 
-test('V4 card hides bands and progress when scores are locked or unavailable', () => {
-  for (const state of [
-    { lockedValues: true },
-    { scoreUnavailable: true },
-  ]) {
+test('V4 card hides bands and progress when scores are unavailable, in both layouts', () => {
+  for (const layout of ['hero', 'compact']) {
     const tree = DadScoreCard({
       score: 95,
       scoreModelVersion: V4_MODEL,
-      title: 'Dad Health Score',
       items: items([95, 95, 95]),
-      ...state,
+      scoreUnavailable: true,
+      layout,
     });
 
     assert.ok(!texts(tree).some(t => t.includes('Excellent')));
-    assert.deepEqual(bars(tree), []);
+    assert.ok(texts(tree).includes('Dad Health Score unavailable. Pull to refresh.'));
+    assert.deepEqual(ringValues, NO_RINGS);
   }
+});
+
+test('compact Score details layout keeps day-one, trend and warning rules', () => {
+  const dayOne = DadScoreCard({ score: 34, baselineBuilding: true, items: items([40, 22, 40], [3, -2, 0], true), layout: 'compact' });
+  const shown = texts(dayOne);
+  for (const value of ['34', '40%', '22%', 'Building first 7 day trend']) assert.ok(shown.includes(value), value);
+  assert.ok(!shown.some((t) => /pts|↑|↓|→/.test(t)));
+  assert.ok(!nodes(dayOne).some((n) => n.props?.style?.backgroundColor === 'rgba(184, 74, 66, 0.2)'));
+  const later = DadScoreCard({ score: 34, baselineBuilding: false, items: items([40, 22, 40], [3, -2, null], true), layout: 'compact' });
+  assert.ok(texts(later).includes('↑ 3 pts')); assert.ok(texts(later).includes('↓ 2 pts'));
+  assert.ok(nodes(later).some((n) => n.props?.style?.backgroundColor === 'rgba(184, 74, 66, 0.2)'));
+  const missing = texts(DadScoreCard({ score: null, items: items([null, null, null]), layout: 'compact' }));
+  assert.ok(missing.filter((t) => t === '—').length >= 4); assert.ok(!missing.includes('0'));
 });
 
 
