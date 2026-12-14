@@ -1,3 +1,4 @@
+import ButtonLoadingLine from '../../components/ui/ButtonLoadingLine';
 import { useNotificationPresentation } from '../../contexts/NotificationInboxContext';
 import React, { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import { AppState, Platform, Pressable, ScrollView, Text, View } from 'react-native';
@@ -100,15 +101,15 @@ export default function ProSubscriptionScreen() {
 
   return (
     <SafeAreaView onLayout={presented} edges={['top', 'bottom']} className="flex-1 bg-dark">
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-lg pt-sm pb-lg gap-lg">
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-[20px] pt-sm pb-lg gap-[16px]">
         <Pressable
           onPress={() => navigation.goBack()}
           accessibilityRole="button"
           accessibilityLabel="Close Dad Health Pro"
           className="h-[44px] w-[44px] items-center justify-center self-start active:opacity-70"
         >
-          <View className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center">
-            <Feather name="chevron-left" size={20} color={colors.text} />
+          <View className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center">
+            <Feather name="chevron-left" size={20} color={colors.lime} />
           </View>
         </Pressable>
 
@@ -138,7 +139,7 @@ export default function ProSubscriptionScreen() {
                 ? 'Your free trial is active. Enjoy full access to Pro features.'
                 : 'Your Dad Health Pro membership is active.'}
             />
-            <View className="rounded-[16px] bg-card px-md py-lg gap-lg">
+            <View style={{ borderCurve: 'continuous' }} className="rounded-[24px] bg-surface p-[20px] gap-md">
               {trialAccess ? <View className="self-start"><ProBadge variant="trial" /></View> : null}
               <MembershipRow icon="user" label="Membership" value={trialAccess ? 'Pro trial' : 'Pro active'} />
               {manualAccess ? (
@@ -152,43 +153,43 @@ export default function ProSubscriptionScreen() {
               )}
             </View>
             {multipleProviders ? (
-              <Text className="font-body text-white text-[14px] leading-[20px]">Another active subscription may exist with a different provider.</Text>
+              <Text className="font-body text-subtle text-[14px] leading-[20px]">Another active subscription may exist with a different provider.</Text>
             ) : null}
             {canManage ? (
-              <ProAction outlined label="Manage subscription" loading={subscriptions.managing}
+              <ProAction outlined label="Manage subscription" loadingLabel="Opening…" loading={subscriptions.managing}
                 disabled={subscriptions.purchasing || subscriptions.restoring}
                 onPress={() => isOffline ? showOfflineAction('subscriptions') : void subscriptions.manage()} />
             ) : null}
             {user && (subscriptions.status.primaryProvider === 'apple' || subscriptions.status.activeProviders.includes('apple'))
               && ['active', 'trialing', 'grace_period'].includes(subscriptions.status.status ?? '') ? (
-              <Pressable onPress={() => setCancellationOwner(user.id)} accessibilityRole="button" accessibilityLabel="Cancel subscription" className="min-h-[44px] self-center justify-center">
-                <Text className="font-body-semibold text-lime text-[14px] underline">Cancel subscription</Text>
+              <Pressable onPress={() => setCancellationOwner(user.id)} accessibilityRole="button" accessibilityLabel="Cancel subscription" className="min-h-[48px] self-center justify-center px-md active:opacity-70">
+                <Text className="font-heading-bold text-danger text-[14px] tracking-[1.5px] uppercase">Cancel subscription</Text>
               </Pressable>
             ) : null}
             {subscriptions.managedId && subscriptions.returnState !== 'idle' ? (
               <View className="gap-sm">
-                <Text className="font-body text-white text-[14px]">{subscriptions.returnState === 'refreshed'
+                <Text className="font-body text-subtle text-[14px] leading-[20px]">{subscriptions.returnState === 'refreshed'
                   ? 'Membership refreshed. See your provider for subscription details.'
                   : 'Cancellation is not yet confirmed. Check your provider for the latest status.'}</Text>
                 {subscriptions.returnState === 'unknown' ? <Pressable onPress={() => void subscriptions.retryMembership()} disabled={isOffline} accessibilityRole="button" accessibilityLabel="Refresh membership status">
-                  <Text className="font-body-semibold text-lime text-[14px]">Try again</Text>
+                  <Text className="font-heading-bold text-lime text-[14px] tracking-[1.5px] uppercase">Try again</Text>
                 </Pressable> : null}
 
               </View>
             ) : null}
             {trialAccess ? (
-              <View className="rounded-[16px] bg-lime/10 p-md flex-row gap-sm">
-                <Feather name="info" size={24} color={colors.lime} />
+              <View style={{ borderCurve: 'continuous' }} className="rounded-[20px] bg-olive-tint p-md flex-row items-center gap-sm">
+                <Feather name="info" size={20} color={colors.lime} />
                 <Text className="font-body text-white text-[14px] leading-[21px] flex-1">Your trial gives you full access to Pro.</Text>
               </View>
             ) : (
-              <View className="border-t border-border pt-lg flex-row gap-md">
-                <View className="h-[40px] w-[40px] rounded-full bg-lime/10 items-center justify-center">
-                  <Feather name="check" size={24} color={colors.lime} />
+              <View style={{ borderCurve: 'continuous' }} className="rounded-[24px] bg-surface p-[20px] flex-row gap-md">
+                <View className="h-[40px] w-[40px] rounded-full bg-olive-tint items-center justify-center">
+                  <Feather name="check" size={20} color={colors.lime} />
                 </View>
-                <View className="flex-1 gap-sm">
-                  <Text className="font-body-semibold text-white text-[17px]">Everything is unlocked</Text>
-                  <Text className="font-body text-white text-[14px] leading-[21px]">You have full access to all Pro features across Dad Health.</Text>
+                <View className="flex-1 gap-xs">
+                  <Text className="font-heading text-white text-[22px] leading-[25px] uppercase">Everything is unlocked</Text>
+                  <Text className="font-body text-subtle text-[14px] leading-[21px]">You have full access to all Pro features across Dad Health.</Text>
                 </View>
               </View>
             )}
@@ -196,19 +197,36 @@ export default function ProSubscriptionScreen() {
         ) : subscriptions.status?.isPro === false || !user ? (
           <>
             <ProHeader free title={'Unlock the\nfull experience'} description="Go further with personalised plans, advanced tools and more." />
-            {contextualBenefit ? (
-              <View className="gap-sm border-b border-border pb-md">
-                <View className="self-start"><ProBadge /></View>
-                <Text className="font-body text-white text-[16px] leading-[22px]">{contextualBenefit}</Text>
-              </View>
-            ) : null}
-            <View className="gap-sm">
-              {THIS_WEEK_FEATURES.map((feature) => (
-                <View key={feature} className="flex-row items-start gap-sm">
-                  <Feather name="check" size={17} color={colors.lime} />
-                  <Text className="font-body text-white text-[14px] leading-[20px] flex-1">{feature}</Text>
-                </View>
-              ))}
+            <View
+              style={{ borderCurve: 'continuous', padding: 12, gap: 4 }}
+              className="rounded-[24px] bg-surface"
+            >
+              {[...new Set([
+                ...(contextualBenefit ? [contextualBenefit] : []),
+                ...THIS_WEEK_FEATURES,
+              ])].map((feature) => {
+                const highlighted = feature === contextualBenefit;
+
+                return (
+                  <View
+                    key={feature}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 12,
+                      gap: 12,
+                      borderRadius: 16,
+                    }}
+                    className={`flex-row items-start ${highlighted ? 'bg-olive-tint' : ''}`}
+                  >
+                    <View className="h-[24px] w-[24px] rounded-full bg-olive-tint items-center justify-center">
+                      <Feather name="check" size={14} color={colors.lime} />
+                    </View>
+                    <Text className={`text-[15px] leading-[22px] flex-1 ${highlighted ? 'font-body-semibold text-lime' : 'font-body text-white'}`}>
+                      {feature}
+                    </Text>
+                  </View>
+                );
+              })}
             </View>
             <View className="gap-sm">
               <PlanRow
@@ -241,25 +259,26 @@ export default function ProSubscriptionScreen() {
                   else void subscriptions.purchase(selectedPlan, 'button');
                 }}
                 loading={subscriptions.purchasing}
+                loadingLabel="Processing…"
                 disabled={checking || Boolean(subscriptions.statusError) || subscriptions.managing || subscriptions.restoring || subscriptions.status?.canPurchase !== true} />
             ) : null}
             {user && optionReady && trialTerms ? (
-              <Text className="font-body text-white text-[14px] leading-[20px] text-center">
+              <Text className="font-body text-subtle text-[14px] leading-[20px] text-center">
                 {`Payment details are required to start your free trial. Your trial ends on ${trialTerms.trialEndsOn}. Unless you cancel before it ends, your first payment of ${trialTerms.price} will be taken on ${trialTerms.firstPaymentOn}, then ${trialTerms.price} every ${trialTerms.period} until you cancel.`}
               </Text>
             ) : null}
             <Pressable
               onPress={() => navigation.goBack()}
               accessibilityRole="button"
-              className="min-h-[44px] items-center justify-center active:opacity-70"
+              className="min-h-[48px] items-center justify-center active:opacity-70"
             >
-              <Text className="font-heading-bold text-lime text-[14px] uppercase">Not now</Text>
+              <Text className="font-heading-bold text-subtle text-[14px] tracking-[1.5px] uppercase">Not now</Text>
             </Pressable>
-            <Text className="font-body text-muted-text text-[14px] leading-[20px] text-center">
+            <Text className="font-body text-subtle text-[14px] leading-[20px] text-center">
               Dad Health Free is free forever. You can keep using your free features without subscribing.
             </Text>
             {user && !subscriptions.storeSupported && !subscriptions.loading ? (
-              <Text className="font-body text-white text-[13px] leading-[18px] text-center">Subscriptions aren’t available on this device right now.</Text>
+              <Text className="font-body text-subtle text-[13px] leading-[18px] text-center">Subscriptions aren’t available on this device right now.</Text>
             ) : null}
           </>
         ) : (
@@ -273,7 +292,7 @@ export default function ProSubscriptionScreen() {
 
         <InlineFormError message={displayError} />
         {subscriptions.notice && !displayError ? (
-          <Text accessibilityLiveRegion="polite" className="font-body text-lime text-[14px] leading-[18px] text-center">
+          <Text accessibilityLiveRegion="polite" className="font-body text-lime text-[14px] leading-[20px] text-center">
             {subscriptions.notice}
           </Text>
         ) : null}
@@ -286,20 +305,21 @@ export default function ProSubscriptionScreen() {
             accessibilityRole="button"
             className="min-h-[44px] justify-center active:opacity-70"
           >
-            <Text className="font-body text-white text-[12px]">
-              Restore purchases
+            <Text className="font-body-semibold text-subtle text-[13px]">
+              {subscriptions.restoring ? 'Restoring…' : 'Restore purchases'}
             </Text>
+            {subscriptions.restoring ? <ButtonLoadingLine color={colors.textSecondary} /> : null}
           </Pressable>
         ) : null}
 
           {['Terms', 'Privacy'].map((label) => (
             <Pressable key={label} onPress={() => navigation.navigate('TermsPrivacy')} accessibilityRole="link" className="min-h-[44px] justify-center px-xs">
-              <Text className="font-body text-white text-[12px]">{label}</Text>
+              <Text className="font-body-semibold text-subtle text-[13px]">{label}</Text>
             </Pressable>
           ))}
         </View>
         {subscriptions.status?.isPro === false ? (
-          <Text className="font-body text-white text-[14px] leading-[20px] text-center">
+          <Text className="font-body text-subtle text-[13px] leading-[19px] text-center">
             {trialAvailable ? '7-day free trial for eligible new subscribers. Cancel anytime. ' : ''}
             Subscription renews automatically unless cancelled. You can manage or cancel it in your {Platform.OS === 'ios' ? 'App Store' : 'Google Play'} account.
           </Text>
@@ -318,7 +338,7 @@ function SubscriptionSkeleton() {
     <View accessible accessibilityLabel="Loading your subscription" accessibilityLiveRegion="polite" className="gap-lg">
       <View className="items-center gap-md pb-sm">
         <MaterialCommunityIcons name="crown" size={32} color={colors.lime} />
-        <Text className="font-body-semibold text-lime text-[11px] tracking-label">DAD HEALTH PRO</Text>
+        <Text className="font-heading-bold text-lime text-[13px] tracking-[2px]">DAD HEALTH PRO</Text>
         <SkeletonBlock width={220} height={28} radius={8} />
         <SkeletonBlock width={260} height={16} radius={6} />
       </View>
@@ -327,35 +347,36 @@ function SubscriptionSkeleton() {
         <SkeletonBlock height={16} radius={6} />
         <SkeletonBlock width="80%" height={16} radius={6} />
       </View>
-      <SkeletonBlock height={80} radius={16} />
-      <SkeletonBlock height={80} radius={16} />
-      <SkeletonBlock height={48} radius={14} />
+      <SkeletonBlock height={80} radius={24} />
+      <SkeletonBlock height={80} radius={24} />
+      <SkeletonBlock height={48} radius={24} />
     </View>
   );
 }
 
 function ProHeader({ title, description, free = false }: { title: string; description: string; free?: boolean }) {
   return (
-    <View className="items-center gap-md pb-sm">
-      <View className={free ? 'items-center' : 'h-[56px] w-[56px] rounded-[16px] bg-lime/10 items-center justify-center'}>
-        <MaterialCommunityIcons name="crown" size={32} color={colors.lime} />
+    <View className="items-center gap-sm pb-sm">
+      <View className="h-[64px] w-[64px] rounded-full bg-olive-tint items-center justify-center mb-xs">
+        <MaterialCommunityIcons name="crown" size={30} color={colors.lime} />
       </View>
-      {free ? <Text className="font-body-semibold text-lime text-[11px] tracking-label">DAD HEALTH PRO</Text> : null}
-      <Text className={`font-body-semibold text-white text-center ${free ? 'text-[30px] leading-[34px]' : 'text-[26px] leading-[30px]'}`}>{title}</Text>
-      <Text className="font-body text-white text-[14px] leading-[21px] text-center max-w-[280px]">{description}</Text>
+      {free ? <Text className="font-heading-bold text-lime text-[13px] tracking-[2px]">DAD HEALTH PRO</Text> : null}
+      <Text accessibilityRole="header" className={`font-heading text-white text-center uppercase ${free ? 'text-[38px] leading-[40px]' : 'text-[34px] leading-[37px]'}`}>{title}</Text>
+      <Text className="font-body text-subtle text-[15px] leading-[22px] text-center max-w-[300px]">{description}</Text>
     </View>
   );
 }
 
-function ProAction({ label, accessibilityLabel, onPress, loading = false, disabled = false, outlined = false }: {
-  label: string; accessibilityLabel?: string; onPress(): void; loading?: boolean; disabled?: boolean; outlined?: boolean;
+function ProAction({ label, accessibilityLabel, onPress, loadingLabel = 'Please wait…', loading = false, disabled = false, outlined = false }: {
+  label: string; accessibilityLabel?: string; onPress(): void; loadingLabel?: string; loading?: boolean; disabled?: boolean; outlined?: boolean;
 }) {
   return (
     <Pressable onPress={onPress} disabled={disabled || loading} accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ disabled: disabled || loading, busy: loading }}
-      className={`min-h-[48px] rounded-[14px] px-md flex-row items-center justify-center gap-sm active:opacity-70 ${outlined ? 'border border-white/70 bg-white/5' : 'bg-lime'} ${disabled || loading ? 'opacity-60' : ''}`}>
-      <Text className={`font-body-semibold text-[16px] ${outlined ? 'text-white' : 'text-dark'}`}>{label}</Text>
-      {outlined ? <Feather name="external-link" size={18} color={colors.text} /> : null}
+      accessibilityLabel={loading ? loadingLabel : accessibilityLabel ?? label} accessibilityState={{ disabled: disabled || loading, busy: loading }}
+      className={`min-h-[52px] rounded-full px-lg flex-row items-center justify-center gap-sm active:opacity-80 ${outlined ? 'bg-surface-raised' : 'bg-lime'} ${disabled && !loading ? 'opacity-60' : ''}`}>
+      <Text className={`text-center font-heading-bold text-[15px] tracking-[2px] uppercase ${outlined ? 'text-white' : 'text-dark'}`}>{loading ? loadingLabel : label}</Text>
+      {loading ? <ButtonLoadingLine color={outlined ? colors.text : colors.dark} /> : null}
+      {outlined ? <Feather name="external-link" size={17} color={colors.textSecondary} /> : null}
     </Pressable>
   );
 }
@@ -375,14 +396,15 @@ function PlanRow({ title, price, suffix, selected, onPress, disabled = false, lo
       disabled={disabled}
       accessibilityRole="radio"
       accessibilityState={{ checked: selected, disabled }}
-      className={`min-h-[80px] rounded-[16px] flex-row items-center gap-md border px-lg py-md active:opacity-80 ${selected ? 'border-lime bg-lime/5' : 'border-transparent bg-card'}`}>
-      <View className="flex-1 gap-xs">
-        <Text className="font-body-semibold text-white text-[17px]">{title}</Text>
+      style={{ borderCurve: 'continuous' }}
+      className={`min-h-[80px] rounded-[24px] flex-row items-center gap-md border px-[20px] py-md active:opacity-80 ${selected ? 'border-lime bg-olive-tint' : 'border-transparent bg-surface'}`}>
+      <View className="flex-1 gap-[2px]">
+        <Text className={`font-heading text-[24px] leading-[27px] uppercase ${selected ? 'text-lime' : 'text-white'}`}>{title}</Text>
         {!price && loading ? <SkeletonBlock width={110} height={14} radius={6} /> : (
-          <Text className="font-body text-white text-[14px]">{price ? `${price} / ${suffix === 'per year' ? 'year' : 'month'}` : '\u2014'}</Text>
+          <Text className="font-body text-white text-[15px]">{price ? `${price} / ${suffix === 'per year' ? 'year' : 'month'}` : 'Price unavailable'}</Text>
         )}
       </View>
-      <View className={`h-[22px] w-[22px] rounded-full border items-center justify-center ${selected ? 'border-lime' : 'border-white/70'}`}>
+      <View className={`h-[24px] w-[24px] rounded-full border-2 items-center justify-center ${selected ? 'border-lime' : 'border-faint'}`}>
         {selected ? <View className="h-[12px] w-[12px] rounded-full bg-lime" /> : null}
       </View>
     </Pressable>
@@ -399,10 +421,10 @@ function providerName(provider: string | null): string | null {
 
 function MembershipRow({ label, value, icon }: { label: string; value: string; icon: React.ComponentProps<typeof Feather>['name'] }) {
   return (
-    <View className="flex-row items-start gap-sm">
-      <Feather name={icon} size={18} color={colors.text} />
-      <Text className="font-body text-white text-[14px]">{label}</Text>
-      <Text className="flex-1 text-right font-body text-white text-[14px]">{value}</Text>
+    <View className="min-h-[32px] flex-row items-center gap-sm">
+      <Feather name={icon} size={17} color={colors.lime} />
+      <Text className="font-body text-subtle text-[14px]">{label}</Text>
+      <Text selectable className="flex-1 text-right font-body-semibold text-white text-[15px]">{value}</Text>
     </View>
   );
 }
