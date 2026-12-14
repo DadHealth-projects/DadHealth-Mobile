@@ -51,7 +51,7 @@ export default function ActiveWorkoutScreen() {
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.dark }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerClassName="px-lg pt-lg pb-xl gap-xl"
+        contentContainerClassName="px-[20px] pt-lg pb-xl gap-[20px]"
       >
         <AppTopBar
           leftAccessory={
@@ -60,7 +60,7 @@ export default function ActiveWorkoutScreen() {
               accessibilityRole="button"
               accessibilityLabel="Go back"
               hitSlop={8}
-              className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center active:opacity-70"
+              className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70"
             >
               <Feather name="chevron-left" size={20} color={colors.text} />
             </Pressable>
@@ -80,12 +80,12 @@ export default function ActiveWorkoutScreen() {
               onPress={() => navigateToProSubscription(navigation, 'ai_workout', 'AI Workout', user?.id, 'lock')}
             />
           ) : lockedAiWorkout ? (
-            <View className="gap-sm border-y border-border py-lg">
+            <View className="gap-sm rounded-[24px] bg-surface p-[20px]">
               <Text className="font-body text-muted-text text-[14px] leading-[19px]">Checking access to this workout.</Text>
               <LimeButton label="Back to Body" onPress={close} />
             </View>
           ) : !workout ? (
-            <View className="gap-md border-y border-border py-lg">
+            <View className="gap-md rounded-[24px] bg-surface p-[20px]">
               <Text className="font-body text-muted-text text-[14px] leading-[19px]">No workout is available to start.</Text>
               <LimeButton label="Back to Body" onPress={close} />
             </View>

@@ -134,7 +134,7 @@ export default function AIWorkoutScreen() {
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.dark }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerClassName="px-lg pt-lg pb-xl gap-xl"
+        contentContainerClassName="px-[20px] pt-lg pb-xl gap-[20px]"
       >
         <AppTopBar
           leftAccessory={
@@ -143,7 +143,7 @@ export default function AIWorkoutScreen() {
               accessibilityRole="button"
               accessibilityLabel="Go back"
               hitSlop={8}
-              className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center active:opacity-70"
+              className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70"
             >
               <Feather name="chevron-left" size={20} color={colors.text} />
             </Pressable>
@@ -156,7 +156,10 @@ export default function AIWorkoutScreen() {
           sub="Choose your time, equipment and focus. Get a workout you can start immediately."
         />
 
-        <View className="gap-md">
+        <View
+            style={{ padding: 16, rowGap: 14 }}
+            className="rounded-[24px] bg-surface"
+          >
           <View className="flex-row items-end justify-between gap-md">
             <View className="flex-1">
               <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">
@@ -168,7 +171,7 @@ export default function AIWorkoutScreen() {
             </View>
             <TagPill label={aiWorkoutAccess === true ? (entitlement.trialActive ? 'Trial' : 'Pro') : aiWorkoutAccess === false ? 'Pro required' : 'Checking access'} tone="outline" />
           </View>
-          <View className="flex-row border-y border-border">
+          <View className="flex-row rounded-[16px] bg-surface-raised overflow-hidden">
             <DropdownTrigger
               icon="clock"
               label="Duration"
@@ -229,7 +232,7 @@ export default function AIWorkoutScreen() {
           ) : null}
         </View>
 
-        <InlineFormError message={isOffline ? null : error ?? library.error ?? (accessCheckAttempted ? entitlement.verificationMessage : null)} />
+        <InlineFormError message={isOffline ? null : error ?? (route.params?.workoutId && !displayedWorkout ? library.error : null) ?? (accessCheckAttempted ? entitlement.verificationMessage : null)} />
 
         {!user ? (
           <LimeButton label="Log in to generate" onPress={openLogin} />
@@ -238,15 +241,16 @@ export default function AIWorkoutScreen() {
         ) : aiWorkoutAccess !== true ? (
           <View className="gap-sm">
             <Text className="font-body text-muted-text text-[14px]">Check access to continue.</Text>
-            <LimeButton label="Check access" onPress={() => void retryEntitlementCheck()} loading={entitlementLoading} />
+            <LimeButton label="Check access" loadingLabel="Checking access…" onPress={() => void retryEntitlementCheck()} loading={entitlementLoading} />
           </View>
         ) : library.loading ? (
-          <LimeButton label="Generate workout" loading />
+          <LimeButton label="Generate workout" loadingLabel="Loading workouts…" loading />
         ) : (
           <LimeButton
             label={generatedWorkout ? 'Generate another workout' : 'Generate workout'}
             onPress={() => void generate()}
             loading={generating}
+            loadingLabel="Generating workout…"
           />
         )}
 
@@ -278,16 +282,17 @@ function DropdownTrigger({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
-      className={`flex-1 min-w-0 px-sm py-md active:opacity-75 ${divided ? 'border-l border-border' : ''}`}
+      style={{ paddingHorizontal: 8, paddingVertical: 14 }}
+        className={`flex-1 min-w-0 active:opacity-75 ${divided ? 'border-l border-track' : ''}`}
     >
       <View className="flex-row items-center gap-xs">
         <Feather name={icon} size={14} color={colors.lime} />
-        <Text className="font-heading-bold text-tertiary-text text-[9px] tracking-[0.8px] uppercase">
+        <Text className="font-heading-bold text-subtle text-[9px] tracking-[0.5px] uppercase">
           {label}
         </Text>
       </View>
-      <View className="flex-row items-center gap-xs mt-xs">
-        <Text numberOfLines={1} adjustsFontSizeToFit className="font-heading-bold text-white text-[12px] uppercase flex-1">
+      <View style={{ marginTop: 8 }} className="flex-row items-center gap-xs">
+        <Text className="font-heading-bold text-white text-[12px] leading-[17px] uppercase flex-1">
           {value}
         </Text>
         <Feather name={open ? 'chevron-up' : 'chevron-down'} size={15} color={colors.lime} />
@@ -306,7 +311,7 @@ function DropdownOptions<T extends string | number>({
   onChange: (value: T) => void;
 }) {
   return (
-    <View className="border-b border-border">
+    <View className="rounded-[16px] bg-surface-raised overflow-hidden">
       {options.map((option, index) => {
         const selected = option.value === value;
         return (
@@ -316,7 +321,7 @@ function DropdownOptions<T extends string | number>({
             accessibilityRole="button"
             accessibilityState={{ selected }}
             className={`min-h-[44px] flex-row items-center justify-between px-sm active:opacity-75 ${
-              index > 0 ? 'border-t border-border' : ''
+              index > 0 ? 'border-t border-track' : ''
             } ${selected ? 'bg-lime/10' : ''}`}
           >
             <Text className={`font-heading-bold text-[13px] uppercase ${selected ? 'text-lime' : 'text-white'}`}>
