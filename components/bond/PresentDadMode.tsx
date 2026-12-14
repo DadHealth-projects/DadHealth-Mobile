@@ -1,3 +1,4 @@
+import PillButton from '../ui/PillButton';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -27,7 +28,8 @@ function formatDuration(seconds: number) {
   return remainder === 0 ? `${minutes} minutes.` : `${minutes} minutes ${remainder} seconds.`;
 }
 
-export default function PresentDadMode({ userId, onScoreRefresh, onViewBondScore, completionSessionId, notificationOperation, openRequest, onOpenRequestHandled }: {
+export default function PresentDadMode({ rings = false, userId, onScoreRefresh, onViewBondScore, completionSessionId, notificationOperation, openRequest, onOpenRequestHandled }: {
+  rings?: boolean;
   userId?: string;
   onScoreRefresh: () => void;
   onViewBondScore: () => void;
@@ -45,6 +47,7 @@ export default function PresentDadMode({ userId, onScoreRefresh, onViewBondScore
   const finishingId = useRef<string | null>(null);
   const autoFinishAttempted = useRef<string | null>(null);
   const focused = useIsFocused();
+  const Button = rings ? PillButton : LimeButton;
   const [modalShown, setModalShown] = useState(false);
 
   useNotificationPresentation(
@@ -216,14 +219,23 @@ export default function PresentDadMode({ userId, onScoreRefresh, onViewBondScore
 
   return (
     <>
-      <Pressable onPress={() => void open()} accessibilityRole="button" className="gap-sm border-b border-border pb-lg active:opacity-75">
-        <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Present Dad Mode</Text>
-        <Text className="font-heading text-white text-[21px] leading-[24px] uppercase mt-xs">60 minutes. Phone down. Just you and them.</Text>
-        <Text className="font-body text-muted-text text-[14px] leading-[18px] mt-sm">
+      <Pressable onPress={() => void open()} accessibilityRole="button" className={rings ? 'gap-sm rounded-[24px] bg-lime p-[20px] active:opacity-85' : 'gap-sm border-b border-border pb-lg active:opacity-75'}>
+        <Text className={rings ? 'font-heading-bold text-dark text-[11px] tracking-label uppercase' : 'font-heading-bold text-lime text-[11px] tracking-label uppercase'}>Present Dad Mode</Text>
+        <Text className={rings ? 'font-heading text-dark text-[21px] leading-[24px] uppercase mt-xs' : 'font-heading text-white text-[21px] leading-[24px] uppercase mt-xs'}>60 minutes. Phone down. Just you and them.</Text>
+        <Text className={rings ? 'font-body text-dark text-[14px] leading-[18px] mt-sm' : 'font-body text-muted-text text-[14px] leading-[18px] mt-sm'}>
           {sessionActive ? 'Your session is in progress. Tap to return to the countdown.' : sessionComplete ? 'Your session is complete.' : 'Logs to your Bond score on completion.'}
         </Text>
-        <View className="self-start flex-row items-center gap-xs mt-md">
-          <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">
+        <View
+          style={rings ? {
+            paddingVertical: 14,
+            paddingHorizontal: 20,
+            marginTop: 8,
+          } : undefined}
+          className={rings
+            ? 'flex-row items-center justify-center gap-xs rounded-full bg-dark'
+            : 'self-start flex-row items-center gap-xs mt-md'}
+        >
+          <Text className={rings ? 'font-heading-bold text-lime text-[13px] tracking-label uppercase' : 'font-heading-bold text-lime text-[11px] tracking-label uppercase'}>
             {sessionActive ? 'Resume session' : sessionComplete ? 'View session completion' : 'Start session'}
           </Text>
           <Feather name="arrow-right" size={15} color={colors.lime} />
@@ -236,12 +248,12 @@ export default function PresentDadMode({ userId, onScoreRefresh, onViewBondScore
         onRequestClose={() => void dismiss()}>
         <SafeAreaView edges={['left', 'right', 'bottom']} className="flex-1 bg-dark">
           <ScrollView
-            contentContainerClassName="flex-grow px-lg pb-xl"
+            contentContainerClassName={rings ? 'flex-grow px-[20px] pb-xl' : 'flex-grow px-lg pb-xl'}
             contentContainerStyle={{ paddingTop: Math.max(insets.top, 0) + 24 }}
             keyboardShouldPersistTaps="handled"
           >
             <View className="mb-xl flex-row justify-start">
-              <Pressable onPress={() => void dismiss()} accessibilityRole="button" accessibilityLabel={sessionActive ? 'Back to Bond; session continues' : 'Back to Bond'} className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center">
+              <Pressable onPress={() => void dismiss()} accessibilityRole="button" accessibilityLabel={sessionActive ? 'Back to Bond; session continues' : 'Back to Bond'} className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center">
                 <Feather name="chevron-left" size={20} color={colors.text} />
               </Pressable>
             </View>
@@ -252,7 +264,7 @@ export default function PresentDadMode({ userId, onScoreRefresh, onViewBondScore
               <View className="flex-1 justify-center gap-md">
                 <Text className="font-heading-bold text-lime text-[12px] tracking-label uppercase">Present Dad Mode</Text>
                 <Text accessibilityRole="alert" className="font-body text-red-300 text-[14px] leading-[21px]">{introError ?? mode.error ?? 'We could not start this session. Please try again.'}</Text>
-                <LimeButton label="Retry" onPress={() => void open()} loading={mode.busy} />
+                <Button label="Retry" loadingLabel="Loading session…" onPress={() => void open()} loading={mode.busy} />
               </View>
             ) : null}
 
@@ -267,17 +279,17 @@ export default function PresentDadMode({ userId, onScoreRefresh, onViewBondScore
                 {introError ? <Text accessibilityRole="alert" className="font-body text-red-300 text-[14px]">{introError}</Text> : null}
                 {mode.error ? <Text accessibilityRole="alert" className="font-body text-red-300 text-[14px]">{mode.error}</Text> : null}
                 {introError ? <Pressable onPress={() => void open()} className="min-h-[40px] justify-center"><Text className="font-heading-bold text-lime text-[11px] uppercase">Retry loading</Text></Pressable> : null}
-                <LimeButton label="I'm ready. Let's go. →" onPress={() => void start()} loading={mode.busy} />
+                <Button label="I'm ready. Let's go. →" loadingLabel="Starting session…" onPress={() => void start()} loading={mode.busy} />
               </View>
             ) : null}
 
             {phase === 'timer' && mode.session?.status === 'active' ? (
               <View className="flex-1 justify-center items-center gap-lg">
                 <Text className="font-heading-bold text-lime text-[12px] tracking-label uppercase">Present Dad Mode</Text>
-                <Text accessibilityLiveRegion="polite" className="font-heading text-white text-[70px] leading-[78px]">{`${String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:${String(remainingSeconds % 60).padStart(2, '0')}`}</Text>
+                <Text accessibilityLiveRegion="polite" style={{ fontVariant: ['tabular-nums'], textAlign: 'center' }} className="font-heading text-white text-[70px] leading-[78px]">{`${String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:${String(remainingSeconds % 60).padStart(2, '0')}`}</Text>
                 <Text className="font-body text-muted-text text-[16px] text-center">{timerLine(minutesLeft)}</Text>
                 {mode.error ? <Text accessibilityRole="alert" className="font-body text-red-300 text-[14px] text-center">{mode.error}</Text> : null}
-                {mode.error || remainingSeconds === 0 ? <LimeButton label="Retry saving session" onPress={() => void finishSession(mode.session!)} loading={mode.busy} /> : null}
+                {mode.error || remainingSeconds === 0 ? <Button label="Retry saving session" loadingLabel="Saving session…" onPress={() => void finishSession(mode.session!)} loading={mode.busy} /> : null}
                 <Pressable onPress={endEarly} disabled={mode.busy} accessibilityRole="button" className="min-h-[44px] justify-center px-md">
                   <Text className="font-heading-bold text-muted-text text-[11px] tracking-label uppercase">End session early</Text>
                 </Pressable>
@@ -293,7 +305,7 @@ export default function PresentDadMode({ userId, onScoreRefresh, onViewBondScore
                   <>
                     <Text className="font-body text-white text-[16px] leading-[24px]">{durationSeconds >= 3600 ? 'You just gave your child something no one else can. Sixty minutes of you.' : `You just gave your child ${formatDuration(durationSeconds).replace(/\.$/, '')} of you.`}</Text>
                     <Text className="font-heading-bold text-lime text-[13px] uppercase">↑ Your Bond score has been updated.</Text>
-                    <LimeButton label="View Bond score" onPress={() => void viewBondScore()} />
+                    <Button label="View Bond score" onPress={() => void viewBondScore()} />
                   </>
                 ) : (
                   <>
@@ -316,7 +328,7 @@ export default function PresentDadMode({ userId, onScoreRefresh, onViewBondScore
 
 function FocusNote() {
   return (
-    <View className="rounded-button border border-border px-md py-sm">
+    <View style={{ padding: 16 }} className="rounded-[16px] bg-surface border border-track">
       <Text className="font-body text-muted-text text-[14px] leading-[18px]">
         {Platform.OS === 'android'
           ? 'Want fewer interruptions? You can turn on Do Not Disturb from Quick Settings. Dad Health can’t turn on Do Not Disturb for you.'
