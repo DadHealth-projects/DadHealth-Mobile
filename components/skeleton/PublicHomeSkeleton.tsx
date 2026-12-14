@@ -1,52 +1,44 @@
 import React from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
 
 import SkeletonBlock from './SkeletonBlock';
-import SkeletonCard from './SkeletonCard';
 
-/** Loading state for the public (logged-out) Home, mirroring its section order. */
+/** Loading state for the public (logged-out) Home, mirroring its Rings section order. */
 export default function PublicHomeSkeleton() {
+  const { width } = useWindowDimensions();
+  const ringSize = Math.round(Math.min(200, Math.max(140, width * 0.42)));
   return (
     <ScrollView
       showsVerticalScrollIndicator={false}
-      contentContainerClassName="px-lg pt-lg pb-[120px]"
+      scrollEnabled={false}
+      contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, gap: 16 }}
     >
-      {/* Brand row */}
-      <View className="flex-row items-center justify-between mb-xl">
+      {/* Header: menu, wordmark, account */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <SkeletonBlock width={44} height={44} radius={22} />
         <SkeletonBlock width={140} height={26} />
-        <SkeletonBlock width={84} height={38} radius={12} />
+        <SkeletonBlock width={44} height={44} radius={22} />
       </View>
 
-      {/* Hero */}
-      <SkeletonBlock height={320} radius={16} />
+      {/* Hero copy */}
+      <SkeletonBlock width="40%" height={14} />
+      <SkeletonBlock width="80%" height={72} />
 
-      <View style={{ height: 32 }} />
-
-      {/* Who we are */}
-      <SkeletonBlock height={200} radius={16} />
-      <SkeletonBlock width="60%" height={34} style={{ marginTop: 18 }} />
-      <SkeletonBlock height={14} style={{ marginTop: 14 }} />
-      <SkeletonBlock height={14} style={{ marginTop: 8 }} />
-      <SkeletonBlock width="75%" height={14} style={{ marginTop: 8 }} />
-
-      <View style={{ height: 32 }} />
-
-      {/* Dashboard preview */}
-      <SkeletonCard />
-
-      <View style={{ height: 32 }} />
-
-      {/* Stats band */}
-      <SkeletonBlock height={220} radius={16} />
-
-      <View style={{ height: 32 }} />
-
-      {/* Pillars */}
-      <SkeletonBlock width="55%" height={30} />
-      <View className="flex-row gap-md mt-md">
-        <SkeletonBlock width={200} height={250} radius={16} />
-        <SkeletonBlock width={200} height={250} radius={16} />
+      {/* Rings and pillar tiles */}
+      <View style={{ alignItems: 'center', paddingVertical: 8 }}>
+        <SkeletonBlock width={ringSize} height={ringSize} radius={ringSize / 2} />
       </View>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        {[0, 1, 2].map((key) => (
+          <View key={key} style={{ flex: 1 }}>
+            <SkeletonBlock height={76} radius={20} />
+          </View>
+        ))}
+      </View>
+
+      {/* Check-in and join cards */}
+      <SkeletonBlock height={130} radius={24} />
+      <SkeletonBlock height={190} radius={24} />
     </ScrollView>
   );
 }
