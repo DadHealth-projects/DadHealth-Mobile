@@ -29,6 +29,11 @@ const compile = (source) => ts.transpileModule(source, { compilerOptions: {
   module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React,
 } }).outputText;
 function load(path, mocks, globals = {}) {
+  mocks = {
+    '../ui/ButtonLoadingLine': { __esModule: true, default: 'ButtonLoadingLine' },
+    '../../components/ui/ButtonLoadingLine': { __esModule: true, default: 'ButtonLoadingLine' },
+    ...mocks,
+  };
   const exports = {};
   vm.runInNewContext(compile(read(path)), { exports, ...globals, require(name) {if (name === './webUrl' || name === '../lib/webUrl' || name === '../../lib/webUrl') return loadWebUrlFixture();
     assert.ok(name in mocks, `Unexpected dependency: ${name}`); return mocks[name];
@@ -731,7 +736,7 @@ for(const mode of ['switch','unmount'])test(`management checks ${mode} after URL
  await assert.rejects(h.api.openSubscriptionManagement('owner-a',()=>live),/account changed/);assert.equal(h.opened.length,0);
 });
 test('membership Manage button reflects progress without a second action',()=>{
- const h=screen({status:pro,managing:true});const buttons=h.nodes.filter(n=>n.type==='Pressable'&&n.props.accessibilityLabel==='Manage subscription');assert.equal(buttons.length,1);assert.equal(buttons[0].props.accessibilityState.busy,true);assert.equal(buttons[0].props.disabled,true);
+ const h=screen({status:pro,managing:true});const buttons=h.nodes.filter(n=>n.type==='Pressable'&&['Manage subscription','Opening…'].includes(n.props.accessibilityLabel));assert.equal(buttons.length,1);assert.equal(buttons[0].props.accessibilityState.busy,true);assert.equal(buttons[0].props.disabled,true);
 });
 
 test('invalid and missing period-end dates are omitted, not normalised into billing dates',()=>{
