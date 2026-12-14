@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import { randomBytes, createHash } from 'node:crypto';
 import ts from 'typescript';
 
 const oauthSource = readFileSync(new URL('../lib/oauth.ts', import.meta.url), 'utf8');
@@ -38,7 +39,18 @@ function loadOauth({ apple, auth }) {
       if (specifier === 'expo-auth-session') {
         return { makeRedirectUri: () => 'dadhealth://auth/callback' };
       }
-      if (specifier === 'expo-apple-authentication') return apple;
+      if (specifier === 'expo-crypto') {
+          return {
+            getRandomBytesAsync: async (size) =>
+              new Uint8Array(randomBytes(size)),
+            CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+            digestStringAsync: async (algorithm, value) => {
+              assert.equal(algorithm, 'SHA-256');
+              return createHash('sha256').update(value).digest('hex');
+            },
+          };
+        }
+        if (specifier === 'expo-apple-authentication') return apple;
       if (specifier === './supabase') return { supabase: { auth } };
       throw new Error(`Unexpected import: ${specifier}`);
     },
@@ -78,7 +90,7 @@ test('Apple Sign In returns success when the ID-token exchange returns a session
   assert.equal(result.error, null);
 });
 
-test('Apple Sign In reports cancellation with approved production copy', async () => {
+test('Apple Sign In treats cancellation as a neutral outcome', async () => {
   const oauth = loadOauth({
     apple: appleModule(async () => {
       throw { code: 'ERR_REQUEST_CANCELED' };
@@ -87,7 +99,8 @@ test('Apple Sign In reports cancellation with approved production copy', async (
   });
 
   const result = await oauth.signInWithApple();
-  assert.equal(result.error, 'Apple Sign In was cancelled.');
+  assert.equal(result.error, null);
+  assert.equal(result.cancelled, true);
 });
 
 test('Apple Sign In reports a genuine rejected exchange without exposing its raw error', async () => {
