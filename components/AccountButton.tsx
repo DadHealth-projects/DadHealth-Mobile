@@ -5,20 +5,25 @@ import { useAuth } from '../contexts/AuthContext';
 
 type AccountButtonProps = {
   onPress: () => void;
+  /** Rings header: raised circle; `initial` prefers the greeting name over the email. */
+  variant?: 'default' | 'rings';
+  initial?: string;
 };
 
-function AccountButton({ onPress }: AccountButtonProps) {
+function AccountButton({ onPress, variant = 'default', initial: preferredInitial }: AccountButtonProps) {
   const { user, session } = useAuth();
   const avatarUrl = typeof user?.user_metadata?.dadhealth_avatar_url === 'string' ? user.user_metadata.dadhealth_avatar_url : null;
 
   const initial = useMemo(() => {
     if (!session) return '?';
+    if (preferredInitial) return preferredInitial;
 
     const email = user?.email?.trim();
     if (!email) return 'D';
 
     return email.charAt(0).toUpperCase();
-  }, [session, user?.email]);
+  }, [preferredInitial, session, user?.email]);
+  const rings = variant === 'rings';
 
   return (
     <Pressable
@@ -27,10 +32,12 @@ function AccountButton({ onPress }: AccountButtonProps) {
       accessibilityLabel="Open account"
       accessibilityHint="Opens your account menu"
       hitSlop={10}
-      className="h-[44px] w-[44px] rounded-full border border-lime/30 bg-lime/10 items-center justify-center active:opacity-80"
+      className={rings
+        ? 'h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-80'
+        : 'h-[44px] w-[44px] rounded-full border border-lime/30 bg-lime/10 items-center justify-center active:opacity-80'}
     >
       {avatarUrl ? <Image source={{ uri: avatarUrl }} className="h-full w-full rounded-full" resizeMode="cover" /> : (
-        <Text allowFontScaling className="font-heading-bold text-lime text-[16px]">{initial}</Text>
+        <Text allowFontScaling maxFontSizeMultiplier={rings ? 1.3 : undefined} className={rings ? 'font-heading text-lime text-[20px]' : 'font-heading-bold text-lime text-[16px]'}>{initial}</Text>
       )}
     </Pressable>
   );

@@ -247,11 +247,6 @@ export default function AccountSheet({
           onPress: () => closeThen(() => navigation.navigate('Login')),
         },
         ...membershipRows,
-        {
-          icon: 'settings',
-          title: 'Settings',
-          onPress: () => closeThen(() => navigation.navigate('Settings')),
-        },
       ];
 
   const rows = variant === 'navigation' ? navigationRows : accountRows;
@@ -298,35 +293,42 @@ export default function AccountSheet({
           left: 0,
           right: 0,
           bottom: 0,
-          maxHeight: SCREEN_HEIGHT * 0.9,
+          flexShrink: 1,
+          maxHeight: variant === 'navigation' ? '80%' : SCREEN_HEIGHT * 0.9,
+          overflow: 'hidden',
           transform: [{ translateY }],
         }}
-        className="bg-card rounded-t-card"
+        className="bg-surface rounded-t-[28px] border-t border-track"
       >
-        <SafeAreaView edges={['bottom']}>
-          <View className="pt-md" {...panResponder.panHandlers}>
-            {/* Grab handle */}
-            <View className="h-[5px] w-[40px] rounded-full bg-border self-center mb-lg" />
+        <SafeAreaView edges={['bottom']} style={{ flexShrink: 1, minHeight: 0 }}>
+          <View
+            className="pt-md"
+            style={{ flexShrink: 1, minHeight: 0 }}
 
-            {/* Header: ──── ACCOUNT ──── */}
-            <View className="flex-row items-center gap-md mb-lg px-lg">
-              <View className="flex-1 h-[1px] bg-border" />
-              <Text className="font-heading-semibold text-muted-text text-[13px] tracking-label uppercase">
-                {variant === 'navigation' ? 'Navigate' : 'Account'}
-              </Text>
-              <View className="flex-1 h-[1px] bg-border" />
+          >
+            {/* Grab handle */}
+            <View {...panResponder.panHandlers}>
+              <View className="h-[5px] w-[40px] rounded-full bg-track self-center mb-lg" />
             </View>
 
-            {variant === 'account' && session && email ? (
-              <Text
-                className="font-body text-tertiary-text text-[14px] leading-[20px] text-center mb-md px-lg"
-              >
-                {email}
+            {/* Header */}
+            <View style={{ flexShrink: 0 }} className="mb-md px-[20px] gap-xs">
+              <Text className="font-heading-bold text-lime text-[13px] tracking-[2px] uppercase">
+                {variant === 'navigation' ? 'Navigate' : 'Account'}
               </Text>
-            ) : null}
+              {variant === 'account' && session && email ? (
+                <Text className="font-body text-subtle text-[14px] leading-[20px]">
+                  {email}
+                </Text>
+              ) : null}
+            </View>
 
             {/* Menu rows */}
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-lg pb-lg">
+            <ScrollView
+              style={{ flexShrink: 1, minHeight: 0 }}
+              showsVerticalScrollIndicator={false}
+              contentContainerClassName="px-[20px] pb-lg"
+            >
               <View className="gap-xs">
                 {rows.map((row) => (
                   <AccountRow key={row.title} {...row} />
@@ -335,7 +337,7 @@ export default function AccountSheet({
 
               {variant === 'account' && session ? (
                 <>
-                  <View className="h-[1px] bg-border my-md" />
+                  <View className="h-[1px] bg-track my-md" />
                   <AccountRow
                     icon="log-out"
                     title="Log Out"
@@ -361,27 +363,28 @@ function AccountRow({ icon, title, onPress, destructive, active }: Row) {
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={active ? { selected: true } : undefined}
-      className={`h-[52px] flex-row items-center gap-md rounded-button px-sm active:bg-muted/40 ${
-        active ? 'bg-lime/10 border border-lime/25' : ''
+      style={{ borderCurve: 'continuous' }}
+      className={`min-h-[56px] flex-row items-center gap-md rounded-[18px] px-sm active:bg-surface-raised ${
+        active ? 'bg-olive-tint' : ''
       }`}
     >
       <View
-        className="h-[40px] w-[40px] rounded-button items-center justify-center"
-        style={{ backgroundColor: destructive ? 'rgba(248,113,113,0.1)' : 'rgba(200,245,90,0.1)' }}
+        className={`h-[40px] w-[40px] rounded-full items-center justify-center ${active ? '' : 'bg-surface-raised'}`}
+        style={destructive ? { backgroundColor: 'rgba(248,113,113,0.1)' } : undefined}
       >
-        <Feather name={icon} size={20} color={tint} />
+        <Feather name={icon} size={19} color={tint} />
       </View>
 
       <Text
-        className={`flex-1 font-heading-bold text-[18px] uppercase tracking-[0.5px] ${
-          destructive ? 'text-[#F87171]' : 'text-white'
+        className={`flex-1 font-heading text-[20px] uppercase ${
+          destructive ? 'text-[#F87171]' : active ? 'text-lime' : 'text-white'
         }`}
       >
         {title}
       </Text>
 
       {!destructive ? (
-        <Feather name="chevron-right" size={22} color={colors.tertiaryText} />
+        <Feather name="chevron-right" size={20} color={active ? colors.lime : colors.textSecondary} />
       ) : null}
     </Pressable>
   );
