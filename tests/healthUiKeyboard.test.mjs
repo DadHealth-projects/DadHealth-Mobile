@@ -168,6 +168,8 @@ function healthScreenHarness(platform = 'android') {
     '../../hooks/useAppleHealth': { useAppleHealth: () => health }, '../../hooks/useHealthConnect': { useHealthConnect: () => health },
     '../../theme': { colors: {} } };
   for (const [name, type] of [['AppTopBar', 'AppTopBar'], ['InlineFormError', 'InlineFormError'], ['LimeButton', 'LimeButton'], ['mockup/ScreenHero', 'ScreenHero']]) mocks['../../components/' + name] = { __esModule: true, default: type };
+  // Rings stage 1: shared primitives. PillButton keeps LimeButton's label/onPress/loading/disabled contract.
+  for (const name of ['ListRow', 'Notice', 'PillButton', 'SectionLabel', 'StackHeader', 'StackScreen', 'Surface']) mocks['../../components/ui/' + name] = { __esModule: true, default: name };
   const api = load('screens/subscreens/HealthPermissionsScreen.tsx', mocks);
   const content = api.default().type;
   const render = () => { tree = r.render(() => content()); return tree; };

@@ -56,7 +56,8 @@ test('report and check-in sibling keys are distinct, stable and account-bound', 
 });
 test('Free teaser handler opens the weekly sheet rather than the paywall; native modal overlap is blocked', () => {
   const begin=dashboard.indexOf('onOpen={() => {',dashboard.indexOf('<WeeklyReportCard'));
-  const end=dashboard.indexOf('\n                }}',begin);
+  // Indentation-agnostic: the handler's closing `}}` is the first line holding only `}}`.
+  const end=begin+dashboard.slice(begin).search(/\n\s*\}\}\n/);
   const body=dashboard.slice(begin+'onOpen={() => {'.length,end);
   const calls=[];
   const context={reportOpen:false,reportNativePresented:false,checkInModalOpen:false,checkInNativePresented:false,
@@ -166,13 +167,15 @@ test('actual Free teaser renders no Pro badge and invokes only the report-openin
   const Card=load('components/dashboard/WeeklyReportCard.tsx',{
     react:{...react,default:react,memo:value=>value},'@expo/vector-icons':{Feather:'Feather'},
     'react-native':{Pressable:'Pressable',Text:'Text',View:'View'},'../../theme':{colors:{}},'../../lib/weeklyReport':api, '../../lib/weeklyReportPresentation':presentation,
+    '../ui/ListRow':{__esModule:true,default:'ListRow'},
   }).default;
   let opened=0;
   for (const saved of [null,report]) {
     const view=Card({report:saved,onOpen:()=>opened++});
-    assert.doesNotMatch(JSON.stringify(view),/"PRO"|"lock"|Build my plan|onUpgrade/);
+    assert.doesNotMatch(JSON.stringify(view),/"PRO"|"lock"|Build my plan|onUpgrade|"locked":true/);
+    // Rings stage 1: the entry is the shared ListRow button (a Pressable; see tests/ringsFoundation.test.mjs).
     const button=view.props.children[0];
-    assert.equal(button.type,'Pressable');
+    assert.equal(button.type,'ListRow');
     assert.equal(button.props.accessibilityLabel,'Open your weekly report');
     button.props.onPress();
   }
@@ -189,7 +192,8 @@ test('Free sheet and PDF exclude injected restricted details and pillar scores w
     'react-native':{...native,Platform:{OS:'ios'}},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
     '../../theme':{colors:{}},'../../lib/analytics':{trackEvent(){}},'../../lib/weeklyReport':api, '../../lib/weeklyReportPresentation':presentation,
     '../../lib/weeklyReportSharing':{shareWeeklyDadHealthReport:async()=>null},
-    './DadScoreCard':{__esModule:true,default:'DadScoreCard'},'./SectionHeader':{__esModule:true,default:'SectionHeader'},
+    // Rings stage 1: the sheet composes the shared UI primitives.
+    '../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
   }).default;
   const view=JSON.stringify(Sheet({visible:true,report,userId:'a'}));
   assert.doesNotMatch(view,/987654|PRIVATE FOCUS/);assert.match(view,/See my full week/);assert.match(view,/"42"/);assert.doesNotMatch(view,/83\.12345|↑ 2 pts|Up 2 points/);
@@ -262,6 +266,7 @@ test('sheet shows loading, distinct empty states and neutral recovery; protectio
     'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},'../../theme':{colors:{}},
     '../../lib/analytics':{trackEvent(){}},'../../lib/weeklyReport':api,'../../lib/weeklyReportPresentation':presentation,
     '../../lib/weeklyReportSharing':{shareWeeklyDadHealthReport:async()=>null},
+    '../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
   }).default;
   const render=props=>JSON.stringify(Sheet({visible:true,userId:'a',report:null,loading:false,empty:false,error:null,...props}));
   assert.match(render({loading:true}),/Preparing weekly report/);
@@ -427,6 +432,7 @@ function renderModelAwareReport(saved) {
     '../../lib/weeklyReportSharing': {
       shareWeeklyDadHealthReport: async () => null,
     },
+    '../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
   }).default;
 
   return JSON.stringify(Sheet({
