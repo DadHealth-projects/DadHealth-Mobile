@@ -1,8 +1,9 @@
-
 import React, { memo } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { Pressable, Text, View } from 'react-native';
 
+import SectionLabel from '../ui/SectionLabel';
+import Surface from '../ui/Surface';
 import { colors } from '../../theme';
 
 type TodayWorkoutCardProps = {
@@ -12,6 +13,7 @@ type TodayWorkoutCardProps = {
   onPress: () => void;
 };
 
+/** This week's free workout, in the Rings Body card pattern (title, detail, round play action). */
 function TodayWorkoutCard({
   title,
   detail,
@@ -23,37 +25,22 @@ function TodayWorkoutCard({
   : 'Explore workouts';
 
   return (
-    <View>
-      <Text className="font-heading-semibold text-lime text-[12px] tracking-label uppercase mb-sm">
-        Today's workout
-      </Text>
-      <View className="border-b border-border pb-lg gap-md">
-        <View className="flex-row gap-md items-start">
-          <View className="h-[44px] w-[44px] rounded-full bg-lime items-center justify-center">
-            <Feather name="activity" size={21} color={colors.dark} />
-          </View>
-          <View className="flex-1 gap-xs">
-            <Text className="font-heading-bold text-white text-[22px] leading-[26px] uppercase">
-              {title}
-            </Text>
-            <Text className="font-body text-white text-[14px] leading-[20px]">
-              {detail}
-            </Text>
-          </View>
-        </View>
-
-        <Pressable
-          onPress={onPress}
-          accessibilityRole="button"
-          accessibilityLabel={actionLabel}
-          className="rounded-button bg-lime py-md items-center active:opacity-90"
-        >
-          <Text className="font-heading-bold text-dark text-[14px] tracking-[1px] uppercase">
-            {actionLabel}
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={actionLabel} accessibilityHint={`${title}. ${detail}`} className="active:opacity-85">
+      <Surface className="flex-row items-center gap-md">
+        <View className="flex-1 gap-xs">
+          <SectionLabel>Today's workout</SectionLabel>
+          <Text className="font-heading text-white text-[24px] leading-[27px] uppercase">
+            {title}
           </Text>
-        </Pressable>
-      </View>
-    </View>
+          <Text className="font-body text-subtle text-[14px] leading-[20px]">
+            {detail}
+          </Text>
+        </View>
+        <View className="h-[52px] w-[52px] items-center justify-center rounded-full bg-lime">
+          <Feather name={hasWorkout ? 'play' : 'arrow-right'} size={22} color={colors.dark} />
+        </View>
+      </Surface>
+    </Pressable>
   );
 }
 
