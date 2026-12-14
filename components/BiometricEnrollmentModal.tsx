@@ -1,5 +1,6 @@
+import ButtonLoadingLine from './ui/ButtonLoadingLine';
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, View, Text, Pressable, ActivityIndicator } from 'react-native';
+import { Alert, Modal, View, Text, Pressable } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
 import { useAuth } from '../contexts/AuthContext';
@@ -9,7 +10,9 @@ import { colors } from '../theme';
 export default function BiometricEnrollmentModal() {
   const { pendingBiometricEnrollment, completeBiometricEnrollment } = useAuth();
   const [label, setLabel] = useState('Biometrics');
-  const [busy, setBusy] = useState(false);
+  const [activeAction, setActiveAction] =
+    useState<'enable' | 'skip' | null>(null);
+  const busy = activeAction !== null;
 
   useEffect(() => {
   let mounted = true;
@@ -32,7 +35,7 @@ export default function BiometricEnrollmentModal() {
   const resolve = async (enable: boolean) => {
   if (busy) return;
 
-  setBusy(true);
+  setActiveAction(enable ? 'enable' : 'skip');
 
   try {
     const result = await completeBiometricEnrollment(enable);
@@ -40,7 +43,7 @@ export default function BiometricEnrollmentModal() {
   } catch {
     Alert.alert(`${label} login`, `${label} login could not be enabled. Please try again.`);
   } finally {
-    setBusy(false);
+    setActiveAction(null);
   }
 };
 
@@ -51,41 +54,43 @@ export default function BiometricEnrollmentModal() {
       animationType="fade"
       onRequestClose={() => resolve(false)}
     >
-      <View className="flex-1 bg-black/70 items-center justify-center px-lg">
-        <View className="w-full rounded-card bg-card border border-border p-lg">
-          <View className="h-[64px] w-[64px] rounded-full bg-lime/10 items-center justify-center self-center mb-md">
+      <View className="flex-1 bg-black/70 items-center justify-center px-[20px]">
+        <View style={{ borderCurve: 'continuous' }} className="w-full rounded-[28px] border border-track bg-surface p-[24px] gap-sm">
+          <View className="h-[64px] w-[64px] rounded-full bg-olive-tint items-center justify-center self-center mb-sm">
             <Feather name="unlock" size={28} color={colors.lime} />
           </View>
 
-          <Text className="font-heading text-white text-[28px] leading-[32px] uppercase text-center">
+          <Text accessibilityRole="header" className="font-heading text-white text-[30px] leading-[33px] uppercase text-center">
             {`Use ${label} to sign in next time?`}
           </Text>
-          <Text className="font-body text-muted-text text-[15px] leading-[22px] text-center mt-sm">
+          <Text className="font-body text-subtle text-[15px] leading-[22px] text-center">
             {`Skip typing your password - unlock Dad Health with ${label}. You can turn this off in Privacy & Security.`}
           </Text>
 
           <Pressable
             onPress={() => resolve(true)}
             disabled={busy}
-            className="bg-lime rounded-button px-lg py-md items-center justify-center mt-lg active:bg-lime-hover active:opacity-90 disabled:opacity-60"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: busy, busy: activeAction === 'enable' }}
+            className="min-h-[48px] bg-lime rounded-full px-lg py-[12px] items-center justify-center mt-md active:opacity-85 disabled:opacity-60"
           >
-            {busy ? (
-              <ActivityIndicator size="small" color={colors.dark} />
-            ) : (
-              <Text className="font-heading-bold text-dark text-[15px] tracking-[1px] uppercase">
-                {`Enable ${label}`}
-              </Text>
-            )}
+            <Text className="font-heading-bold text-dark text-[15px] tracking-[2px] uppercase text-center">
+        {activeAction === 'enable' ? 'Please wait…' : `Enable ${label}`}
+      </Text>
+            {activeAction === 'enable' ? <ButtonLoadingLine color="#101010" /> : null}
           </Pressable>
 
           <Pressable
             onPress={() => resolve(false)}
             disabled={busy}
-            className="px-lg py-md items-center justify-center mt-sm active:opacity-70 disabled:opacity-60"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: busy, busy: activeAction === 'skip' }}
+            className="min-h-[48px] px-lg items-center justify-center active:opacity-70 disabled:opacity-60"
           >
-            <Text className="font-heading-semibold text-muted-text text-[14px] tracking-[0.5px] uppercase">
-              Not Now
+            <Text className="font-heading-bold text-subtle text-[14px] tracking-[1.5px] uppercase">
+              {activeAction === 'skip' ? 'Please wait…' : 'Not Now'}
             </Text>
+            {activeAction === 'skip' ? <ButtonLoadingLine color={colors.textSecondary} /> : null}
           </Pressable>
         </View>
       </View>
