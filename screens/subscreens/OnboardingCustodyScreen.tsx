@@ -174,7 +174,7 @@ export default function OnboardingCustodyScreen({ navigation, route }: Props) {
           <Text className="font-body text-[#F87171] text-[14px] leading-[20px]">{error || progress.error}</Text>
         ) : null}
         <LimeButton
-          label="Continue"
+          label="Continue" loadingLabel="Saving…"
           onPress={handleContinue}
           disabled={!selection || !progress.ready}
           loading={saving}
