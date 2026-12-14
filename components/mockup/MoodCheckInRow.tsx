@@ -18,6 +18,7 @@ type MoodCheckInRowProps = {
   lowestLabel?: string;
 };
 
+/** Rings check-in chips (mockup 04): raised pills, lime when selected. */
 function MoodCheckInRow({
   selectedKey,
   onSelect,
@@ -25,9 +26,10 @@ function MoodCheckInRow({
   lowestLabel,
 }: MoodCheckInRowProps) {
   return (
-    <View className="flex-row gap-[3px]">
+    <View className="flex-row gap-[6px]">
       {MOOD_OPTIONS.map((option) => {
         const selected = option.key === selectedKey;
+        const label = option.key === 'very-low' ? lowestLabel ?? option.label : option.label;
 
         return (
           <Pressable
@@ -35,26 +37,20 @@ function MoodCheckInRow({
             disabled={disabled}
             onPress={() => onSelect(option.key, option.value)}
             accessibilityRole="radio"
-            accessibilityState={{ checked: selected }}
-            accessibilityLabel={option.key === 'very-low' ? lowestLabel ?? option.label : option.label}
-            className={`flex-1 items-center justify-center rounded-[8px] border px-[1px] py-2 ${
-              selected
-                ? 'border-dark bg-dark/10'
-                : 'border-dark/15 bg-transparent'
+            accessibilityState={{ checked: selected, disabled }}
+            accessibilityLabel={label}
+            className={`min-h-[44px] flex-1 items-center justify-center rounded-full px-[4px] ${
+              selected ? 'bg-lime' : 'bg-surface-raised'
             }`}
           >
-            <Text className="text-[18px]">
-              {option.emoji}
-            </Text>
-
             <Text
               numberOfLines={1}
               adjustsFontSizeToFit
-              minimumFontScale={0.85}
-              allowFontScaling={false}
-              className="mt-[2px] text-[10px] font-heading-bold text-dark/60 text-center"
+              minimumFontScale={0.75}
+              maxFontSizeMultiplier={1.3}
+              className={`text-center font-body-semibold text-[14px] ${selected ? 'text-dark' : 'text-subtle'}`}
             >
-              {option.key === 'very-low' ? lowestLabel ?? option.label : option.label}
+              {label}
             </Text>
           </Pressable>
         );
