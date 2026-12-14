@@ -65,6 +65,9 @@ export default function CommunityPostThreadScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const backgroundReadError =
+    error === 'We could not load this conversation. Please try again.' ||
+    error === 'We could not load all Community activity. Please try again.';
 
 const threadKey = `${user?.id ?? 'guest'}:${route.params.postId}`;
 const blockedDuringLoad = useRef('');
@@ -446,7 +449,7 @@ if (!postResult.data) {
     <SafeAreaView edges={['top']} className="flex-1 bg-dark">
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerClassName="px-lg pt-lg pb-xl gap-xl">
         <View className="min-h-[44px] flex-row items-center justify-between">
-          <Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>
+          <Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" className="h-[44px] w-[44px] rounded-full bg-surface-raised border border-track items-center justify-center"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>
           <Text accessibilityRole="header" className="font-heading-bold text-white text-[13px] uppercase">Post</Text>
           {owner ? <Pressable onPress={deletePost} disabled={postActionBusy} accessibilityRole="button" accessibilityLabel="Post options" className="h-[44px] w-[44px] items-center justify-center"><Feather name="more-vertical" size={20} color={colors.text} /></Pressable> : post && !post.removed ? <CommunityActionsMenu target={{ kind: 'post', id: post.id }} /> : <View className="h-[44px] w-[44px]" />}
         </View>
@@ -472,13 +475,16 @@ if (!postResult.data) {
             ) : null}
           </View>
         ) : null}
-        <InlineFormError message={moderationResult?.hidden || isOffline ? null : error} />
-        {error && post ? <Pressable onPress={() => void load(true)} accessibilityRole="button" className="min-h-[40px] justify-center"><Text className="font-heading-bold text-lime text-[11px] uppercase">Try again</Text></Pressable> : null}
+        <InlineFormError message={
+          moderationResult?.hidden || isOffline || (post && backgroundReadError)
+            ? null : error
+        } />
+        {error === 'We couldn’t confirm your community changes yet.' && post ? <Pressable onPress={() => void load(true)} accessibilityRole="button" className="min-h-[40px] justify-center"><Text className="font-heading-bold text-lime text-[11px] uppercase">Try again</Text></Pressable> : null}
         {moderationResult?.hidden ? null :
-        loading ? <View className="h-[240px] bg-white/5" /> : isOffline && !post ? <Text className="font-body text-muted-text text-[14px]">You’re offline. This post isn’t available on this device.</Text> : error && !post ? <View className="gap-md"><Pressable onPress={() => void load()} accessibilityRole="button" className="min-h-[44px] justify-center"><Text className="font-heading-bold text-lime uppercase">Try again</Text></Pressable></View> : post ? <>
-          <View className="border-b border-border pb-md">
+        loading ? <View className="h-[240px] rounded-[24px] bg-surface" /> : isOffline && !post ? <Text className="font-body text-muted-text text-[14px]">You’re offline. This post isn’t available on this device.</Text> : error && !post ? <View className="gap-md"><Pressable onPress={() => void load()} accessibilityRole="button" className="min-h-[44px] justify-center"><Text className="font-heading-bold text-lime uppercase">Try again</Text></Pressable></View> : post ? <>
+          <View className="rounded-[24px] bg-surface" style={{ padding: 18, gap: 14 }}>
   {post.circle_name ? (
-    <Text className="font-heading-bold text-lime text-[11px] tracking-[1.5px] uppercase mb-md">
+    <Text className="font-heading-bold text-lime uppercase" style={{ fontSize: 11, lineHeight: 17, letterSpacing: 1.5 }}>
       {post.circle_name}
     </Text>
   ) : null}
@@ -497,24 +503,24 @@ if (!postResult.data) {
     </View>
 
     {post.tag ? (
-      <Text className="font-heading-bold text-dark bg-lime px-sm py-xs text-[11px] uppercase">
+      <Text className="font-heading-bold text-dark bg-lime rounded-full uppercase" style={{ paddingHorizontal: 10, paddingVertical: 6, fontSize: 10, lineHeight: 15 }}>
         {communityTagLabel(post.tag)}
       </Text>
     ) : null}
   </View>
-            <Text className="font-body text-white text-[16px] leading-[24px] mt-md">{post.content}</Text>
-            <View className="flex-row items-center gap-xl mt-md">
+            <Text className="font-body text-white" style={{ fontSize: 16, lineHeight: 25 }}>{post.content}</Text>
+            <View className="flex-row flex-wrap items-center border-t border-track" style={{ paddingTop: 8, gap: 20 }}>
               <Pressable onPress={() => void togglePostLike()} disabled={postActionBusy || isOffline} accessibilityRole="button" accessibilityState={{ selected: liked, disabled: postActionBusy || isOffline }} accessibilityLabel={liked ? 'Unlike post' : 'Like post'} className="min-h-[44px] flex-row items-center gap-xs"><Feather name="heart" size={18} color={liked ? colors.lime : colors.tertiaryText} /><Text className={`font-heading-bold text-[12px] ${liked ? 'text-lime' : 'text-tertiary-text'}`}>{post.likes_count}</Text></Pressable>
               <View className="min-h-[44px] flex-row items-center gap-xs"><Feather name="message-circle" size={18} color={colors.tertiaryText} /><Text className="font-heading-bold text-tertiary-text text-[12px]">{post.replies_count}</Text></View>
               <Pressable onPress={() => void togglePostSave()} disabled={postActionBusy || isOffline} accessibilityRole="button" accessibilityState={{ selected: saved, disabled: postActionBusy || isOffline }} accessibilityLabel={saved ? 'Unsave post' : 'Save post'} className="min-h-[44px] min-w-[44px] flex-row items-center"><Feather name="bookmark" size={18} color={saved ? colors.lime : colors.tertiaryText} /></Pressable>
             </View>
           </View>
-          <View className="gap-md"><View className="flex-row items-center gap-sm"><Text className="font-heading-bold text-white text-[17px]">Replies</Text><Text className="font-body text-tertiary-text text-[14px]">{post.replies_count}</Text></View>{roots.length === 0 ? <Text className="font-body text-muted-text">No replies yet.</Text> : roots.map((comment) => <View key={comment.id} className="border-b border-border pb-md"><CommentRow comment={comment} owner={comment.user_id === user?.id} busy={respectBusyId === comment.id} onRespect={() => void toggleRespect(comment)} onDelete={() => remove(comment)} onReply={() => { setReplyTo(comment.id); setDraft(''); setComposerError(null); }} />{(replies.get(comment.id) ?? []).map((reply) => <View key={reply.id} className="ml-xl mt-md border-l-2 border-l-lime/30 pl-md"><CommentRow comment={reply} owner={reply.user_id === user?.id} busy={respectBusyId === reply.id} onRespect={() => void toggleRespect(reply)} onDelete={() => remove(reply)} /></View>)}</View>)}</View>
-          {replyTo ? <View className="flex-row items-center justify-between gap-md"><Text className="flex-1 font-body text-muted-text text-[14px] leading-[20px]">Replying to {comments.find((comment) => comment.id === replyTo)?.author}</Text><Pressable disabled={commentUncertain} onPress={() => { setReplyTo(null); setComposerError(null); }} className="min-h-[44px] min-w-[52px] items-center justify-center"><Text className="font-heading-bold text-lime text-[12px] uppercase">Cancel</Text></Pressable></View> : null}
-          <MultilineTextInput value={draft} editable={!commentUncertain} onChangeText={(value) => { setDraft(value); setComposerError(null); }} placeholder={replyTo ? 'Write a reply…' : 'Add a comment…'} placeholderTextColor={colors.tertiaryText} className="min-h-[90px] rounded-button border border-border bg-card p-md font-body text-white" />
+          <View style={{ gap: 16 }}><View className="flex-row items-center" style={{ gap: 10 }}><Text className="font-heading-bold text-white text-[17px]">Replies</Text><Text className="font-body text-tertiary-text text-[14px]">{post.replies_count}</Text></View>{roots.length === 0 ? <Text className="font-body text-muted-text">No replies yet.</Text> : roots.map((comment) => <View key={comment.id} className="rounded-[24px] bg-surface" style={{ padding: 18, gap: 14 }}><CommentRow comment={comment} owner={comment.user_id === user?.id} busy={respectBusyId === comment.id} onRespect={() => void toggleRespect(comment)} onDelete={() => remove(comment)} onReply={() => { setReplyTo(comment.id); setDraft(''); setComposerError(null); }} />{(replies.get(comment.id) ?? []).map((reply) => <View key={reply.id} className="rounded-[14px] bg-surface-raised border-l-2 border-l-lime/30" style={{ marginLeft: 12, marginTop: 12, padding: 12 }}><CommentRow comment={reply} owner={reply.user_id === user?.id} busy={respectBusyId === reply.id} onRespect={() => void toggleRespect(reply)} onDelete={() => remove(reply)} /></View>)}</View>)}</View>
+          {replyTo ? <View className="flex-row items-center justify-between rounded-[16px] bg-surface" style={{ padding: 12, gap: 10 }}><Text className="flex-1 font-body text-muted-text text-[14px] leading-[20px]">Replying to {comments.find((comment) => comment.id === replyTo)?.author}</Text><Pressable disabled={commentUncertain} onPress={() => { setReplyTo(null); setComposerError(null); }} className="min-h-[44px] min-w-[52px] items-center justify-center"><Text className="font-heading-bold text-lime text-[12px] uppercase">Cancel</Text></Pressable></View> : null}
+          <MultilineTextInput value={draft} editable={!commentUncertain} onChangeText={(value) => { setDraft(value); setComposerError(null); }} placeholder={replyTo ? 'Write a reply…' : 'Add a comment…'} placeholderTextColor={colors.tertiaryText} className="rounded-[16px] border border-track bg-surface font-body text-white" style={{ minHeight: 100, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, lineHeight: 22, textAlignVertical: "top" }} />
           <InlineFormError message={isOffline ? null : composerError} />
-          {commentUncertain && !commentSafeToRetry ? <LimeButton label="Check reply status" onPress={() => void checkCommentStatus()} loading={saving} disabled={isOffline} /> : null}
-          <LimeButton label={commentSafeToRetry ? 'Try again' : replyTo ? 'Reply' : 'Post comment'} onPress={() => void submit()} loading={saving} disabled={!draft.trim() || isOffline || (commentUncertain && !commentSafeToRetry)} />
+          {commentUncertain && !commentSafeToRetry ? <LimeButton label="Check reply status" loadingLabel="Checking…" onPress={() => void checkCommentStatus()} loading={saving} disabled={isOffline} /> : null}
+          <LimeButton label={commentSafeToRetry ? 'Try again' : replyTo ? 'Reply' : 'Post comment'} loadingLabel="Please wait…" onPress={() => void submit()} loading={saving} disabled={!draft.trim() || isOffline || (commentUncertain && !commentSafeToRetry)} />
         </> : null}
       </ScrollView>
     </SafeAreaView>
@@ -522,7 +528,7 @@ if (!postResult.data) {
 }
 
 function CommentRow({ comment, owner, busy, onRespect, onDelete, onReply }: { comment: Comment; owner: boolean; busy: boolean; onRespect: () => void; onDelete: () => void; onReply?: () => void }) {
-  return <View className="gap-sm"><View className="flex-row items-center gap-sm"><CommunityAuthorAvatar avatarUrl={comment.avatar_url} initials={comment.author_initials} anonymous={comment.anonymous} size="comment" /><View className="flex-1"><Text className="font-heading-bold text-white text-[12px]">{comment.official ? 'Dad Health' : comment.author}</Text>{comment.official ? <Text className="font-heading-bold text-lime text-[12px] uppercase">Official</Text> : null}<Text className="font-body text-tertiary-text text-[12px] leading-[16px]">{formatRelativeTime(comment.created_at)}</Text></View><CommunityActionsMenu target={{ kind: 'comment', id: comment.id }} own={owner || Boolean(comment.removed)} />{owner ? <Pressable onPress={onDelete} accessibilityRole="button" accessibilityLabel="Delete your reply" className="h-[40px] w-[40px] items-center justify-center"><Feather name="trash-2" size={14} color="#FCA5A5" /></Pressable> : null}</View><Text className="font-body text-tertiary-text text-[14px] leading-[20px]">{comment.content}</Text><View className="flex-row flex-wrap items-center gap-lg"><Pressable onPress={onRespect} disabled={busy} accessibilityRole="button" accessibilityState={{ selected: comment.user_liked, disabled: busy }} className="min-h-[44px] flex-row items-center gap-xs"><Feather name="heart" size={16} color={comment.user_liked ? colors.lime : colors.tertiaryText} /><Text className={`font-heading-bold text-[12px] uppercase ${comment.user_liked ? 'text-lime' : busy ? 'text-white/65' : 'text-tertiary-text'}`}>{comment.likes_count} RESPECT</Text></Pressable>{onReply ? <Pressable onPress={onReply} accessibilityRole="button" className="min-h-[44px] flex-row items-center gap-xs"><Feather name="message-circle" size={16} color={colors.lime} /><Text className="font-heading-bold text-[12px] uppercase text-lime">REPLY</Text></Pressable> : null}</View></View>;
+  return <View style={{ gap: 10 }}><View className="flex-row items-center gap-sm"><CommunityAuthorAvatar avatarUrl={comment.avatar_url} initials={comment.author_initials} anonymous={comment.anonymous} size="comment" /><View className="flex-1"><Text className="font-heading-bold text-white text-[12px]">{comment.official ? 'Dad Health' : comment.author}</Text>{comment.official ? <Text className="font-heading-bold text-lime text-[12px] uppercase">Official</Text> : null}<Text className="font-body text-tertiary-text text-[12px] leading-[16px]">{formatRelativeTime(comment.created_at)}</Text></View><CommunityActionsMenu target={{ kind: 'comment', id: comment.id }} own={owner || Boolean(comment.removed)} />{owner ? <Pressable onPress={onDelete} accessibilityRole="button" accessibilityLabel="Delete your reply" className="h-[40px] w-[40px] items-center justify-center"><Feather name="trash-2" size={14} color="#FCA5A5" /></Pressable> : null}</View><Text className="font-body text-white" style={{ fontSize: 14, lineHeight: 22 }}>{comment.content}</Text><View className="flex-row flex-wrap items-center" style={{ gap: 16 }}><Pressable onPress={onRespect} disabled={busy} accessibilityRole="button" accessibilityState={{ selected: comment.user_liked, disabled: busy }} className="min-h-[44px] flex-row items-center gap-xs"><Feather name="heart" size={16} color={comment.user_liked ? colors.lime : colors.tertiaryText} /><Text className={`font-heading-bold text-[12px] uppercase ${comment.user_liked ? 'text-lime' : busy ? 'text-white/65' : 'text-tertiary-text'}`}>{comment.likes_count} RESPECT</Text></Pressable>{onReply ? <Pressable onPress={onReply} accessibilityRole="button" className="min-h-[44px] flex-row items-center gap-xs"><Feather name="message-circle" size={16} color={colors.lime} /><Text className="font-heading-bold text-[12px] uppercase text-lime">REPLY</Text></Pressable> : null}</View></View>;
 }
 
 function safeInitials(value: unknown) { const text = typeof value === 'string' ? value.trim() : ''; return text && !/^\?+$/.test(text) ? text.slice(0, 2).toUpperCase() : '?'; }

@@ -1,3 +1,4 @@
+import ButtonLoadingLine from '../../components/ui/ButtonLoadingLine';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -43,6 +44,7 @@ export default function CommunityFeedScreen() {
   const initialFocusRef = useRef(true);
   const [activeCircleTab, setActiveCircleTab] = useState<'discussion' | 'about'>('discussion');
   const [message, setMessage] = useState<string | null>(null);
+  const [membershipError, setMembershipError] = useState<string | null>(null);
   const refreshInFlight = useRef(false);
   const circleLoadSequence = useRef(0);
   const membershipContext = useRef(`${circleId ?? ''}:${user?.id ?? ''}`);
@@ -134,13 +136,13 @@ export default function CommunityFeedScreen() {
     if (feed.isOffline) { showOfflineAction('community_update'); return; }
     circleBusyRef.current = true;
     setCircleBusy(true);
-    setCircleError(null);
+    setMembershipError(null);
     try {
       const result = circleJoined
         ? await supabase.from('user_circles').delete().eq('user_id', user.id).eq('circle_id', circleId)
         : await supabase.from('user_circles').insert({ user_id: user.id, circle_id: circleId });
       if (result.error) {
-        setCircleError(`We could not ${circleJoined ? 'leave' : 'join'} this Circle. Please try again.`);
+        setMembershipError(`We could not ${circleJoined ? 'leave' : 'join'} this Circle. Please try again.`);
       } else {
         markDashboardStale(user.id);
         if (!circleJoined) trackEvent('circle_joined', { circle_id: circleId }, user.id);
@@ -149,7 +151,7 @@ export default function CommunityFeedScreen() {
         await loadCircle(true);
       }
     } catch {
-      setCircleError(`We could not ${circleJoined ? 'leave' : 'join'} this Circle. Please try again.`);
+      setMembershipError(`We could not ${circleJoined ? 'leave' : 'join'} this Circle. Please try again.`);
     } finally {
       circleBusyRef.current = false;
       setCircleBusy(false);
@@ -196,14 +198,14 @@ export default function CommunityFeedScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.lime} />}
       >
         {circleId ? <View className="min-h-[44px] flex-row items-center justify-between" accessibilityRole="header">
-          <Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Back to previous screen" className="min-h-[44px] flex-row items-center gap-xs"><Feather name="chevron-left" size={20} color={colors.lime} /><Text className="font-heading-bold text-lime text-[11px] uppercase">Post Thread</Text></Pressable>
-          {circleJoined === true ? <Pressable onPress={toggleCircleMembership} disabled={circleBusy} accessibilityRole="button" accessibilityState={{ selected: true, disabled: circleBusy }} accessibilityLabel={`Leave ${circle?.name ?? 'Circle'}`} className="min-h-[44px] rounded-full border border-lime/50 px-md items-center justify-center"><Text className="font-heading-bold text-[12px] uppercase text-lime">{circleBusy ? 'Saving' : 'Joined ✓'}</Text></Pressable> : <View className="w-[88px]" />}
-        </View> : <AppTopBar leftAccessory={<Pressable onPress={() => navigation.goBack()} accessibilityLabel="Go back" className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />}
+          <Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Back to previous screen" className="h-[44px] w-[44px] rounded-full bg-surface-raised border border-track items-center justify-center"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>
+          {circleJoined === true ? <Pressable onPress={toggleCircleMembership} disabled={circleBusy} accessibilityRole="button" accessibilityState={{ selected: true, disabled: circleBusy, busy: circleBusy }} accessibilityLabel={`Leave ${circle?.name ?? 'Circle'}`} className="rounded-full bg-surface border border-lime/50 items-center justify-center" style={{ minHeight: 44, paddingHorizontal: 18, paddingVertical: 10 }}><Text className="font-heading-bold text-[12px] uppercase text-lime">{circleBusy ? 'Leaving…' : 'Joined ✓'}</Text>{circleBusy ? <ButtonLoadingLine color={colors.lime} /> : null}</Pressable> : <View className="w-[88px]" />}
+        </View> : <AppTopBar leftAccessory={<Pressable onPress={() => navigation.goBack()} accessibilityLabel="Go back" className="h-[44px] w-[44px] rounded-full bg-surface-raised border border-track items-center justify-center"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />}
         {circleId ? circleJoined === true || circleLoading ? (
           <View className="mt-xl gap-md">
-            {circleLoading ? <View className="h-[100px] bg-white/5" /> : circle && circleJoined === true ? <View className="gap-sm">
+            {circleLoading ? <View className="h-[100px] rounded-[24px] bg-surface" /> : circle && circleJoined === true ? <View className="rounded-[24px] bg-surface" style={{ padding: 20, gap: 14 }}>
               <View className="flex-row items-center gap-sm">
-                <View className="h-[42px] w-[42px] rounded-full bg-lime items-center justify-center">
+                <View className="rounded-full bg-lime items-center justify-center" style={{ width: 48, height: 48, flexShrink: 0 }}>
                   <Feather name={dashboardIcon(circle.icon ?? 'community')} size={20} color={colors.dark} />
                 </View>
                 <View className="flex-1">
@@ -216,51 +218,58 @@ export default function CommunityFeedScreen() {
                   {circle.visibility === 'private' ? <Text className="font-heading-bold text-tertiary-text text-[11px] uppercase mt-xs">Private Circle</Text> : null}
                 </View>
               </View>
-              {circle.description ? <Text className="font-body text-muted-text text-[14px] leading-[20px]">{circle.description}</Text> : null}
-              <Text className="font-heading-bold text-tertiary-text text-[12px] uppercase mt-sm">{circle.members_count ?? 0} {circle.members_count === 1 ? 'dad' : 'dads'}</Text>
-              {circleJoined === true ? <Pressable onPress={openComposer} accessibilityRole="button" className="mt-md min-h-[48px] rounded-button bg-lime items-center justify-center active:opacity-80"><Text className="font-heading-bold text-dark text-[12px] uppercase">Create Post</Text></Pressable> : null}
+              {circle.description ? <Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22 }}>{circle.description}</Text> : null}
+              <Text className="font-heading-bold text-tertiary-text uppercase" style={{ fontSize: 12, lineHeight: 18 }}>{circle.members_count ?? 0} {circle.members_count === 1 ? 'dad' : 'dads'}</Text>
+              {circleJoined === true ? <Pressable onPress={openComposer} accessibilityRole="button" className="rounded-[16px] bg-lime items-center justify-center active:opacity-80" style={{ minHeight: 48, padding: 14 }}><Text className="font-heading-bold text-dark text-[12px] uppercase">Create Post</Text></Pressable> : null}
             </View> : null}
           </View>
         ) : null : <View className="mt-xl"><ScreenHero eyebrow="Dad Health Community" headline="Community Conversations" /></View>}
-        <ScreenErrorNotice message={circleError} />
-        {!circleId || circleJoined === true ? <ScreenErrorNotice message={message ?? feed.error} /> : null}
-        {!feed.loading && feed.error && (!circleId || circleJoined === true) ? <Pressable onPress={() => void Promise.all([feed.refresh(), circleId ? loadCircle() : Promise.resolve()])} accessibilityRole="button" className="min-h-[44px] justify-center"><Text className="font-heading-bold text-lime text-[11px] uppercase">Try again</Text></Pressable> : null}
-        {!circleId ? <Pressable onPress={openComposer} accessibilityRole="button" className="min-h-[58px] flex-row items-center gap-md border-y border-border mt-xl px-sm active:opacity-75">
-          <View className="h-[34px] w-[34px] rounded-full bg-lime items-center justify-center"><Feather name="edit-3" size={16} color={colors.dark} /></View>
+        <ScreenErrorNotice message={circleJoined !== true ? circleError : null} />
+        <ScreenErrorNotice message={membershipError} />
+        {!circleId || circleJoined === true ? <ScreenErrorNotice message={message ?? (
+          feed.error === 'We could not load the Community feed. Please try again.' ||
+          feed.error === 'We could not load all Community activity. Please try again.'
+            ? null : feed.error
+        )} /> : null}
+        {!feed.loading && feed.error && feed.error !== 'We could not load the Community feed. Please try again.' && feed.error !== 'We could not load all Community activity. Please try again.' && (!circleId || circleJoined === true) ? <Pressable onPress={() => void Promise.all([feed.refresh(), circleId ? loadCircle() : Promise.resolve()])} accessibilityRole="button" className="min-h-[44px] justify-center"><Text className="font-heading-bold text-lime text-[11px] uppercase">Try again</Text></Pressable> : null}
+        {!circleId ? <Pressable onPress={openComposer} accessibilityRole="button" className="flex-row items-center rounded-[24px] bg-surface border border-track active:opacity-75" style={{ marginTop: 24, minHeight: 72, padding: 16, gap: 14 }}>
+          <View className="rounded-full bg-lime items-center justify-center" style={{ width: 44, height: 44, flexShrink: 0 }}><Feather name="edit-3" size={16} color={colors.dark} /></View>
           <Text className="flex-1 font-body text-muted-text text-[14px]">Start a Post</Text>
           <Feather name="chevron-right" size={18} color={colors.lime} />
         </Pressable> : null}
-        {circleId && circle && circleJoined === true ? <View className="mt-xl flex-row border-b border-border">
-          {(['discussion', 'about'] as const).map((tab) => <Pressable key={tab} onPress={() => setActiveCircleTab(tab)} accessibilityRole="tab" accessibilityState={{ selected: activeCircleTab === tab }} className={`flex-1 min-h-[48px] items-center justify-center border-b-2 ${activeCircleTab === tab ? 'border-lime' : 'border-transparent'}`}><Text className={`font-heading-bold text-[11px] uppercase ${activeCircleTab === tab ? 'text-lime' : 'text-tertiary-text'}`}>{tab}</Text></Pressable>)}
+        {circleId && circle && circleJoined === true ? <View className="flex-row rounded-[16px] bg-surface" style={{ marginTop: 24, padding: 4, gap: 4 }}>
+          {(['discussion', 'about'] as const).map((tab) => <Pressable key={tab} onPress={() => setActiveCircleTab(tab)} accessibilityRole="tab" accessibilityState={{ selected: activeCircleTab === tab }} className={`flex-1 rounded-[12px] items-center justify-center ${activeCircleTab === tab ? 'bg-surface-raised border border-lime/40' : ''}`} style={{ minHeight: 48, padding: 8 }}><Text className={`font-heading-bold text-[11px] uppercase ${activeCircleTab === tab ? 'text-lime' : 'text-tertiary-text'}`}>{tab}</Text></Pressable>)}
         </View> : null}
-        {circleId && circleJoined === true && activeCircleTab === 'about' ? <View className="mt-lg gap-md">
+        {circleId && circleJoined === true && activeCircleTab === 'about' ? <View className="rounded-[24px] bg-surface" style={{ marginTop: 20, padding: 20, gap: 12 }}>
           <Text className="font-heading-bold text-white text-[16px] uppercase">About this Circle</Text>
           {circle?.description ? <Text className="font-body text-muted-text text-[14px] leading-[22px]">{circle.description}</Text> : <Text className="font-body text-muted-text text-[14px]">No Circle description available.</Text>}
           <Text className="font-heading-bold text-tertiary-text text-[12px] uppercase">{circle?.members_count ?? 0} {circle?.members_count === 1 ? 'dad' : 'dads'}</Text>
         </View> : circleId && circleJoined !== true ? <View className="flex-1 items-center justify-center px-md">
           {circleJoined === null ? circleLoading ? <View className="h-[48px]" /> : <Pressable onPress={() => void loadCircle()} accessibilityRole="button" className="min-h-[48px] items-center justify-center"><Text className="font-heading-bold text-lime text-[11px] uppercase">Try again</Text></Pressable>
-              : circle ? <View className="w-full items-center">
+              : circle ? <View className="w-full items-center rounded-[24px] bg-surface" style={{ padding: 20, gap: 12 }}>
                 <Text className="font-heading-bold text-white text-[17px] text-center">This circle is here when you need it.</Text>
                 <Text className="font-body text-muted-text text-[14px] leading-[21px] text-center mt-sm">Join to share experiences, ask questions and hear from dads going through something similar.</Text>
-                <Pressable onPress={user?.id ? () => void changeCircleMembership() : () => navigation.navigate('Login')} disabled={circleBusy} accessibilityRole="button" className="mt-lg min-h-[48px] px-lg items-center justify-center"><Text className="font-heading-bold text-lime text-[12px] uppercase">{circleBusy ? 'Joining' : 'Join Circle'}</Text></Pressable>
+                <Pressable onPress={user?.id ? () => void changeCircleMembership() : () => navigation.navigate('Login')} disabled={circleBusy} accessibilityRole="button" accessibilityState={{ disabled: circleBusy, busy: circleBusy }} className="w-full rounded-[16px] bg-lime items-center justify-center" style={{ minHeight: 48, marginTop: 8, padding: 14 }}><Text className="font-heading-bold text-dark text-[12px] uppercase">{circleBusy ? 'Joining…' : 'Join Circle'}</Text>{circleBusy ? <ButtonLoadingLine color={colors.dark} /> : null}</Pressable>
               </View> : null
           }
-        </View> : <View className="mt-lg">
-            {feed.loading || refreshing ? [0, 1, 2].map((item) => <View key={item} className="h-[170px] border-b border-border bg-white/[0.02]" />)
+        </View> : <View style={{ marginTop: 20, gap: 16 }}>
+            {feed.loading || refreshing ? [0, 1, 2].map((item) => <View key={item} className="h-[170px] rounded-[24px] bg-surface" />)
               : feed.isOffline && feed.posts.length === 0 ? <Text className="font-body text-muted-text text-[14px]">You’re offline. Circle posts need an internet connection.</Text>
-                : feed.posts.length === 0 ? <Text className="font-body text-muted-text text-[14px]">No posts yet. Be the first to share.</Text>
+                : feed.posts.length === 0 ? (
+                  feed.error ? null : <Text className="font-body text-muted-text text-[14px]">No posts yet. Be the first to share.</Text>
+                )
                   : feed.posts.map((post) => <InteractiveFeedPost key={post.id} post={post} showCircleName={!circleId} liked={feed.likedIds.has(post.id)} saved={feed.savedIds.has(post.id)} owner={Boolean(user?.id && (post.user_id === user.id || feed.anonymousOwnedIds.has(post.id)))} busy={feed.busyId === post.id || feed.likeBusyIds.has(post.id)} onLike={() => runUpdate(() => feed.toggleLike(post.id))} onSave={() => runUpdate(() => feed.toggleSave(post.id))} onThread={() => openThread(post.id)} onDelete={() => runUpdate(() => feed.deletePost(post.id))} />)}
-          {(!circleId || activeCircleTab === 'discussion') && (circleId ? circleJoined === true : true) && feed.hasMore ? <View className="min-h-[48px] items-center justify-center border-y border-border mt-md">
-            {feed.loadingMore ? <ActivityIndicator color={colors.lime} size="small" /> : feed.paginationError ? <View className="flex-row items-center gap-md"><Text className="font-body text-muted-text text-[14px] leading-[20px]">{feed.paginationError}</Text><Pressable onPress={() => void feed.loadMore()} disabled={feed.isOffline} accessibilityRole="button"><Text className="font-heading-bold text-lime text-[12px] uppercase">Retry</Text></Pressable></View> : null}
+          {(!circleId || activeCircleTab === 'discussion') && (circleId ? circleJoined === true : true) && feed.hasMore && feed.loadingMore ? <View className="items-center justify-center rounded-[16px] bg-surface" style={{ minHeight: 48, marginTop: 8, padding: 12 }}>
+            {feed.loadingMore ? <ActivityIndicator color={colors.lime} size="small" /> : null}
           </View> : null}
         </View>}
       </ScrollView>
       <Modal visible={leaveConfirmationOpen} transparent animationType="fade" onRequestClose={() => setLeaveConfirmationOpen(false)}>
         <View className="flex-1 justify-center bg-black/75 px-lg">
-          <View className="rounded-card border border-lime/25 bg-dark p-lg">
+          <View className="rounded-[24px] border border-track bg-surface" style={{ padding: 24, gap: 14 }}>
             <Text className="font-heading text-white text-[22px] uppercase">Leave this circle?</Text>
             <Text className="font-body text-muted-text text-[14px] leading-[21px] mt-sm">You can always come back. Leaving means you won't see this circle's conversations here until you join again.</Text>
-            <View className="flex-row gap-sm mt-lg">
+            <View className="flex-row" style={{ gap: 12, marginTop: 8 }}>
               <Pressable onPress={() => setLeaveConfirmationOpen(false)} accessibilityRole="button" className="min-h-[48px] flex-1 rounded-button border border-border items-center justify-center"><Text className="font-heading-bold text-white text-[12px] uppercase">Stay</Text></Pressable>
               <Pressable onPress={() => { setLeaveConfirmationOpen(false); void changeCircleMembership(); }} disabled={circleBusy} accessibilityRole="button" className="min-h-[48px] flex-1 rounded-button bg-lime items-center justify-center"><Text className="font-heading-bold text-dark text-[12px] uppercase">{circleBusy ? 'Leaving' : 'Leave Circle'}</Text></Pressable>
             </View>
