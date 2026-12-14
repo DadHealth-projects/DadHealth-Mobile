@@ -1,63 +1,146 @@
 import React from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { RefreshControl, Text, View } from 'react-native';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
-import AppTopBar from '../../components/AppTopBar';
-import SectionHeader from '../../components/dashboard/SectionHeader';
-import ScreenHero from '../../components/mockup/ScreenHero';
-import DailyHealthBreakdown from '../../components/DailyHealthBreakdown';
-import LimeButton from '../../components/LimeButton';
+import DailyHealthBreakdown, { dayLabel, formatSleepDuration, sourceLabel } from '../../components/DailyHealthBreakdown';
+import PillButton from '../../components/ui/PillButton';
+import InlineFormError from '../../components/InlineFormError';
+import StackHeader from '../../components/ui/StackHeader';
+import StackScreen from '../../components/ui/StackScreen';
+import Surface from '../../components/ui/Surface';
 import { useAuth } from '../../contexts/AuthContext';
 import { useDailyHealthBreakdown } from '../../hooks/useDailyHealthBreakdown';
+import type { DailyHealthBreakdown as DailyRow } from '../../lib/dailyHealthBreakdown';
 import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { colors } from '../../theme';
+
+const NATIVE_SOURCES = ['apple_health', 'health_connect'];
+const BAR_HEIGHT = 56;
+
+type Metric = {
+  key: 'sleep' | 'steps' | 'exercise';
+  label: string;
+  icon: React.ReactNode;
+  /** Genuine value for one day; null means not recorded (never coerced to 0). */
+  read: (row: DailyRow) => number | null;
+  format: (row: DailyRow) => string;
+};
+
+const METRICS: Metric[] = [
+  {
+    key: 'sleep', label: 'Sleep', icon: <Feather name="moon" size={20} color={colors.lime} />,
+    read: row => row.sleep_hours, format: row => formatSleepDuration(row.sleep_hours),
+  },
+  {
+    key: 'steps', label: 'Steps', icon: <MaterialCommunityIcons name="shoe-print" size={20} color={colors.lime} />,
+    read: row => row.steps, format: row => (row.steps == null ? '—' : row.steps.toLocaleString()),
+  },
+  {
+    key: 'exercise', label: 'Exercise', icon: <Feather name="activity" size={20} color={colors.lime} />,
+    read: row => row.effective_minutes, format: row => `${row.effective_minutes} min`,
+  },
+];
+
+/** Seven-day strip from the real rows, oldest to newest; the newest day is lime. */
+function WeekBars({ rows, metric }: { rows: DailyRow[]; metric: Metric }) {
+  const days = [...rows].slice(0, 7).reverse();
+  const max = Math.max(0, ...days.map(row => metric.read(row) ?? 0));
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${metric.label}, last ${days.length} days: ${days.map(row => `${dayLabel(row.activity_date, true)} ${metric.read(row) == null ? 'not recorded' : metric.format(row)}`).join(', ')}`}
+      className="flex-row items-end gap-[8px]"
+      style={{ height: BAR_HEIGHT }}
+    >
+      {days.map((row, index) => {
+        const value = metric.read(row);
+        const latest = index === days.length - 1;
+        const height = value == null || max === 0 ? 4 : Math.max(10, Math.round((value / max) * BAR_HEIGHT));
+        return (
+          <View
+            key={row.activity_date}
+            style={{ height, borderCurve: 'continuous' }}
+            className={`flex-1 rounded-[8px] ${value == null ? 'bg-track' : latest ? 'bg-lime' : 'bg-olive-tint'}`}
+          />
+        );
+      })}
+    </View>
+  );
+}
 
 export default function DailyHealthDataScreen() {
   const { user } = useAuth();
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const healthBreakdown = useDailyHealthBreakdown(user?.id);
-  return <SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-dark">
-    <ScrollView contentContainerClassName="px-lg pt-lg pb-xl gap-lg"
+  const latest = healthBreakdown.rows[0];
+  const nativeSource = latest
+    ? [latest.sleep_source, latest.steps_source, latest.imported_source].find(source => source && NATIVE_SOURCES.includes(source))
+    : undefined;
+
+  return (
+    <StackScreen
       refreshControl={user ? <RefreshControl refreshing={healthBreakdown.refreshing}
-        onRefresh={() => void healthBreakdown.syncAndRefresh()} tintColor={colors.lime} /> : undefined}>
-      <AppTopBar leftAccessory={<Pressable onPress={() => navigation.goBack()}
-        accessibilityRole="button" accessibilityLabel="Go back"
-        className="h-[48px] w-[48px] rounded-full border border-border items-center justify-center">
-        <Feather name="chevron-left" size={20} color={colors.text} />
-      </Pressable>} />
-      <ScreenHero headline="Daily Health Data" />
-      <View className="gap-sm border-b border-border pb-lg">
-        <SectionHeader title="Daily steps" />
-        {user ? (
-          <View className="flex-row items-center justify-between gap-md py-sm">
-            <View className="flex-1 gap-xs">
-              <Text className="font-heading-bold text-lime text-[32px]">
-                {healthBreakdown.rows[0]?.steps == null
-                  ? 'Not recorded'
-                  : healthBreakdown.rows[0].steps.toLocaleString()}
-              </Text>
-              <Text className="font-body text-muted-text text-[13px]">
-                {healthBreakdown.isOffline
-                  ? 'Last available step total'
-                  : 'Latest daily step total'}
-              </Text>
-            </View>
-            <Feather name="activity" size={28} color={colors.lime} />
-          </View>
-        ) : null}
-        <LimeButton
-          label={user ? 'Log / Edit Steps' : 'Log in to save steps'}
-          onPress={() => {
-            if (user) navigation.navigate('ManualSteps');
-            else navigation.navigate('Login');
-          }}
+        onRefresh={() => void healthBreakdown.syncAndRefresh()} tintColor={colors.lime} /> : undefined}
+      header={
+        <StackHeader
+          title="What's feeding your score"
+          meta={nativeSource ? sourceLabel(nativeSource) : undefined}
+          onBack={() => navigation.goBack()}
         />
+      }
+    >
+      {user ? <InlineFormError message={healthBreakdown.syncError} /> : null}
+
+      {user && latest ? METRICS.map(metric => (
+        <Surface key={metric.key} className="gap-md">
+          <View className="flex-row items-center gap-sm">
+            {metric.icon}
+            <Text className="flex-1 font-heading-bold text-white text-[15px] tracking-[2px] uppercase">{metric.label}</Text>
+            <Text className="font-body text-subtle text-[14px]">Feeds Body</Text>
+          </View>
+          <View className="flex-row flex-wrap items-baseline gap-x-md">
+            <Text selectable className="font-heading text-white text-[44px] leading-[48px]">
+              {metric.read(latest) == null ? '—' : metric.format(latest)}
+            </Text>
+            <Text className="font-body text-subtle text-[15px]">
+              {metric.read(latest) == null ? `Not recorded · ${dayLabel(latest.activity_date, true)}` : dayLabel(latest.activity_date, true)}
+            </Text>
+          </View>
+          <WeekBars rows={healthBreakdown.rows} metric={metric} />
+          {metric.key === 'steps' ? (
+            <PillButton
+              variant="secondary"
+              label="Log / Edit Steps"
+              onPress={() => navigation.navigate('ManualSteps')}
+            />
+          ) : null}
+        </Surface>
+      )) : null}
+
+      {user ? (
+        <>
+          {!latest ? (
+            <PillButton
+              variant="secondary"
+              label="Log / Edit Steps"
+              onPress={() => navigation.navigate('ManualSteps')}
+            />
+          ) : null}
+          <DailyHealthBreakdown key={user.id} rows={healthBreakdown.rows}
+            loading={healthBreakdown.loading}
+            error={healthBreakdown.error}
+            isOffline={healthBreakdown.isOffline} />
+        </>
+      ) : (
+        <PillButton label="Log in to view your data" onPress={() => navigation.navigate('Login')} />
+      )}
+
+      <View style={{ borderCurve: 'continuous', padding: 20, rowGap: 8 }} className="rounded-[24px] bg-surface border border-track">
+        <Text className="font-heading-bold text-white text-[15px] tracking-[2px] uppercase">Your check-ins</Text>
+        <Text className="font-body text-subtle text-[15px] leading-[21px]">
+          Your Mind, Body and Bond answers count towards your score too.
+        </Text>
       </View>
-      {user ? <DailyHealthBreakdown key={user.id} rows={healthBreakdown.rows}
-        loading={healthBreakdown.loading} error={healthBreakdown.error} isOffline={healthBreakdown.isOffline}
-        onRetry={() => void healthBreakdown.refresh()} />
-        : <LimeButton label="Log in to view your data" onPress={() => navigation.navigate('Login')} />}
-    </ScrollView>
-  </SafeAreaView>;
+    </StackScreen>
+  );
 }

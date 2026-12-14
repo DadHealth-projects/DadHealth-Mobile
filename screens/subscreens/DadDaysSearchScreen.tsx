@@ -1,3 +1,4 @@
+import ButtonLoadingLine from '../../components/ui/ButtonLoadingLine';
 import { webUrl } from '../../lib/webUrl';
 import { FormScrollView as ScrollView } from '../../components/FormKeyboard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -391,27 +392,27 @@ const isActivitySaved = (result: SearchResult) =>
     <>
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.dark }}>
       <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerClassName="px-lg pt-lg pb-xl gap-xl">
-        <AppTopBar leftAccessory={<Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
+        <AppTopBar leftAccessory={<Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
         <ScreenHero eyebrow="Dad Days" headline={'Find your\nnext day out'} sub="Search nearby activities by age, budget and distance." />
 
         {!user ? <LimeButton label="Log in to search" onPress={() => navigation.navigate('Login')} /> : (
-          <View className="gap-xl">
-            <View className="gap-md">
-              <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Location</Text>
+          <View style={{ gap: 24 }}>
+            <View className="rounded-[24px] bg-surface" style={{ padding: 16, gap: 14 }}>
+              <Text className="font-heading-bold text-lime tracking-label uppercase" style={{ fontSize: 13, lineHeight: 19 }}>Location</Text>
               <Pressable onPress={() => void useLocation()} disabled={locating} accessibilityRole="button" accessibilityState={{ busy: locating }} className="min-h-[48px] flex-row items-center justify-center gap-sm rounded-button bg-lime px-lg active:opacity-80 disabled:opacity-60"><Feather name="crosshair" size={17} color={colors.dark} /><Text className="font-heading-bold text-dark text-[14px] uppercase">{locating ? 'Getting location...' : 'Use my location'}</Text></Pressable>
-              <View className="flex-row gap-sm"><TextInput value={postcodeInput} onChangeText={(value) => { setPostcodeInput(value); setLocationError(null); }} autoCapitalize="characters" placeholder="e.g. SW1A 1AA" placeholderTextColor={colors.tertiaryText} returnKeyType="search" onSubmitEditing={() => { Keyboard.dismiss(); void usePostcode(); }} className="flex-1 min-h-[48px] rounded-button border border-border bg-card px-md text-white font-body" /><Pressable onPress={() => void usePostcode()} className="min-h-[48px] px-lg rounded-button border border-white/25 items-center justify-center"><Text className="font-heading-bold text-white text-[12px] uppercase">Use</Text></Pressable></View>
+              <View className="flex-row" style={{ gap: 10 }}><TextInput value={postcodeInput} onChangeText={(value) => { setPostcodeInput(value); setLocationError(null); }} autoCapitalize="characters" placeholder="e.g. SW1A 1AA" placeholderTextColor={colors.tertiaryText} returnKeyType="search" onSubmitEditing={() => { Keyboard.dismiss(); void usePostcode(); }} className="flex-1 rounded-[16px] border border-track bg-surface-raised text-white font-body" style={{ minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14 }} /><Pressable onPress={() => void usePostcode()} className="rounded-[16px] bg-surface-raised border border-track items-center justify-center" style={{ minHeight: 52, paddingHorizontal: 20 }}><Text className="font-heading-bold text-white text-[12px] uppercase">Use</Text></Pressable></View>
               <InlineFormError message={isOffline ? null : locationError} />
-              <View className="flex-row items-center gap-sm"><Feather name={coords ? 'check-circle' : 'map-pin'} size={15} color={coords ? colors.lime : colors.tertiaryText} /><Text className="font-body text-muted-text text-[14px]">{locationLabel}</Text></View>
+              <View className="flex-row items-center gap-sm"><Feather name={coords ? 'check-circle' : 'map-pin'} size={15} color={coords ? colors.lime : colors.tertiaryText} /><Text className="flex-1 font-body text-muted-text" style={{ fontSize: 14, lineHeight: 21 }}>{locationLabel}</Text></View>
             </View>
-            <View className="gap-md">
-              <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Search filters</Text>
-              <View className="flex-row flex-wrap gap-sm">
+            <View className="rounded-[24px] bg-surface" style={{ padding: 16, gap: 14 }}>
+              <Text className="font-heading-bold text-lime tracking-label uppercase" style={{ fontSize: 13, lineHeight: 19 }}>Search filters</Text>
+              <View className="flex-row flex-wrap" style={{ gap: 10 }}>
                 {QUICK_FILTERS.map((filter) => {
                   const selected = quickFilters.includes(filter.value);
-                  return <Pressable key={filter.value} onPress={() => { setQuickFilters((current) => selected ? current.filter((value) => value !== filter.value) : [...current, filter.value]); if (filter.value === 'under_20' && !selected) setBudget('under_20'); }} accessibilityRole="button" accessibilityState={{ selected }} className={`rounded-full border px-md py-sm ${selected ? 'border-lime bg-lime/10' : 'border-border'}`}><Text className={`font-heading-bold text-[10px] uppercase ${selected ? 'text-lime' : 'text-muted-text'}`}>{filter.label}</Text></Pressable>;
+                  return <Pressable key={filter.value} onPress={() => { setQuickFilters((current) => selected ? current.filter((value) => value !== filter.value) : [...current, filter.value]); if (filter.value === 'under_20' && !selected) setBudget('under_20'); }} accessibilityRole="button" accessibilityState={{ selected }} className={`rounded-full border ${selected ? 'border-lime bg-lime/10' : 'border-track bg-surface-raised'}`} style={{ minHeight: 40, paddingHorizontal: 12, paddingVertical: 10, justifyContent: 'center' }}><Text className={`font-heading-bold uppercase ${selected ? 'text-lime' : 'text-muted-text'}`} style={{ fontSize: 11, lineHeight: 16 }}>{filter.label}</Text></Pressable>;
                 })}
               </View>
-              <View className="flex-row border-y border-border">
+              <View className="flex-row rounded-[16px] bg-surface-raised" style={{ paddingVertical: 4 }}>
                 <DropdownTrigger icon="credit-card" label="Budget" value={BUDGETS.find((item) => item.value === budget)?.label ?? 'Free'} open={openFilter === 'budget'} onPress={() => setOpenFilter((current) => current === 'budget' ? null : 'budget')} />
                 <DropdownTrigger icon="navigation" label="Radius" value={RADII.find((item) => item.value === radius)?.label ?? '20 mi'} open={openFilter === 'radius'} onPress={() => setOpenFilter((current) => current === 'radius' ? null : 'radius')} divided />
                 <DropdownTrigger icon="users" label="Child age" value={AGES.find((item) => item.value === childAge)?.label ?? 'Select age'} open={openFilter === 'age'} onPress={() => setOpenFilter((current) => current === 'age' ? null : 'age')} divided />
@@ -428,14 +429,14 @@ const isActivitySaved = (result: SearchResult) =>
             {limitReached ? (
               /* The existing Free counter remains visible after the limit. */
               <>
-                <LimeButton label="Search for Dad Days" onPress={() => void search()} loading={searching} />
+                <LimeButton label="Search for Dad Days" loadingLabel="Searching…" onPress={() => void search()} loading={searching} />
                 <Text className="font-body text-tertiary-text text-[14px] leading-[20px] text-center">
                   {searchesUsedLabel}
                 </Text>
               </>
             ) : (
               <>
-                <LimeButton label="Search for Dad Days" onPress={() => void search()} loading={searching} />
+                <LimeButton label="Search for Dad Days" loadingLabel="Searching…" onPress={() => void search()} loading={searching} />
                 {/* Keep the existing Free usage counter while searches remain. */}
                 {allowanceVisible && !isPro && dadDaysAccess !== true ? (
                   <Text className="font-body text-tertiary-text text-[14px] leading-[20px] text-center">
@@ -449,7 +450,7 @@ const isActivitySaved = (result: SearchResult) =>
                 onPress={() => setSavedActivitiesOpen(true)}
                 accessibilityRole="button"
                 accessibilityLabel="Open Saved Activities"
-                className="flex-row items-center gap-md border-b border-border py-md"
+                className="flex-row items-center rounded-[24px] bg-surface" style={{ padding: 16, gap: 14 }}
               >
                 <Feather name="bookmark" size={23} color={colors.lime} />
 
@@ -457,7 +458,7 @@ const isActivitySaved = (result: SearchResult) =>
                   <Text className="font-heading-bold text-white text-[16px] uppercase">
                     Saved Activities
                   </Text>
-                  <Text className="font-body text-muted-text text-[14px] leading-[18px] mt-xs">
+                  <Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22, marginTop: 6 }}>
                     View your saved Dad Days
                   </Text>
                 </View>
@@ -470,7 +471,7 @@ const isActivitySaved = (result: SearchResult) =>
 
         {resultsOwner.current === user?.id && results.length > 0 ? <View
           key={resultsVersion}
-          className="gap-md border-t border-border pt-xl"
+          style={{ gap: 16, paddingTop: 20 }}
           onLayout={({ nativeEvent }) => {
             if (!revealResults.current) return;
             revealResults.current = false;
@@ -479,7 +480,7 @@ const isActivitySaved = (result: SearchResult) =>
               animated: true,
             });
           }}
-        ><Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Activities found ({results.length})</Text><FeaturedResult result={results[0]} saving={savingName === results[0].name} saved={isActivitySaved(results[0])} error={!isOffline && saveError?.name === results[0].name ? saveError.message : null} onOpen={() => openResultWebsite(results[0].websiteUrl)} onSave={() => void save(results[0])} /><View className="gap-md">{results.slice(1).map((result) => <ResultRow key={result.name} result={result} saving={savingName === result.name} saved={isActivitySaved(result)} error={!isOffline && saveError?.name === result.name ? saveError.message : null} onOpen={() => openResultWebsite(result.websiteUrl)} onSave={() => void save(result)} />)}</View></View> : null}
+        ><Text className="font-heading-bold text-lime tracking-label uppercase" style={{ fontSize: 13, lineHeight: 19 }}>Activities found ({results.length})</Text><FeaturedResult result={results[0]} saving={savingName === results[0].name} saved={isActivitySaved(results[0])} error={!isOffline && saveError?.name === results[0].name ? saveError.message : null} onOpen={() => openResultWebsite(results[0].websiteUrl)} onSave={() => void save(results[0])} /><View style={{ gap: 14 }}>{results.slice(1).map((result) => <ResultRow key={result.name} result={result} saving={savingName === result.name} saved={isActivitySaved(result)} error={!isOffline && saveError?.name === result.name ? saveError.message : null} onOpen={() => openResultWebsite(result.websiteUrl)} onSave={() => void save(result)} />)}</View></View> : null}
       </ScrollView>
     </SafeAreaView>
     <Modal
@@ -495,7 +496,7 @@ const isActivitySaved = (result: SearchResult) =>
         >
           <View className="flex-row items-center justify-between border-b border-border px-lg py-md">
             <View className="flex-1">
-              <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">
+              <Text className="font-heading-bold text-lime tracking-label uppercase" style={{ fontSize: 13, lineHeight: 19 }}>
                 Dad Days
               </Text>
               <Text className="font-heading-bold text-white text-[22px] uppercase mt-xs">
@@ -508,7 +509,7 @@ const isActivitySaved = (result: SearchResult) =>
               accessibilityRole="button"
               accessibilityLabel="Close Saved Activities"
               hitSlop={12}
-              className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"
+              className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center"
             >
               <Feather name="x" size={20} color={colors.text} />
             </Pressable>
@@ -521,11 +522,11 @@ const isActivitySaved = (result: SearchResult) =>
               paddingBottom: 40,
             }}
           >
-            <View className="gap-md">
+            <View style={{ gap: 14 }}>
               {dashboardLoading && !savedActivitiesReady ? (
-                <View className="gap-md">
+                <View style={{ gap: 14 }}>
                   {[0, 1, 2].map(index => (
-                    <View key={index} className="gap-sm border-b border-border pb-md">
+                    <View key={index} style={{ gap: 14, marginBottom: 4 }}>
                       <SkeletonBlock width="75%" height={20} />
                       <SkeletonBlock height={14} />
                       <SkeletonBlock width="55%" height={14} />
@@ -566,7 +567,7 @@ const isActivitySaved = (result: SearchResult) =>
                     onOpen={() => savedActivities[0].booking_url && openResultWebsite(savedActivities[0].booking_url)}
                     onRemove={() => void removeSavedActivity(savedActivities[0])}
                   />
-                  <View className="gap-md">
+                  <View style={{ gap: 14 }}>
                     {savedActivities.slice(1).map((activity) => (
                       <ResultRow
                         key={activity.id}
@@ -593,11 +594,11 @@ const isActivitySaved = (result: SearchResult) =>
 }
 
 function DropdownTrigger({ icon, label, value, divided = false, open, onPress }: { icon: keyof typeof Feather.glyphMap; label: string; value: string; divided?: boolean; open: boolean; onPress: () => void }) {
-  return <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: open }} className={`flex-1 min-w-0 px-sm py-md active:opacity-75 ${divided ? 'border-l border-border' : ''}`}><View className="flex-row items-center gap-xs"><Feather name={icon} size={14} color={colors.lime} /><Text className="font-heading-bold text-tertiary-text text-[9px] uppercase">{label}</Text></View><View className="flex-row items-center gap-xs mt-xs"><Text numberOfLines={1} adjustsFontSizeToFit className="font-heading-bold text-white text-[12px] uppercase flex-1">{value}</Text><Feather name={open ? 'chevron-up' : 'chevron-down'} size={15} color={colors.lime} /></View></Pressable>;
+  return <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: open }} className={`flex-1 min-w-0 active:opacity-75 ${divided ? 'border-l border-border' : ''}`} style={{ minHeight: 68, paddingHorizontal: 8, paddingVertical: 12, gap: 6 }}><View className="flex-row items-center gap-xs"><Feather name={icon} size={14} color={colors.lime} /><Text className="font-heading-bold text-tertiary-text text-[9px] uppercase">{label}</Text></View><View className="flex-row items-center gap-xs mt-xs"><Text className="font-heading-bold text-white uppercase flex-1" style={{ fontSize: 12, lineHeight: 17 }}>{value}</Text><Feather name={open ? 'chevron-up' : 'chevron-down'} size={15} color={colors.lime} /></View></Pressable>;
 }
 
 function DropdownOptions<T extends string>({ options, value, onChange }: { options: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
-  return <View className="border-b border-border">{options.map((option, index) => { const selected = option.value === value; return <Pressable key={option.value} onPress={() => onChange(option.value)} accessibilityRole="button" accessibilityState={{ selected }} className={`min-h-[44px] flex-row items-center justify-between px-sm active:opacity-75 ${index > 0 ? 'border-t border-border' : ''} ${selected ? 'bg-lime/10' : ''}`}><Text className={`font-heading-bold text-[13px] uppercase ${selected ? 'text-lime' : 'text-white'}`}>{option.label}</Text>{selected ? <Feather name="check" size={17} color={colors.lime} /> : null}</Pressable>; })}</View>;
+  return <View className="rounded-[16px] bg-surface-raised overflow-hidden" style={{ padding: 8 }}>{options.map((option, index) => { const selected = option.value === value; return <Pressable key={option.value} onPress={() => onChange(option.value)} accessibilityRole="button" accessibilityState={{ selected }} className={`flex-row items-center justify-between rounded-[10px] active:opacity-75 ${index > 0 ? 'border-t border-border' : ''} ${selected ? 'bg-lime/10' : ''}`} style={{ minHeight: 48, paddingHorizontal: 12, paddingVertical: 10, gap: 10 }}><Text className={`font-heading-bold text-[13px] uppercase ${selected ? 'text-lime' : 'text-white'}`}>{option.label}</Text>{selected ? <Feather name="check" size={17} color={colors.lime} /> : null}</Pressable>; })}</View>;
 }
 
 function openSecureWebsite(value: string) {
@@ -624,7 +625,7 @@ type ResultCardProps = {
 
 function ResultRow({ result, saving, saved, savedView = false, removing = false, error, onOpen, onSave, onRemove }: ResultCardProps) {
   return (
-    <View className="rounded-button border border-border bg-card p-md gap-md">
+    <View className="rounded-[24px] bg-surface border border-track" style={{ padding: 18, gap: 14 }}>
       <View className="flex-row items-start justify-between gap-sm">
         <Text className="flex-1 font-heading-bold text-white text-[17px] uppercase">
           {result.name}
@@ -637,12 +638,12 @@ function ResultRow({ result, saving, saved, savedView = false, removing = false,
       </View>
 
       {(!savedView || result.description) ? (
-        <Text className="font-body text-muted-text text-[14px] leading-[20px]">
+        <Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22 }}>
           {result.description ?? ''}
         </Text>
       ) : null}
 
-      <View className="flex-row flex-wrap gap-sm">
+      <View className="flex-row flex-wrap" style={{ gap: 10 }}>
         {!savedView || (typeof result.distanceMiles === 'number' && Number.isFinite(result.distanceMiles)) ? (
           <Meta icon="navigation" text={`${typeof result.distanceMiles === 'number' ? result.distanceMiles.toFixed(1) : ''} miles`} />
         ) : null}
@@ -651,14 +652,14 @@ function ResultRow({ result, saving, saved, savedView = false, removing = false,
       </View>
 
       {(!savedView || result.address) ? (
-        <Text className="font-body text-tertiary-text text-[14px] leading-[20px]">
+        <Text className="font-body text-tertiary-text" style={{ fontSize: 14, lineHeight: 22 }}>
           {result.address ?? ''}
         </Text>
       ) : null}
 
       <InlineFormError message={error} />
 
-      <View className="flex-row gap-sm">
+      <View className="flex-row" style={{ gap: 10 }}>
         {!savedView || result.websiteUrl ? (
           <Pressable onPress={onOpen} className="flex-1 min-h-[44px] rounded-button bg-lime items-center justify-center">
             <Text className="font-heading-bold text-dark text-[11px] uppercase">
@@ -672,22 +673,27 @@ function ResultRow({ result, saving, saved, savedView = false, removing = false,
             onPress={onRemove}
             disabled={removing}
             accessibilityRole="button"
-            accessibilityLabel="Remove from Saved"
+            accessibilityLabel={removing ? 'Removing from saved' : 'Remove from Saved'}
+            accessibilityState={{ disabled: removing, busy: removing }}
             className={`min-h-[44px] rounded-button border border-lime items-center justify-center disabled:opacity-50 ${savedView && !result.websiteUrl ? 'w-full' : 'flex-1'}`}
           >
             <Text className="font-heading-bold text-lime text-[11px] uppercase">
-              {removing ? 'Removing...' : 'Remove from Saved'}
+              {removing ? 'Removing…' : 'Remove from Saved'}
             </Text>
+          {removing ? <ButtonLoadingLine color={colors.lime} /> : null}
           </Pressable>
         ) : (
           <Pressable
             onPress={onSave}
             disabled={saving || saved}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: saving || saved, busy: saving }}
             className="flex-1 min-h-[44px] rounded-button border border-lime items-center justify-center disabled:opacity-50"
           >
             <Text className="font-heading-bold text-lime text-[11px] uppercase">
-              {saved ? 'Saved' : saving ? 'Saving' : 'Save to list'}
+              {saved ? 'Saved' : saving ? 'Saving…' : 'Save to list'}
             </Text>
+          {saving && !saved ? <ButtonLoadingLine color={colors.lime} /> : null}
           </Pressable>
         )}
       </View>
@@ -697,7 +703,7 @@ function ResultRow({ result, saving, saved, savedView = false, removing = false,
 
 function FeaturedResult({ result, saving, saved, savedView = false, removing = false, error, onOpen, onSave, onRemove }: ResultCardProps) {
   return (
-    <View className="rounded-button border border-lime/50 bg-lime/[0.06] p-md gap-md">
+    <View className="rounded-[24px] border border-lime/50 bg-surface" style={{ padding: 18, gap: 14 }}>
       <View className="flex-row items-center justify-between gap-sm">
         <Text className="font-heading-bold text-lime text-[10px] tracking-label uppercase">
           Featured family day
@@ -714,12 +720,12 @@ function FeaturedResult({ result, saving, saved, savedView = false, removing = f
       </Text>
 
       {(!savedView || result.description) ? (
-        <Text className="font-body text-muted-text text-[14px] leading-[20px]">
+        <Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22 }}>
           {result.description ?? ''}
         </Text>
       ) : null}
 
-      <View className="flex-row flex-wrap gap-sm">
+      <View className="flex-row flex-wrap" style={{ gap: 10 }}>
       {!savedView || (typeof result.distanceMiles === 'number' && Number.isFinite(result.distanceMiles)) ? (
         <Meta icon="navigation" text={`${typeof result.distanceMiles === 'number' ? result.distanceMiles.toFixed(1) : ''} miles`} />
         ) : null}
@@ -728,7 +734,7 @@ function FeaturedResult({ result, saving, saved, savedView = false, removing = f
       </View>
 
       {savedView && result.address ? (
-        <Text className="font-body text-tertiary-text text-[14px] leading-[20px]">
+        <Text className="font-body text-tertiary-text" style={{ fontSize: 14, lineHeight: 22 }}>
           {result.address}
         </Text>
       ) : null}
@@ -751,22 +757,27 @@ function FeaturedResult({ result, saving, saved, savedView = false, removing = f
           onPress={onRemove}
           disabled={removing}
           accessibilityRole="button"
-          accessibilityLabel="Remove from Saved"
+          accessibilityLabel={removing ? 'Removing from saved' : 'Remove from Saved'}
+            accessibilityState={{ disabled: removing, busy: removing }}
           className="min-h-[40px] items-center justify-center border-b border-lime disabled:opacity-50"
         >
           <Text className="font-heading-bold text-lime text-[11px] uppercase">
-            {removing ? 'Removing...' : 'Remove from Saved'}
+            {removing ? 'Removing…' : 'Remove from Saved'}
           </Text>
+          {removing ? <ButtonLoadingLine color={colors.lime} /> : null}
         </Pressable>
       ) : (
         <Pressable
           onPress={onSave}
           disabled={saving || saved}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: saving || saved, busy: saving }}
           className="min-h-[40px] items-center justify-center border-b border-lime"
         >
           <Text className="font-heading-bold text-lime text-[11px] uppercase">
-            {saved ? 'Saved' : saving ? 'Saving' : 'Save to list'}
+            {saved ? 'Saved' : saving ? 'Saving…' : 'Save to list'}
           </Text>
+          {saving && !saved ? <ButtonLoadingLine color={colors.lime} /> : null}
         </Pressable>
       )}
     </View>
@@ -784,4 +795,4 @@ function toResultCardData(activity: DadDateItem): ResultCardData {
     websiteUrl: activity.booking_url,
   };
 }
-function Meta({ icon, text }: { icon: keyof typeof Feather.glyphMap; text: string }) { return <View className="flex-row items-center gap-xs"><Feather name={icon} size={13} color={colors.lime} /><Text className="font-body text-muted-text text-[14px] leading-[20px]">{text}</Text></View>; }
+function Meta({ icon, text }: { icon: keyof typeof Feather.glyphMap; text: string }) { return <View className="flex-row items-center gap-xs"><Feather name={icon} size={13} color={colors.lime} /><Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22 }}>{text}</Text></View>; }
