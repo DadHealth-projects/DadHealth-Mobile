@@ -28,7 +28,8 @@ test('canonical score query exposes server baseline status to all score views', 
 // trends (and the comparison-based warning) wait for the server baseline.
 test('baseline state shows valid scores from day one and hides only trends', async () => {
   const [card, pillarRow, bondCard] = await Promise.all([
-    source('components/dashboard/DadScoreCard.tsx'),
+    // Rings stage 1: TodayScoreRings replaced DadScoreCard on Today and in Score details.
+    source('components/dashboard/TodayScoreRings.tsx'),
     source('components/dashboard/PillarScoreRow.tsx'),
     source('components/bond/BondScoreCard.tsx'),
   ]);
@@ -40,14 +41,13 @@ test('baseline state shows valid scores from day one and hides only trends', asy
     assert.doesNotMatch(component, /score \?\? 0/, 'a missing score is never displayed as 0');
   }
   assert.match(card, /scoreUnavailable \? '—' : score \?\? missingScore/);
-  // Card sizes re-pinned to the current values introduced in 7b4c355 (2026-11-07).
-  assert.match(card, /scoreRingSize = compactWidth \? 108 : 120/);
-  assert.match(card, /ringScoreFontSize = compactWidth \? 46 : 52/);
+  // Rings sizes clamp to the window instead of the old fixed 108/120 card sizes.
+  assert.match(card, /ringSize = Math\.round\(Math\.min\(200, Math\.max\(140, width \* 0\.42\)\)\)/);
+  assert.match(card, /compactSize = Math\.round\(Math\.min\(132, Math\.max\(104, width \* 0\.3\)\)\)/);
   assert.match(card, /adjustsFontSizeToFit/);
-  assert.match(card, /compactWidth \? 'text-\[12px\]' : 'text-\[13px\]'/);
-  assert.match(card, /!baselineBuilding && \(item\.trend != null \|\| item\.showNeutralTrend\)/);
-  assert.match(card, /!baselineBuilding && item\.warning/);
-  assert.match(card, /item\.value !== null && !scoreUnavailable/);
+  assert.match(card, /!baselineBuilding && !scoreUnavailable && item\.value !== null\s+&& \(item\.trend != null \|\| item\.showNeutralTrend\)/);
+  assert.match(card, /!baselineBuilding && !scoreUnavailable && item\.warning/);
+  assert.match(card, /if \(!scoreUnavailable\) items\.forEach\(\(item\) => \{ values\[pillarKey\(item\.label\)\] = item\.value; \}\)/);
   assert.match(card, /formatScoreTrend\(item\.trend\)/);
   assert.match(pillarRow, /scoreUnavailable \|\| value === null \? \([\s\S]*?—<\/Text>/);
   assert.match(pillarRow, /:\s*`\$\{value\}%`\}/);
@@ -60,11 +60,11 @@ test('baseline state shows valid scores from day one and hides only trends', asy
 test('score errors retain error state instead of becoming baseline state', async () => {
   const [today, card] = await Promise.all([
     source('screens/DashboardScreen.tsx'),
-    source('components/dashboard/DadScoreCard.tsx'),
+    source('components/dashboard/TodayScoreRings.tsx'),
   ]);
 
   assert.match(today, /baselineBuilding=\{!data\.scoreError && !data\.baselineAvailable\}/);
-  assert.match(card, /\{scoreUnavailable \? \([\s\S]*Dad Health Score unavailable/);
+  assert.match(card, /const status = scoreUnavailable \? \([\s\S]*Dad Health Score unavailable[\s\S]*\) : baselineBuilding \?/);
 });
 
 test('migration adds only availability logic and preserves Change 07 trend guard', async () => {

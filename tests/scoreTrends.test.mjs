@@ -71,7 +71,7 @@ test('all score consumers read the canonical pillar fields and share one trend f
   const [hook, today, card, details, weekly, mind, body, bond, bondCard, history] = await Promise.all([
     read('hooks/useDashboard.ts'),
     read('screens/DashboardScreen.tsx'),
-    read('components/dashboard/DadScoreCard.tsx'),
+    read('components/dashboard/TodayScoreRings.tsx'),
     read('components/dashboard/ScoreDetailSheet.tsx'),
     read('lib/weeklyReport.ts'),
     read('screens/MindScreen.tsx'),
@@ -84,7 +84,8 @@ test('all score consumers read the canonical pillar fields and share one trend f
   assert.match(hook, /mind_score,body_score,bond_score,mind_week_change,body_week_change,bond_week_change/);
   assert.match(today, /const scoreDetailItems = scoreItems/);
   assert.match(card, /formatScoreTrend\(item\.trend\)/);
-  assert.match(details, /<DadScoreCard score=\{score\} scoreUnavailable=\{scoreUnavailable\} baselineBuilding=\{baselineBuilding\} items=\{items\}/);
+  // Rings stage 1: Score details renders the shared rings component in its compact (mockup 03) layout.
+  assert.match(details, /<TodayScoreRings layout="compact" score=\{score\} scoreUnavailable=\{scoreUnavailable\} baselineBuilding=\{baselineBuilding\} items=\{items\}/);
   assert.match(weekly, /export function formatPillarChange\(change: number \| null\): string/);
   assert.match(weekly, /trend\.change === null \? trend\.arrow : `\$\{trend\.arrow\} \$\{trend\.change\} pts`/);
   assert.match(weekly, /formatScoreTrend\(change\)/);
