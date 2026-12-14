@@ -11,6 +11,7 @@ import AppNavigator, { type AppStackParamList } from '../navigation/AppNavigator
 import BiometricEnrollmentModal from '../components/BiometricEnrollmentModal';
 import DeepLinkManager from '../components/DeepLinkManager';
 import Splash from '../components/Splash';
+import GlobalConnectivityToast from '../components/GlobalConnectivityToast';
 import { UpgradeMomentProvider } from './UpgradeMomentContext';
 
 let nativeSplashHidden = false;
@@ -91,7 +92,9 @@ export default function RootNavigator({
   ]);
 
   const isOnboarding = onboardingComplete === false;
-  const waitingForSession = loading || (session && onboardingLoading);
+  const waitingForSession =
+  loading ||
+  (session && onboardingLoading && onboardingComplete === null);
   return (
     <UpgradeMomentProvider navigationRef={navigationRef}>
     <MindResetProvider key={session?.user.id ?? 'signed-out'} owner={session?.user.id}>
@@ -146,6 +149,7 @@ export default function RootNavigator({
         </>
       )}
       {session && !waitingForSession && !showDeletionNotice && onboardingComplete === true ? <MindResetControls navigationRef={navigationRef} /> : null}
+      <GlobalConnectivityToast />
     </View>
     </MindResetProvider>
     </UpgradeMomentProvider>
