@@ -6,8 +6,10 @@ import { Feather } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 import { requestPushPermission } from '../lib/pushNotifications';
 import { supabase } from '../lib/supabase';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
-import LimeButton from './LimeButton';
+import PillButton from './ui/PillButton';
+import SectionLabel from './ui/SectionLabel';
 
 const PRE_PERMISSION_KEY = 'dadhealth_push_pre_permission_v1';
 
@@ -95,23 +97,25 @@ if (alive.current && owner.current === id) close();
 
   return (
     <Modal onDismiss={() => onPresentationChange(false)} visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => void decline()}>
-      <View className="flex-1 bg-dark px-lg pt-[88px] pb-xl justify-between">
-        <View>
-          <View className="h-[56px] w-[56px] items-center justify-center rounded-full bg-lime/10 border border-lime/30 mb-xl">
-            <Feather name="bell" size={25} color={colors.lime} />
+      <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: colors.dark }}>
+        <View className="flex-1 justify-between px-[20px] pt-[64px] pb-lg">
+          <View className="gap-md">
+            <View className="h-[64px] w-[64px] items-center justify-center rounded-full bg-olive-tint">
+              <Feather name="bell" size={28} color={colors.lime} />
+            </View>
+            <SectionLabel>Settings</SectionLabel>
+            <Text accessibilityRole="header" className="font-heading text-white text-[44px] leading-[46px] uppercase">Push notifications</Text>
+            <Text className="font-body text-subtle text-[17px] leading-[25px]">Get a daily check-in reminder and a few timely updates.</Text>
+            {error ? <Text accessibilityRole="alert" className="font-body text-danger text-[15px] leading-[22px]">{error}</Text> : null}
           </View>
-          <Text className="font-heading-semibold text-lime text-[13px] tracking-label uppercase mb-sm">Settings</Text>
-          <Text className="font-heading text-white text-[42px] leading-[44px] uppercase">Push notifications</Text>
-          <Text className="font-body text-white text-[15px] leading-[23px] mt-md">Get a daily check-in reminder and a few timely updates.</Text>
-          {error ? <Text accessibilityRole="alert" className="font-body text-white mt-sm">{error}</Text> : null}
+          <View className="gap-sm">
+            <PillButton label="Allow notifications" onPress={() => void allow()} loading={busy} />
+            <Pressable onPress={() => void decline()} disabled={busy} accessibilityRole="button" accessibilityState={{ disabled: busy }} className="min-h-[48px] items-center justify-center active:opacity-70">
+              <Text className="font-heading-bold text-subtle text-[14px] tracking-[1.5px] uppercase">Not now</Text>
+            </Pressable>
+          </View>
         </View>
-        <View className="gap-md">
-          <LimeButton label="Allow notifications" onPress={() => void allow()} loading={busy} />
-          <Pressable onPress={() => void decline()} disabled={busy} className="min-h-[48px] items-center justify-center">
-            <Text className="font-heading-bold text-tertiary-text text-[11px] uppercase">Not now</Text>
-          </Pressable>
-        </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
