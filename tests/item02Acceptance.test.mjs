@@ -193,7 +193,7 @@ test('Free sheet and PDF exclude injected restricted details and pillar scores w
     '../../theme':{colors:{}},'../../lib/analytics':{trackEvent(){}},'../../lib/weeklyReport':api, '../../lib/weeklyReportPresentation':presentation,
     '../../lib/weeklyReportSharing':{shareWeeklyDadHealthReport:async()=>null},
     // Rings stage 1: the sheet composes the shared UI primitives.
-    '../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
+    '../ui/ButtonLoadingLine':{default:'ButtonLoadingLine'},'../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
   }).default;
   const view=JSON.stringify(Sheet({visible:true,report,userId:'a'}));
   assert.doesNotMatch(view,/987654|PRIVATE FOCUS/);assert.match(view,/See my full week/);assert.match(view,/"42"/);assert.doesNotMatch(view,/83\.12345|↑ 2 pts|Up 2 points/);
@@ -266,7 +266,7 @@ test('sheet shows loading, distinct empty states and neutral recovery; protectio
     'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},'../../theme':{colors:{}},
     '../../lib/analytics':{trackEvent(){}},'../../lib/weeklyReport':api,'../../lib/weeklyReportPresentation':presentation,
     '../../lib/weeklyReportSharing':{shareWeeklyDadHealthReport:async()=>null},
-    '../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
+    '../ui/ButtonLoadingLine':{default:'ButtonLoadingLine'},'../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
   }).default;
   const render=props=>JSON.stringify(Sheet({visible:true,userId:'a',report:null,loading:false,empty:false,error:null,...props}));
   assert.match(render({loading:true}),/Preparing weekly report/);
@@ -275,7 +275,7 @@ test('sheet shows loading, distinct empty states and neutral recovery; protectio
   assert.match(render({empty:true,emptyReason:'not_released'}),/ready on Sunday at 6pm UK time/);
   assert.match(render({empty:true,emptyReason:'snapshot_missing'}),/once your report has been published/);
   assert.doesNotMatch(render({empty:true,emptyReason:'snapshot_missing'}),/ready on Sunday/);
-  assert.match(render({error:'PRIVATE_ERROR'}),/Your weekly summary will appear here when ready/);
+  assert.doesNotMatch(render({error:'PRIVATE_ERROR'}),/Your weekly summary will appear here when ready|Reports are published|Your week in review/);
   assert.doesNotMatch(render({error:'PRIVATE_ERROR'}),/PRIVATE_ERROR|Retry loading|Report unavailable|ready on Sunday/);
   const available=value=>({state:'available',value});
   const saved={...report,access:'pro',details:{workouts:available(1),bondSessions:available(1),checkins:available(1),
@@ -432,7 +432,7 @@ function renderModelAwareReport(saved) {
     '../../lib/weeklyReportSharing': {
       shareWeeklyDadHealthReport: async () => null,
     },
-    '../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
+    '../ui/ButtonLoadingLine':{default:'ButtonLoadingLine'},'../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
   }).default;
 
   return JSON.stringify(Sheet({

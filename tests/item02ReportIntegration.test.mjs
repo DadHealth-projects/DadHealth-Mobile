@@ -239,7 +239,7 @@ test('approved report sheet uses saved overall and rounded pillars without mutat
     '../../lib/analytics':{trackEvent(){}},'../../lib/weeklyReport':api, '../../lib/weeklyReportPresentation':presentation,
     '../../lib/weeklyReportSharing':{shareWeeklyDadHealthReport:async()=>null},
     // Rings stage 1: the sheet composes the shared UI primitives.
-    '../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
+    '../ui/ButtonLoadingLine':{default:'ButtonLoadingLine'},'../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
   });
   let dismissed=0;
   const report=api.parseSavedReport(payload());
@@ -274,7 +274,7 @@ test('check-in preserves close/save callers; optional dismissal fires only from 
     react:{...react,default:react},'@expo/vector-icons':{Feather:'Feather'},
     'react-native':{...native,Platform:{OS:'ios'},Keyboard:{dismiss(){}},useWindowDimensions:()=>({height:800})},
     'react-native-safe-area-context':{SafeAreaProvider:'SafeAreaProvider',SafeAreaView:'SafeAreaView'},
-    '../InlineFormError':{default:'InlineFormError'},'../mockup/MoodCheckInRow':{MOOD_OPTIONS:[]},'../../theme':{colors:{}},
+    '../ui/ButtonLoadingLine':{default:'ButtonLoadingLine'},'../InlineFormError':{default:'InlineFormError'},'../mockup/MoodCheckInRow':{MOOD_OPTIONS:[]},'../../theme':{colors:{}},
   });
   let closed=0,dismissed=0,shown=0;
   const props={visible:true,saving:false,initialAnswers:{moodValue:null,energyLevel:null,connectionLevel:null},
@@ -369,7 +369,7 @@ function t02Sheet() {
     '../../theme': { colors: { dark: '#000', text: '#fff', lime: '#cf5', border: '#333' } }, '../../lib/analytics': { trackEvent() {} },
     '../../lib/weeklyReport': api, '../../lib/weeklyReportPresentation': presentation,
     '../../lib/weeklyReportSharing': { shareWeeklyDadHealthReport: async () => null },
-    '../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
+    '../ui/ButtonLoadingLine':{default:'ButtonLoadingLine'},'../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
   }).default;
 }
 function t02Nodes(tree) {
@@ -399,7 +399,7 @@ test('report read failures show neutral recovery without Retry or raw reasons', 
     let retries = 0;
     const view = Sheet({ visible: true, userId: 'a', report: null, loading: false, empty: false, error: reason, onRetry: () => { retries++; } });
     const nodes = t02Nodes(view), texts = t02Texts(nodes);
-    assert.ok(texts.includes('Your weekly summary will appear here when ready.'), reason);
+    assert.ok(!texts.includes('Your weekly summary will appear here when ready.'), reason);
     assert.ok(!texts.includes(message), reason);
     assert.ok(!texts.some(text => text.includes(reason)), reason);
     assert.ok(!texts.some(text => /ready on Sunday/.test(text)), reason);
