@@ -6,7 +6,7 @@ import { Feather } from '@expo/vector-icons';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
 
 import AppTopBar from '../../components/AppTopBar';
-import LimeButton from '../../components/LimeButton';
+import PillButton from '../../components/ui/PillButton';
 import { useAuth } from '../../contexts/AuthContext';
 import { useMindResetSound } from '../../hooks/useMindResetSound';
 import { useMindResetSession } from '../../hooks/useMindResetSession';
@@ -74,8 +74,8 @@ export default function BreathingSessionScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.dark }}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-lg pt-lg pb-xl gap-xl flex-grow">
-        <AppTopBar leftAccessory={<Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-[20px] pt-md pb-xl gap-[20px] flex-grow">
+        <AppTopBar variant="rings" leftAccessory={<Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
         <View className="gap-sm">
   <Text className="font-heading-bold text-lime text-[12px] tracking-label uppercase">
     5-minute Mind Reset
@@ -95,7 +95,7 @@ export default function BreathingSessionScreen() {
       }}
       disabled={!preference.ready}
       onPress={() => preference.setSound(!preference.sound)}
-      className="h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full border border-border active:opacity-70"
+      className="h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full border border-track bg-surface-raised active:opacity-70"
       style={{
   opacity: preference.ready ? 1 : 0.5,
   transform: [{ translateY: -4 }],
@@ -130,7 +130,7 @@ export default function BreathingSessionScreen() {
               <Text className="font-body text-muted-text text-[14px] mt-xl">Inhale 4 · Hold 4 · Exhale 4</Text>
             </>
           ) : phase === 'reset' && resetStepIndex !== null ? (
-            <View className="w-full rounded-button border border-lime/25 bg-lime/5 p-lg gap-md">
+            <View className="w-full rounded-[24px] bg-surface p-[20px] gap-md">
               <Text className="font-heading-bold text-lime text-[12px] tracking-label uppercase">{elapsedLabel}</Text>
               <Text className="font-heading-bold text-white text-[24px] uppercase">{RESET_STEPS[resetStepIndex].title}</Text>
               <Text className="font-body text-muted-text text-[16px] leading-[24px]">{RESET_STEPS[resetStepIndex].instruction}</Text>
@@ -139,7 +139,7 @@ export default function BreathingSessionScreen() {
               </View>
             </View>
           ) : (
-            <View className="w-full items-center gap-md rounded-button border border-lime/25 bg-lime/5 p-lg">
+            <View className="w-full items-center gap-md rounded-[24px] bg-surface p-[20px]">
               <Text className="font-heading-bold text-lime text-[12px] tracking-label uppercase">5 minutes complete</Text>
               <Text className="font-body text-muted-text text-[16px] leading-[24px] text-center">You made space to slow down and reset.</Text>
             </View>
@@ -151,20 +151,17 @@ export default function BreathingSessionScreen() {
           {saveProblem ? <Text accessibilityRole="alert" className="font-body text-white text-[14px]">{saveProblem}</Text> : null}
           {phase === 'complete' ? (
             <>
-              <LimeButton label="Done" onPress={finishHere} />
+              <PillButton label="Done" onPress={finishHere} />
               <SecondaryAction label="Write it down" onPress={() => { session.stop(); navigation.navigate('Journal'); }} />
             </>
           ) : (
             <>
-              <LimeButton
+              <PillButton
                 label={active ? 'Pause' : session.started ? 'Resume' : 'Begin Mind Reset'}
                 onPress={active ? session.pause : startSession}
                 disabled={!preference.ready || session.preparing}
               />
               {session.started ? <SecondaryAction label="End session" onPress={finishHere} /> : null}
-              {elapsedSeconds >= BREATHING_DURATION_SECONDS ? (
-                <SecondaryAction label="Finish here" onPress={finishHere} />
-              ) : null}
             </>
           )}
         </View>
@@ -175,7 +172,7 @@ export default function BreathingSessionScreen() {
 
 function SecondaryAction({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" className="min-h-[48px] items-center justify-center rounded-button border border-border px-md active:opacity-70">
+    <Pressable onPress={onPress} accessibilityRole="button" className="min-h-[48px] items-center justify-center rounded-full border border-track bg-surface-raised px-md active:opacity-70">
       <Text className="font-heading-bold text-lime text-[12px] tracking-[1px] uppercase">{label}</Text>
     </Pressable>
   );
