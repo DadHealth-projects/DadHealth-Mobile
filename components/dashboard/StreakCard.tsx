@@ -1,9 +1,11 @@
 import React, { memo, useEffect, useRef } from 'react';
 import { Feather } from '@expo/vector-icons';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { colors } from '../../theme';
 import ProBadge from './ProBadge';
+import ListRow from '../ui/ListRow';
+import Surface from '../ui/Surface';
 import { trackEvent } from '../../lib/analytics';
 import { calmResetMessage, protectedDatesText, streakDateLabel } from '../../lib/streakPresentation';
 
@@ -34,23 +36,23 @@ function StreakCard({
   }, [freezeAccess, userId]);
 
   return (
-    <View className="border-b border-border pb-lg gap-md">
-      <View className="flex-row items-center gap-lg">
-        <View className="h-[54px] w-[54px] rounded-full bg-lime items-center justify-center">
-          <Feather name="zap" size={25} color={colors.dark} />
+    <Surface className="gap-md">
+      <View className="flex-row items-center gap-md">
+        <View className="h-[44px] w-[44px] rounded-full bg-olive-tint items-center justify-center">
+          <Feather name="zap" size={21} color={colors.lime} />
         </View>
         <View className="flex-1">
           <Text
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.85}
-            className="font-heading-bold text-white text-[22px] leading-[26px] uppercase"
+            className="font-heading text-white text-[24px] leading-[27px] uppercase"
           >
             {count !== null
               ? count > 0 ? `${count}-day streak` : 'Start your streak'
               : 'Your check-in streak'}
           </Text>
-          <Text className="font-body text-white text-[14px] leading-[20px] mt-xs">
+          <Text className="font-body text-subtle text-[14px] leading-[20px] mt-[2px]">
             {count === null || count > 0
               ? 'Keep showing up, one check-in at a time.'
               : "Complete today's check-in to begin."}
@@ -58,16 +60,16 @@ function StreakCard({
         </View>
       </View>
 
-      {resetMessage ? <Text className="font-body text-white text-[14px] leading-[20px]">{resetMessage}</Text> : null}
+      {resetMessage ? <Text className="font-body text-subtle text-[14px] leading-[20px]">{resetMessage}</Text> : null}
 
       {status ? <View className="gap-sm">
-        <View className="flex-row justify-between">
+        <View className="flex-row gap-[6px]">
           {status.calendarDays.map(date => {
             const protectedDay = status.state === 'current' && status.protectedDates.includes(date);
-            return <View key={date} className="items-center gap-xs" accessibilityLabel={`${streakDateLabel(date)}${protectedDay ? ', streak protected' : ''}`}>
-              <Text className="font-body text-white text-[12px]">{new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })}</Text>
-              <Text className="font-body text-white text-[12px]">{Number(date.slice(-2))}</Text>
-              {protectedDay ? <Text className="text-[#9DDFFF]">❄</Text> : null}
+            return <View key={date} className={`flex-1 items-center gap-[2px] rounded-[12px] py-sm ${protectedDay ? 'bg-olive-tint' : 'bg-surface-raised'}`} accessibilityLabel={`${streakDateLabel(date)}${protectedDay ? ', streak protected' : ''}`}>
+              <Text maxFontSizeMultiplier={1.3} className="font-heading-bold text-subtle text-[11px] uppercase">{new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })}</Text>
+              <Text maxFontSizeMultiplier={1.3} className="font-heading text-white text-[16px]">{Number(date.slice(-2))}</Text>
+              {protectedDay ? <Text className="text-[#9DDFFF] text-[11px]">❄</Text> : null}
             </View>;
           })}
         </View>
@@ -76,24 +78,21 @@ function StreakCard({
         </Text> : null}
       </View> : null}
       {(freezeAccess === true || status?.allowance === 1) && status?.state === 'current' && !error && status.allowance !== null ? (
-        <Text className="font-heading-bold text-lime text-[10px] tracking-label uppercase">
+        <Text className="font-heading-bold text-lime text-[12px] tracking-[2px] uppercase">
           {status.allowance === 1 ? 'One automatic freeze available this week' : status.protectedDates.length ? 'Freeze used · Resets Monday' : 'No freeze available this week'}
         </Text>
       ) : freezeAccess === false && onUpgrade ? (
-        <Pressable
+        <ListRow
+          divided
+          locked
+          icon="shield"
+          title="Freeze your streak once a week"
           onPress={onUpgrade}
-          accessibilityRole="button"
           accessibilityLabel="Freeze your streak once a week with Dad Health Pro"
-          className="min-h-[60px] flex-row items-center justify-between gap-md py-md active:opacity-70"
-        >
-          <Text className="flex-1 font-heading-bold text-white text-[22px] uppercase leading-[26px]">
-            Freeze your streak once a week
-          </Text>
-          <ProBadge />
-          <Feather name="arrow-right" size={18} color="#FFFFFF" />
-        </Pressable>
+          trailing={<ProBadge />}
+        />
       ) : null}
-    </View>
+    </Surface>
   );
 }
 

@@ -3,9 +3,12 @@ import { Feather } from '@expo/vector-icons';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import DadScoreCard, { type ScoreItem } from './DadScoreCard';
-import SectionHeader from './SectionHeader';
+import TodayScoreRings, { type TodayScoreItem } from './TodayScoreRings';
 import SkeletonBlock from '../skeleton/SkeletonBlock';
+import PillButton from '../ui/PillButton';
+import SectionLabel from '../ui/SectionLabel';
+import SheetHeader from '../ui/SheetHeader';
+import Surface from '../ui/Surface';
 import { useProgressBadges } from '../../hooks/useProgressBadges';
 import { useProgressReport } from '../../hooks/useProgressReport';
 import { useDadScoreHistory } from '../../hooks/useDadScoreHistory';
@@ -22,7 +25,7 @@ type Props = {
   scoreModelVersion?: string | null;
   scoreUnavailable?: boolean;
   baselineBuilding?: boolean;
-  items: ScoreItem[];
+  items: TodayScoreItem[];
   isPro: boolean;
   entitlementKnown?: boolean;
   userId: string;
@@ -110,138 +113,150 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVe
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
-      <View className="flex-1 justify-end bg-black/55">
-        <Pressable accessibilityRole="button" accessibilityLabel="Close score details" onPress={onClose} className="h-[10%]" />
-        <SafeAreaView edges={['bottom']} className="h-[80%] rounded-t-[28px] bg-[#111214]">
-          <View className="flex-row items-center justify-between px-lg pt-lg pb-sm">
-            <View>
-              <Text className="font-heading-bold text-lime text-[19px] tracking-[1px] uppercase">Score details</Text>
-              <Text className="font-body text-muted-text text-[14px] mt-xs">Your health, in context.</Text>
-            </View>
-            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center">
-              <Feather name="x" size={20} color={colors.text} />
-            </Pressable>
+      <View style={{ flex: 1, justifyContent: "flex-end" }} className="bg-black/60">
+        <Pressable accessibilityRole="button" accessibilityLabel="Close score details" onPress={onClose} style={{ flex: 1 }} />
+        <SafeAreaView edges={['bottom']} style={{ height: "80%", maxHeight: "80%", flexShrink: 0, overflow: "hidden", borderCurve: "continuous" }} className="rounded-t-[28px] border-t border-track bg-dark">
+          <View style={{ flexShrink: 0, paddingTop: 32 }} className="px-[20px] pb-md">
+            <SheetHeader title="Score details" subtitle="Your health, in context." onClose={onClose} />
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-lg pb-xl gap-lg">
-            <DadScoreCard score={score} scoreUnavailable={scoreUnavailable} baselineBuilding={baselineBuilding} items={items} scoreModelVersion={scoreModelVersion} missingScore="—" title="Dad Health Score" scoreLabel="of 100" compactBottom />
+          <ScrollView style={{ flex: 1, minHeight: 0 }} showsVerticalScrollIndicator={false} contentContainerClassName="px-[20px] pb-xl gap-[16px]">
+            <Surface>
+              <TodayScoreRings layout="compact" score={score} scoreUnavailable={scoreUnavailable} baselineBuilding={baselineBuilding} items={items} scoreModelVersion={scoreModelVersion} missingScore="—" />
+            </Surface>
 
-            <View>
-              <SectionHeader title="What feeds each pillar" className="mb-sm" />
-              <PillarSource name="Mind" detail={isV4
-                  ? "Daily check-ins, Mind Reset, journaling and Mind activities."
-                  : "Daily mood and stress check-ins, journal entries and manual Mind activity logs."} />
-              <PillarSource name="Body" detail={isV4
-                  ? "Daily check-ins, movement, exercise and sleep."
-                  : "Workout sessions, manual Body activity logs, sleep and connected activity."} />
-              <PillarSource name="Bond" detail={isV4
-                  ? "Daily check-ins, Bond activities, journaling and completed Present Dad sessions."
-                  : "Manual Bond activity logs, journaling and completed Present Dad sessions."} />
-            </View>
+            <Surface className="pb-[8px]">
+              <SectionLabel tone="subtle">What feeds each pillar</SectionLabel>
+              <View className="mt-sm">
+                <PillarSource name="Mind" detail={isV4
+                    ? "Daily check-ins, Mind Reset, journaling and Mind activities."
+                    : "Daily mood and stress check-ins, journal entries and manual Mind activity logs."} />
+                <PillarSource name="Body" detail={isV4
+                    ? "Daily check-ins, movement, exercise and sleep."
+                    : "Workout sessions, manual Body activity logs, sleep and connected activity."} />
+                <PillarSource name="Bond" detail={isV4
+                    ? "Daily check-ins, Bond activities, journaling and completed Present Dad sessions."
+                    : "Manual Bond activity logs, journaling and completed Present Dad sessions."} />
+              </View>
+            </Surface>
 
-            {!isPro && entitlementKnown ? <View className="border-y border-border py-md">
-              <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">{PRO_MOMENTS.score.eyebrow}</Text>
-              <Text className="font-heading-bold text-white text-[16px] uppercase mt-xs">{PRO_MOMENTS.score.heading}</Text>
-              <Text className="font-body text-muted-text text-[14px] leading-[18px] mt-xs">
+            {!isPro && entitlementKnown ? <Surface variant="focus" className="gap-sm">
+              <SectionLabel>{PRO_MOMENTS.score.eyebrow}</SectionLabel>
+              <Text className="font-heading text-white text-[24px] leading-[27px] uppercase">{PRO_MOMENTS.score.heading}</Text>
+              <Text className="font-body text-subtle text-[15px] leading-[21px]">
                 {scoreTrendTease ?? PRO_MOMENTS.score.body}
               </Text>
-              <Pressable onPress={onUpgrade} accessibilityRole="button" className="min-h-[42px] self-start justify-center border-b border-lime mt-sm">
-                <Text className="font-heading-bold text-lime text-[11px] uppercase">
-                  {scoreTrendTease ? "See what's driving your score →" : PRO_MOMENTS.score.cta}
-                </Text>
-              </Pressable>
-            </View> : null}
+              <View className="pt-sm">
+                <PillButton
+                  label={scoreTrendTease ? "See what's driving your score →" : PRO_MOMENTS.score.cta}
+                  onPress={onUpgrade}
+                />
+              </View>
+            </Surface> : null}
 
-            <View>
-              <SectionHeader title="Score trends" className="mb-sm" />
+            <Surface className="gap-md">
+              <SectionLabel tone="subtle">Score trends</SectionLabel>
               {isPro ? (
-                history.loading ? <ScoreTrendsSkeleton /> : history.error ? <Text className="font-body text-muted-text text-[14px]">Your score history is unavailable right now. Please try again.</Text> : historyGroups.length > 0 ? (
+                history.loading ? <ScoreTrendsSkeleton /> : history.error ? null : historyGroups.length > 0 ? (
                   <View className="gap-md">
-                    {historyGroups.map((group) => (
-                      <View key={group.key}>
-                        {(history.historicalPoints?.length ?? 0) > 0 ? (
-                          <Text className="font-body text-muted-text text-[12px] mb-xs">
-                            {group.label}
-                          </Text>
-                        ) : null}
-                        <View className="h-[90px] flex-row items-end justify-between gap-xs border-b border-border pb-xs">
-                          {group.points.slice(-8).map((point) => (
-                            <View key={point.week_start} accessible accessibilityLabel={`${formatWeek(point.week_start)}, score ${point.total_score} out of ${getScoreMaximum(point.score_model_version)}`} className="flex-1 items-center justify-end gap-xs">
-                              <Text className="font-heading-bold text-lime text-[9px]">{point.total_score}/{getScoreMaximum(point.score_model_version)}</Text>
-                              <View className="w-full max-w-[22px] rounded-t-[3px] bg-lime" style={{ height: Math.max(6, Math.round(Math.min(1, Math.max(0, point.total_score / getScoreMaximum(point.score_model_version))) * 65)) }} />
-                              <Text className="font-heading-bold text-muted-text text-[8px]">{formatWeek(point.week_start)}</Text>
-                            </View>
-                          ))}
+                    {historyGroups.map((group) => {
+                      const points = group.points.slice(-8);
+                      return (
+                        <View key={group.key} className="gap-xs">
+                          {(history.historicalPoints?.length ?? 0) > 0 ? (
+                            <Text className="font-body text-subtle text-[13px]">
+                              {group.label}
+                            </Text>
+                          ) : null}
+                          <View className="h-[104px] flex-row items-end justify-between gap-[6px]">
+                            {points.map((point, index) => {
+                              const maximum = getScoreMaximum(point.score_model_version);
+                              const latest = group.key === 'current' && index === points.length - 1;
+                              return (
+                                <View key={point.week_start} accessible accessibilityLabel={`${formatWeek(point.week_start)}, score ${point.total_score} out of ${maximum}`} className="flex-1 items-center justify-end gap-[4px]">
+                                  <Text maxFontSizeMultiplier={1.2} className={`font-heading-bold text-[10px] ${latest ? 'text-lime' : 'text-subtle'}`}>{point.total_score}/{maximum}</Text>
+                                  <View
+                                    style={{ height: Math.max(8, Math.round(Math.min(1, Math.max(0, point.total_score / maximum)) * 64)), borderCurve: 'continuous' }}
+                                    className={`w-full rounded-[8px] ${latest ? 'bg-lime' : 'bg-olive-tint'}`}
+                                  />
+                                  <Text maxFontSizeMultiplier={1.2} numberOfLines={1} className="font-body text-subtle text-[10px]">{formatWeek(point.week_start)}</Text>
+                                </View>
+                              );
+                            })}
+                          </View>
                         </View>
-                      </View>
-                    ))}
+                      );
+                    })}
                     {(history.historicalPoints?.length ?? 0) > 0 ? (
-                      <Text className="font-body text-muted-text text-[12px]">
+                      <Text className="font-body text-subtle text-[13px] leading-[18px]">
                         Earlier scores use previous scoring models and are shown separately.
                       </Text>
                     ) : null}
                   </View>
-                ) : <Text className="font-body text-muted-text text-[14px]">Your score history will appear after you have a week with logged activity.</Text>
+                ) : <Text className="font-body text-subtle text-[15px] leading-[21px]">Your score history will appear after you have a week with logged activity.</Text>
               ) : entitlementKnown ? <LockedPreview title="See your score history" onUpgrade={onUpgrade} /> : null}
-            </View>
+            </Surface>
 
-            <View>
-              <SectionHeader title={`${month} report`} className="mb-sm" />
+            <Surface className="gap-md">
+              <SectionLabel tone="subtle">{`${month} report`}</SectionLabel>
               {isPro ? (
-                report.loading ? <ReportStatsSkeleton /> : report.error ? <Text className="font-body text-muted-text text-[14px]">Your report is unavailable right now. Please try again.</Text> : (
-                  <View className="flex-row flex-wrap gap-sm">
+                report.loading ? <ReportStatsSkeleton /> : report.error ? null : (
+                  <View className="flex-row flex-wrap gap-[8px]">
                     {reportStats.map(([value, label]) => (
-                      <View key={label} className="min-h-[72px] basis-[31%] grow border border-border px-sm py-sm">
-                        <Text className="font-heading-bold text-lime text-[18px]">{value}</Text>
-                        <Text className="font-heading-bold text-muted-text text-[9px] uppercase mt-xs">{label}</Text>
+                      <View key={label} style={{ borderCurve: 'continuous' }} className="min-h-[76px] basis-[30%] grow items-center justify-center rounded-[16px] bg-surface-raised px-[12px] py-[10px]">
+                        <Text numberOfLines={1} adjustsFontSizeToFit className="font-heading text-white text-[26px] leading-[30px] text-center">{value}</Text>
+                        <Text className="font-body text-subtle text-[12px] leading-[16px] mt-[2px] text-center">{label}</Text>
                       </View>
                     ))}
                   </View>
                 )
               ) : entitlementKnown ? <LockedPreview title="Your monthly report" onUpgrade={onUpgrade} /> : null}
-            </View>
+            </Surface>
 
-            <View>
-              <SectionHeader title="Badges" className="mb-sm" />
+            <Surface className="gap-md">
+              <SectionLabel tone="subtle">Badges</SectionLabel>
               {badgeData.loading ? <BadgesSkeleton /> : badgeData.catalogue.length > 0 ? (
                 <View className="gap-sm">
-                  {badgeData.earnedCount === 0 ? <Text className="font-body text-muted-text text-[14px] leading-[20px]">Complete a check-in or log an activity to earn your first badge.</Text> : null}
-                  <View className="flex-row flex-wrap gap-sm">
+                  {badgeData.earnedCount === 0 ? <Text className="font-body text-subtle text-[15px] leading-[21px]">Complete a check-in or log an activity to earn your first badge.</Text> : null}
+                  <View className="flex-row flex-wrap gap-[8px]">
                     {badgeData.catalogue.map((badge) => (
                       <View key={badge.id} accessible accessibilityLabel={`${badge.name}, ${badge.earned ? 'earned' : 'locked'}`}
-                        className={`min-h-[66px] basis-[31%] grow items-center justify-center border px-xs py-xs ${badge.earned ? 'border-lime/20' : 'border-border opacity-40'}`}>
-                        <Text className="text-[18px]">{badge.icon}</Text>
-                        <Text className={`font-heading-bold text-[11px] uppercase text-center mt-xs ${badge.earned ? 'text-lime' : 'text-muted-text'}`}>{badge.name}</Text>
+                        style={{ borderCurve: 'continuous' }}
+                        className={`min-h-[76px] basis-[30%] grow items-center justify-center rounded-[16px] px-xs py-sm ${badge.earned ? 'bg-olive-tint' : 'bg-surface-raised opacity-40'}`}>
+                        <Text className="text-[20px]">{badge.icon}</Text>
+                        <Text className={`font-heading-bold text-[12px] tracking-[1px] uppercase text-center mt-xs ${badge.earned ? 'text-lime' : 'text-subtle'}`}>{badge.name}</Text>
                       </View>
                     ))}
                   </View>
                 </View>
               ) : badgeData.earnedCount === 0 ? (
-                <View className="flex-row items-center gap-sm border-y border-border py-sm">
-                  <Text className="text-[22px]">{badgeData.badges[0]?.icon ?? '🏅'}</Text>
+                <View className="flex-row items-center gap-md">
+                  <View className="h-[44px] w-[44px] items-center justify-center rounded-full bg-surface-raised">
+                    <Text className="text-[22px]">{badgeData.badges[0]?.icon ?? '🏅'}</Text>
+                  </View>
                   <View className="flex-1">
-                    <Text className="font-heading-bold text-lime text-[10px] uppercase">{badgeData.badges[0]?.name ?? 'Your first badge'}</Text>
-                    <Text className="font-body text-muted-text text-[14px] leading-[20px] mt-xs">Complete a check-in or log an activity to earn your first badge.</Text>
+                    <Text className="font-heading-bold text-lime text-[13px] tracking-[1.5px] uppercase">{badgeData.badges[0]?.name ?? 'Your first badge'}</Text>
+                    <Text className="font-body text-subtle text-[15px] leading-[21px] mt-[2px]">Complete a check-in or log an activity to earn your first badge.</Text>
                   </View>
                 </View>
               ) : (
-                <View className="flex-row flex-wrap gap-sm">
+                <View className="flex-row flex-wrap gap-[8px]">
                   {badgeData.badges.slice(0, 6).map((badge) => (
-                    <View key={badge.name} className="min-h-[66px] basis-[31%] grow items-center justify-center border border-lime/20 px-xs py-xs">
-                      <Text className="text-[18px]">{badge.icon}</Text>
-                      <Text className="font-heading-bold text-lime text-[11px] uppercase text-center mt-xs">{badge.name}</Text>
+                    <View key={badge.name} style={{ borderCurve: 'continuous' }} className="min-h-[76px] basis-[30%] grow items-center justify-center rounded-[16px] bg-olive-tint px-xs py-sm">
+                      <Text className="text-[20px]">{badge.icon}</Text>
+                      <Text className="font-heading-bold text-lime text-[12px] tracking-[1px] uppercase text-center mt-xs">{badge.name}</Text>
                     </View>
                   ))}
                 </View>
               )}
-            </View>
+            </Surface>
 
-            <View>
-              <Pressable onPress={() => void shareReport()} accessibilityRole="button" className="min-h-[44px] flex-row items-center gap-sm self-start border-b border-lime">
-                <Feather name="share-2" size={15} color={colors.lime} />
-                <Text className="font-heading-bold text-lime text-[11px] uppercase">Share report</Text>
+            <View className="gap-sm">
+              <Pressable onPress={() => void shareReport()} accessibilityRole="button" className="min-h-[48px] flex-row items-center justify-center gap-sm rounded-full bg-surface-raised px-lg active:opacity-80">
+                <Feather name="share-2" size={17} color={colors.lime} />
+                <Text className="font-heading-bold text-white text-[15px] tracking-[2px] uppercase">Share report</Text>
               </Pressable>
-              {shareMessage ? <Text className="font-body text-muted-text text-[14px] leading-[20px] mt-sm">{shareMessage}</Text> : null}
+              {shareMessage ? <Text accessibilityLiveRegion="polite" className="font-body text-subtle text-[14px] leading-[20px] text-center">{shareMessage}</Text> : null}
             </View>
           </ScrollView>
         </SafeAreaView>
@@ -252,20 +267,22 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVe
 
 function PillarSource({ name, detail }: { name: string; detail: string }) {
   return (
-    <View className="flex-row items-baseline gap-md border-b border-border py-sm">
-      <Text className="w-[54px] font-heading-bold text-lime text-[10px] uppercase">{name}</Text>
-      <Text className="flex-1 font-body text-muted-text text-[14px] leading-[17px]">{detail}</Text>
+    <View className="flex-row items-baseline gap-md border-t border-track py-[12px]">
+      <Text className="w-[60px] font-heading-bold text-lime text-[13px] tracking-[2px] uppercase">{name}</Text>
+      <Text className="flex-1 font-body text-white text-[15px] leading-[21px]">{detail}</Text>
     </View>
   );
 }
 
 function LockedPreview({ title, onUpgrade }: { title: string; onUpgrade: () => void }) {
   return (
-    <View className="flex-row items-center gap-sm border-y border-border py-md">
-      <Feather name="lock" size={15} color={colors.lime} />
-      <Text className="flex-1 font-body text-muted-text text-[14px]">{title} is included with Dad Health Pro.</Text>
-      <Pressable onPress={onUpgrade} accessibilityRole="button" className="min-h-[40px] justify-center">
-        <Text className="font-heading-bold text-lime text-[10px] uppercase">Unlock</Text>
+    <View className="flex-row items-center gap-md">
+      <View className="h-[40px] w-[40px] items-center justify-center rounded-full bg-surface-raised">
+        <Feather name="lock" size={17} color={colors.textSecondary} />
+      </View>
+      <Text className="flex-1 font-body text-subtle text-[15px] leading-[21px]">{title} is included with Dad Health Pro.</Text>
+      <Pressable onPress={onUpgrade} accessibilityRole="button" accessibilityLabel={`Unlock ${title}`} className="min-h-[44px] justify-center px-xs active:opacity-70">
+        <Text className="font-heading-bold text-lime text-[13px] tracking-[1.5px] uppercase">Unlock</Text>
       </Pressable>
     </View>
   );
@@ -280,10 +297,10 @@ function formatWeek(value: string) {
 function ScoreTrendsSkeleton() {
   return (
     <View accessible accessibilityLabel="Preparing score trends"
-      className="h-[90px] flex-row items-end justify-between gap-xs border-b border-border pb-xs">
+      className="h-[104px] flex-row items-end justify-between gap-[6px]">
       {[38, 52, 44, 64, 48, 60, 54, 68].map((height, index) => (
-        <View key={index} className="flex-1 items-center justify-end gap-xs">
-          <SkeletonBlock width={22} height={height} radius={3} />
+        <View key={index} className="flex-1 items-center justify-end gap-[4px]">
+          <SkeletonBlock width="100%" height={height} radius={8} />
           <SkeletonBlock width={24} height={8} radius={3} />
         </View>
       ))}
@@ -294,9 +311,9 @@ function ScoreTrendsSkeleton() {
 function ReportStatsSkeleton() {
   return (
     <View accessible accessibilityLabel="Preparing monthly report"
-      className="flex-row flex-wrap gap-sm">
+      className="flex-row flex-wrap gap-[8px]">
       {Array.from({ length: 6 }, (_, index) => (
-        <View key={index} className="min-h-[72px] basis-[31%] grow border border-border px-sm py-sm gap-xs">
+        <View key={index} className="min-h-[76px] basis-[30%] grow rounded-[16px] bg-surface-raised px-[12px] py-[10px] gap-xs">
           <SkeletonBlock width="45%" height={22} radius={4} />
           <SkeletonBlock width="80%" height={10} radius={3} />
         </View>
@@ -308,9 +325,9 @@ function ReportStatsSkeleton() {
 function BadgesSkeleton() {
   return (
     <View accessible accessibilityLabel="Preparing badges"
-      className="flex-row flex-wrap gap-sm">
+      className="flex-row flex-wrap gap-[8px]">
       {Array.from({ length: 6 }, (_, index) => (
-        <View key={index} className="min-h-[66px] basis-[31%] grow items-center justify-center border border-border px-xs py-xs gap-xs">
+        <View key={index} className="min-h-[76px] basis-[30%] grow items-center justify-center rounded-[16px] bg-surface-raised px-xs py-sm gap-xs">
           <SkeletonBlock width={26} height={26} radius={13} />
           <SkeletonBlock width="70%" height={10} radius={3} />
         </View>
