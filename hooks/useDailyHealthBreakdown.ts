@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { syncAppleHealthIfConnected } from '../lib/appleHealth';
-import { syncHealthConnectIfConnected } from '../lib/healthConnect';
+import { HealthConnectError, syncHealthConnectIfConnected } from '../lib/healthConnect';
 import { useFocusEffect } from '@react-navigation/native';
 import { subscribeHealthDataChanges } from '../lib/healthDataChanges';
 import {
@@ -54,6 +54,7 @@ export function useDailyHealthBreakdown(userId?: string) {
 
   const [loading, setLoading] = useState(Boolean(userId && !getCachedSnapshot(userId)));
   const [error, setError] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   const owner = useRef(userId);
   owner.current = userId;
@@ -111,8 +112,14 @@ export function useDailyHealthBreakdown(userId?: string) {
       cachedSnapshot = nextSnapshot;
       cacheDirty = false;
       setSnapshot(nextSnapshot);
-    } catch {
+    } catch (cause) {
       if (!isCurrent()) return;
+
+      if (__DEV__) {
+        console.warn('[HealthRefresh] Backend read failed', {
+          errorType: cause instanceof Error ? cause.name : typeof cause,
+        });
+      }
 
       setError(
         'Could not update your daily health data. Please try again.'
@@ -134,6 +141,7 @@ export function useDailyHealthBreakdown(userId?: string) {
   const syncAndRefresh = useCallback(async () => {
     if (!userId || isOffline || syncLock.current) return;
 
+    setSyncError(null);
     syncLock.current = true;
     setRefreshing(true);
     const generation = getHealthSyncGeneration();
@@ -155,14 +163,21 @@ export function useDailyHealthBreakdown(userId?: string) {
           force: true, days: 7,
         });
       }
-    } catch {
+    } catch (cause) {
+      if (__DEV__) {
+        console.warn('[HealthRefresh] Native sync failed', {
+          platform: Platform.OS,
+          errorType: cause instanceof Error ? cause.name : typeof cause,
+          errorCode: cause instanceof HealthConnectError ? cause.code : undefined,
+        });
+      }
       syncFailed = true;
     } finally {
       try {
         if (isCurrent()) {
           await refresh(true);
           if (syncFailed && isCurrent()) {
-            setError('Could not sync your health data. Please try again.');
+            setSyncError('Health data could not be synced. Pull down to refresh.');
           }
         }
       } finally {
@@ -179,6 +194,7 @@ export function useDailyHealthBreakdown(userId?: string) {
     setSnapshot(cached);
     setLoading(Boolean(userId && !cached && !isOffline));
     setError(null);
+    setSyncError(null);
   }, [userId]);
 
   useFocusEffect(useCallback(() => {
@@ -219,6 +235,7 @@ export function useDailyHealthBreakdown(userId?: string) {
     rows,
     loading,
     error,
+    syncError,
     isOffline,
     refresh,
     refreshing,
