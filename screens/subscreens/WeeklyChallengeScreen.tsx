@@ -1,3 +1,4 @@
+import ButtonLoadingLine from '../../components/ui/ButtonLoadingLine';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -62,7 +63,9 @@ export default function WeeklyChallengeScreen() {
   const [challenge, setChallenge] = useState<WeeklyChallenge | null>(null);
   const [participationState, setParticipationState] = useState<ParticipationState>('not_joined');
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [activeAction, setActiveAction] =
+    useState<'join' | 'leave' | 'start' | 'complete' | null>(null);
+  const busy = activeAction !== null;
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const loadRequestIdRef = useRef(0);
@@ -208,7 +211,7 @@ export default function WeeklyChallengeScreen() {
   }, [load]);
 
   useEffect(() => {
-    setBusy(false);
+    setActiveAction(null);
     setActionError(null);
   }, [route.params.challengeId, user?.id]);
 
@@ -221,7 +224,7 @@ export default function WeeklyChallengeScreen() {
       return;
     }
 
-    setBusy(true);
+    setActiveAction(join ? 'join' : 'leave');
     setActionError(null);
     const result = join
       ? await supabase
@@ -260,14 +263,14 @@ export default function WeeklyChallengeScreen() {
       if (isCurrent()) await load(false);
       void refreshDashboardForUser(user.id);
     }
-    if (isCurrent()) setBusy(false);
+    if (isCurrent()) setActiveAction(null);
   }, [busy, challenge, isOffline, load, participationState, showOfflineAction, user?.id]);
 
   const startChallenge = useCallback(async () => {
     if (!user?.id || !challenge || busy || participationState !== 'joined') return;
     const context = { challengeId: challenge.id, userId: user.id };
 
-    setBusy(true);
+    setActiveAction('start');
     setActionError(null);
     try {
       await writeChallengeSecret(startedKey(user.id, challenge.id), 'true');
@@ -279,7 +282,7 @@ export default function WeeklyChallengeScreen() {
         setActionError("We couldn't remember that you started this challenge. Please try again.");
       }
     } finally {
-      if (isCurrentWeeklyChallengeContext(context, currentContextRef.current)) setBusy(false);
+      if (isCurrentWeeklyChallengeContext(context, currentContextRef.current)) setActiveAction(null);
     }
   }, [busy, challenge, participationState, user?.id]);
 
@@ -290,7 +293,7 @@ export default function WeeklyChallengeScreen() {
       return;
     }
 
-    setBusy(true);
+    setActiveAction('complete');
     setActionError(null);
     const context = { challengeId: challenge.id, userId: user.id };
     const { error } = await supabase.rpc('complete_weekly_challenge', {
@@ -309,7 +312,7 @@ export default function WeeklyChallengeScreen() {
       }
       void refreshDashboardForUser(user.id);
     }
-    if (isCurrentWeeklyChallengeContext(context, currentContextRef.current)) setBusy(false);
+    if (isCurrentWeeklyChallengeContext(context, currentContextRef.current)) setActiveAction(null);
   }, [busy, challenge, isOffline, participationState, showOfflineAction, user?.id]);
 
   const experienceCopy = participationState === 'completed'
@@ -387,9 +390,10 @@ export default function WeeklyChallengeScreen() {
                     </Text>
                   ) : null}
                   <LimeButton
-                    label="I'm in"
+                    label="I'm in" loadingLabel="Joining…"
                     onPress={() => void changeParticipation(true)}
-                    loading={busy}
+                    disabled={busy}
+                    loading={activeAction === 'join'}
                   />
                 </View>
               ) : participationState === 'completed' ? (
@@ -410,9 +414,10 @@ export default function WeeklyChallengeScreen() {
                     </Text>
                   ) : null}
                   <LimeButton
-                    label="I did it"
+                    label="I did it" loadingLabel="Saving…"
                     onPress={() => void completeChallenge()}
-                    loading={busy}
+                    disabled={busy}
+                    loading={activeAction === 'complete'}
                   />
                 </View>
               ) : (
@@ -429,20 +434,23 @@ export default function WeeklyChallengeScreen() {
                     </Text>
                   ) : null}
                   <LimeButton
-                    label="Start challenge"
+                    label="Start challenge" loadingLabel="Starting…"
                     onPress={() => void startChallenge()}
-                    loading={busy}
+                    disabled={busy}
+                    loading={activeAction === 'start'}
                   />
                   <Pressable
                     onPress={() => void changeParticipation(false)}
                     disabled={busy}
                     accessibilityRole="button"
-                    accessibilityLabel="Leave Weekly Challenge"
+                    accessibilityLabel={activeAction === 'leave' ? 'Leaving challenge' : 'Leave Weekly Challenge'}
+                    accessibilityState={{ disabled: busy, busy: activeAction === 'leave' }}
                     className="self-start border border-border rounded-button px-lg py-md active:opacity-70 disabled:opacity-50"
                   >
                     <Text className="font-heading-bold text-muted-text text-[13px] uppercase tracking-[1px]">
-                      {busy ? 'Updating…' : 'Leave challenge'}
+                      {activeAction === 'leave' ? 'Leaving…' : 'Leave challenge'}
                     </Text>
+                    {activeAction === 'leave' ? <ButtonLoadingLine color={colors.textSecondary} /> : null}
                   </Pressable>
                 </View>
               )}

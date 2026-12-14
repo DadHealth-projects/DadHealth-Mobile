@@ -21,6 +21,17 @@ module.exports = {
         // Sub lines rendered white so they read the same as headlines.
         'muted-text': '#FFFFFF',
         'tertiary-text': '#FFFFFF',
+        // Rings design system — mirrors theme.ts.
+        surface: '#161616',
+        'surface-raised': '#1F1F1F',
+        track: '#262626',
+        olive: '#8FA66A',
+        'olive-tint': '#2A3318',
+        // textSecondary / textDisabled in theme.ts (text-subtle / text-faint).
+        subtle: '#A3A3A3',
+        faint: '#6B6B6B',
+        danger: '#FCA5A5',
+        'danger-tint': '#2A1614',
       },
       fontFamily: {
         // Barlow Condensed (headings) — loaded via expo-font in App.js
