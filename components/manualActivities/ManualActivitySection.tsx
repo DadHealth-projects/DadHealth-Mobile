@@ -10,14 +10,14 @@ import { manualActivityLabel, type ManualActivityPillar } from '../../lib/manual
 import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { colors } from '../../theme';
 
-export default function ManualActivitySection({ pillar, userId }: { pillar: ManualActivityPillar; userId?: string }) {
+export default function ManualActivitySection({ pillar, userId, rings = false }: { pillar: ManualActivityPillar; userId?: string; rings?: boolean }) {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const { activities, loading, loaded } = useManualActivityHistory(userId, pillar);
   const add = () => navigation.navigate('ManualActivityLog', { pillar });
   const history = () => navigation.navigate('ManualActivityHistory', { pillar });
 
   return (
-    <View className="gap-sm border-b border-border pb-lg">
+    <View className={rings ? 'gap-sm rounded-[24px] bg-surface p-[20px]' : 'gap-sm border-b border-border pb-lg'}>
       <View className="flex-row items-center justify-between gap-sm">
         <SectionHeader title="Manual activity" />
         <Pressable onPress={add} accessibilityRole="button" accessibilityLabel={`Log ${pillar} activity`} className="min-h-[40px] flex-row items-center gap-xs px-sm active:opacity-70">
@@ -44,8 +44,20 @@ export default function ManualActivitySection({ pillar, userId }: { pillar: Manu
       ) : loaded ? (
         <Text className="font-body text-muted-text text-[14px]">Your logged activities will appear here.</Text>
       ) : null}
-      <Pressable onPress={history} accessibilityRole="button" accessibilityLabel={`View ${pillar} activity history`} className="self-start min-h-[40px] justify-center active:opacity-70">
-        <Text className="font-heading-bold text-lime text-[10px] uppercase">View activity history</Text>
+      <Pressable
+        onPress={history}
+        accessibilityRole="button"
+        accessibilityLabel={`View ${pillar} activity history`}
+        className={rings
+          ? 'self-center min-h-[44px] flex-row items-center gap-xs px-xs active:opacity-70'
+          : 'self-start min-h-[40px] justify-center active:opacity-70'}
+      >
+        <Text className={rings
+          ? 'font-heading-bold text-subtle text-[13px] tracking-[2px] uppercase'
+          : 'font-heading-bold text-lime text-[10px] uppercase'}>
+          View activity history
+        </Text>
+        {rings ? <Feather name="chevron-right" size={15} color={colors.textSecondary} /> : null}
       </Pressable>
     </View>
   );

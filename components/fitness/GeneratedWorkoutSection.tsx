@@ -26,7 +26,7 @@ export default function GeneratedWorkoutSection({
   onOpen: () => void;
 }) {
   return (
-    <View className="gap-md border-t border-border pt-lg">
+    <View className="gap-md rounded-[24px] border border-lime/20 bg-surface p-[20px]">
       <View className="flex-row items-center justify-between gap-sm">
         <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">
           Workout ready
@@ -45,12 +45,18 @@ export default function GeneratedWorkoutSection({
         {workout.exercises.slice(0, 3).map((exercise, index) => (
           <View
             key={`${exercise.name}-${index}`}
-            className="flex-row items-center gap-md py-sm border-b border-border last:border-b-0"
+            style={{
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                columnGap: 12,
+                minHeight: 52,
+              }}
+              className="flex-row items-center rounded-[16px] bg-surface-raised"
           >
-            <View className="h-[28px] w-[28px] rounded-button bg-lime/10 items-center justify-center">
+            <View className="h-[32px] w-[32px] shrink-0 rounded-full bg-lime/10 items-center justify-center">
               <Text className="font-heading text-lime text-[13px]">{index + 1}</Text>
             </View>
-            <Text className="font-heading-bold text-white text-[14px] uppercase flex-1">
+            <Text className="font-heading-bold text-white text-[14px] leading-[20px] uppercase flex-1">
               {exercise.name}
             </Text>
           </View>
