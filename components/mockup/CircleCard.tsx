@@ -15,27 +15,29 @@ type CircleCardProps = {
 };
 
 function CircleCard({ id, leading, name, description, membersCount, joined, visibility = 'public', onOpen }: CircleCardProps) {
+
   return (
     <Pressable
       onPress={() => onOpen(id)}
+      style={{ width: '100%', padding: 20, gap: 14 }}
       accessibilityRole="button"
       accessibilityLabel={`Open ${name} Circle`}
-      className="flex-col rounded-card border border-border bg-card p-md active:opacity-75"
+      className="flex-col rounded-[24px] bg-surface border border-track active:opacity-75"
     >
-      <View className="flex-row items-center gap-sm">
-        <View className="h-[38px] w-[38px] rounded-full bg-lime items-center justify-center">
+      <View className="flex-row items-center" style={{ gap: 14 }}>
+        <View className="rounded-full bg-lime items-center justify-center" style={{ width: 48, height: 48, flexShrink: 0 }}>
   {leading}
 </View>
-        <View className="flex-1 flex-row items-center justify-between gap-xs">
-          <Text className="flex-1 font-heading-bold text-white text-[15px] tracking-[0.5px] uppercase" numberOfLines={2}>{name}</Text>
-          {visibility === 'private' ? <Text className="shrink-0 font-heading-bold text-tertiary-text text-[11px] uppercase">Private</Text> : null}
+        <View className="flex-1" style={{ minWidth: 0, gap: 5 }}>
+          <Text className="font-heading-bold text-white uppercase" style={{ fontSize: 18, lineHeight: 24 }}>{name}</Text>
+          {visibility === 'private' ? <Text className="font-heading-bold text-tertiary-text uppercase" style={{ fontSize: 11, lineHeight: 16 }}>Private</Text> : null}
         </View>
         <Feather name="chevron-right" size={20} color={colors.lime} />
       </View>
-      {description ? <Text className="font-body text-muted-text text-[14px] leading-[18px] mt-sm">{description}</Text> : null}
-      <View className="flex-row items-center gap-md pt-md">
+      {description ? <Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22 }}>{description}</Text> : null}
+      <View className="flex-row flex-wrap items-center border-t border-track" style={{ paddingTop: 12, gap: 12 }}>
         <Text className="font-heading-bold text-tertiary-text text-[11px] tracking-[0.5px] uppercase">{membersCount ?? 0} {(membersCount ?? 0) === 1 ? 'dad' : 'dads'}</Text>
-        {joined ? <Text className="font-heading-bold text-tertiary-text text-[11px] tracking-[0.5px] uppercase">Joined ✓</Text> : null}
+        {joined ? <Text className="font-heading-bold text-lime uppercase" style={{ fontSize: 11, lineHeight: 16 }}>Joined ✓</Text> : null}
       </View>
     </Pressable>
   );

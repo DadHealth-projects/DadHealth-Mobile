@@ -1,3 +1,4 @@
+import PillButton from '../ui/PillButton';
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,13 +10,15 @@ import { colors } from '../../theme';
 import type { PlanView } from '../../lib/mindPlan';
 
 type Props = {
+  rings?: boolean;
   visible: boolean; view: PlanView | null; offline: boolean; userId: string;
   onClose(): void; onDismiss(): void; onShow(): void; onStart(): void;
   onComplete(planId: string, actionNumber: number): void; onActivity(actionNumber: number): void; onUnlock(): void;
 };
 const body = 'font-body text-white text-[14px] leading-[21px]';
-export default function PersonalisedMindPlanSheet({ visible, view, offline, userId, onClose, onDismiss,
+export default function PersonalisedMindPlanSheet({ rings = false, visible, view, offline, userId, onClose, onDismiss,
   onShow, onStart, onComplete, onActivity, onUnlock }: Props) {
+  const Button = rings ? PillButton : LimeButton;
   const [review, setReview] = useState<number | null>(null);
   const wasVisible = useRef(false);
   useEffect(() => {
@@ -35,7 +38,7 @@ export default function PersonalisedMindPlanSheet({ visible, view, offline, user
       statusBarTranslucent onRequestClose={onClose} onDismiss={onDismiss} onShow={onShow}>
       <View className="flex-1 justify-end">
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Dismiss personalised Mind plan" className="absolute inset-0 bg-black/75" />
-        <SafeAreaView edges={['bottom']} className="max-h-[85%] rounded-t-[28px] border-t border-lime/25 bg-dark px-lg pt-lg">
+        <SafeAreaView edges={['bottom']} className={rings ? 'max-h-[85%] rounded-t-[28px] border-t border-track bg-dark px-[20px] pt-[32px]' : 'max-h-[85%] rounded-t-[28px] border-t border-lime/25 bg-dark px-lg pt-lg'}>
           <View className="flex-row items-start justify-between gap-md pb-md">
             <View className="flex-1 gap-xs">
               <Text className="font-heading-bold text-[11px] text-lime tracking-label uppercase">Personalised</Text>
@@ -46,12 +49,12 @@ export default function PersonalisedMindPlanSheet({ visible, view, offline, user
             </Pressable>
           </View>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="gap-lg pb-lg">
-            {result?.state === 'locked' ? <MindPlanLockedCard userId={userId} onUnlock={onUnlock} /> : null}
+            {result?.state === 'locked' ? <MindPlanLockedCard rings={rings} userId={userId} onUnlock={onUnlock} /> : null}
             {!result && !view?.error && !offline ? <MindPlanSkeleton /> : null}
             {offline ? <Text className={body}>Your plan is temporarily unavailable.</Text> : view?.error ? <Text accessibilityRole="alert" className={body}>{view.error}</Text> : null}
             {view?.verified && result?.state === 'not_started' ? <>
               <Text className={body}>A seven-day plan shaped around your goals.</Text>
-              <LimeButton label="Start my plan" onPress={onStart} disabled={blocked} />
+              <Button label="Start my plan" onPress={onStart} disabled={blocked} />
             </> : null}
             {plan ? <>
               <Text className={body}>{completedCount} of 7 actions completed</Text>
@@ -59,11 +62,11 @@ export default function PersonalisedMindPlanSheet({ visible, view, offline, user
                 : !plan.canComplete ? <Text className={body}>{plan.completions[completedCount - 1]?.completedOn === available?.currentDate
                   ? 'Your action is saved for today. Your next action is available tomorrow.'
                   : 'Your next action will be available after your last completed day.'}</Text> : null}
-              {action && number ? <View className="gap-md border-b border-border pb-lg">
+              {action && number ? <View className={rings ? 'gap-md rounded-[24px] bg-surface p-[20px]' : 'gap-md border-b border-border pb-lg'}>
                 <Text className="font-heading-bold text-[11px] text-lime tracking-label uppercase">Action {number}{number <= completedCount ? ' - Completed' : ''}</Text>
                 <Text className="font-heading-bold text-[22px] leading-[26px] text-white uppercase">{action.title}</Text>
                 <Text className={body}>{action.instruction}</Text>
-                <LimeButton label={action.route === 'Journal' ? 'Open Journal' : 'Open Mind Reset'} disabled={blocked || Boolean(view?.uncertain)} onPress={() => onActivity(number)} />
+                <Button label={action.route === 'Journal' ? 'Open Journal' : 'Open Mind Reset'} disabled={blocked || Boolean(view?.uncertain)} onPress={() => onActivity(number)} />
                 {number === plan.nextAction && plan.canComplete ? <Pressable onPress={() => onComplete(plan.id, number)} disabled={blocked}
                   accessibilityRole="button" accessibilityState={{ disabled: blocked, busy: view?.busy }}
                   className="min-h-[44px] rounded-button border border-lime px-md py-sm items-center justify-center">
