@@ -73,7 +73,7 @@ function harness({ revoked = false, fails = false, partial = false, changes = []
       }
       calls.push({ name, args }); return { data: { synced_at: args.p_complete ? '2026-11-26T12:00:00Z' : null }, error: null }; },
   };
-  vm.runInNewContext(compile('healthConnect.ts'), { exports, Date, require: name => ({
+  vm.runInNewContext(compile('healthConnect.ts'), { exports, Date, __DEV__: false, require: name => ({
     'react-native': { Platform: { OS: 'android' }, NativeModules: {}, TurboModuleRegistry: { get: () => ({}) } },
     'react-native-health-connect': native,
     './healthSyncCore': core,

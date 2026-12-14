@@ -87,7 +87,7 @@ test('idle recovery does not exhaust checks before a deletion is submitted',asyn
  const callbacks=[];const h={saved:null,listener:null,reads:0,clears:0};const exports={};
  const react={useRef:value=>({current:value}),useState:value=>[value,()=>{}],useEffect:fn=>fn(),createElement:()=>null};
  const deps={'../FormKeyboard':{FormScrollView:'ScrollView',FormKeyboardAvoidingView:'KeyboardAvoidingView'},react:{...react,default:react},'react-native':{AppState:{currentState:'active',addEventListener:()=>({remove(){}})}},
- 'react-native-safe-area-context':{},'@expo/vector-icons':{},'../ui/PillButton':{},'../ui/SheetHeader':{},'../InlineFormError':{},'../../theme':{colors:{}},'../../hooks/useAccountPrivacy':{},
+ 'react-native-safe-area-context':{},'@expo/vector-icons':{},'../ui/ButtonLoadingLine':{default:'ButtonLoadingLine'},'../ui/PillButton':{},'../ui/SheetHeader':{},'../InlineFormError':{},'../../theme':{colors:{}},'../../hooks/useAccountPrivacy':{},
  '../../contexts/AuthContext':{useAuth:()=>({user:{id:owner}})},'expo-secure-store':{getItemAsync:async()=>h.saved},
  '../../lib/accountPrivacyCleanup':{clearPrivacyOwnerData:async()=>h.clears++},'../../lib/supabase':{supabase:{auth:{getSession:async()=>({data:{session:{user:{id:owner}}}}),signOut:async()=>({error:null})}}},
  '../../lib/nativeSubscriptions':{},'../../lib/accountPrivacy':{PRIVACY_RECOVERY_KEY:'fixture',privacyAcknowledgmentKey:id=>'ack.'+id,PrivacyRequestError:class extends Error{},
@@ -152,7 +152,7 @@ function privacyUi(card = false) {
  class Failure extends Error{constructor(reason){super(reason);this.reason=reason;}}
  h.Failure=Failure;
  const deps={'../FormKeyboard':{FormScrollView:'ScrollView',FormKeyboardAvoidingView:'KeyboardAvoidingView'},react,'react-native':native,'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},'@expo/vector-icons':{Feather:'Icon'},
- '../ui/PillButton':{__esModule:true,default:'Button'},'../ui/SheetHeader':{__esModule:true,default:'SheetHeader'},'../InlineFormError':{__esModule:true,default:'Error'},'../../theme':{colors:{text:'white',lime:'lime'}},
+ '../ui/ButtonLoadingLine':{__esModule:true,default:'ButtonLoadingLine'},'../ui/PillButton':{__esModule:true,default:'Button'},'../ui/SheetHeader':{__esModule:true,default:'SheetHeader'},'../InlineFormError':{__esModule:true,default:'Error'},'../../theme':{colors:{text:'white',lime:'lime'}},
  '../../hooks/useAccountPrivacy':{useAccountPrivacy:()=>h.request},'../../contexts/AuthContext':{useAuth:()=>({user:h.user})},
  '../../lib/accountPrivacy':{PrivacyRequestError:Failure,confirmPrivacyIdentity:async()=>{},privacyStatusMessage:s=>s.state,
  privacyRequest:async(...args)=>{h.sends++;h.sendArgs=args;return h.sendAnswer?h.sendAnswer():{state:'verification_requested',email:h.user.email};}},
