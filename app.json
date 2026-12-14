@@ -81,6 +81,7 @@
         }
       ],
       "expo-web-browser",
+      "expo-status-bar",
       "expo-apple-authentication",
       "expo-asset",
       [

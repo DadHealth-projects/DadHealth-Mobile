@@ -28,7 +28,6 @@ import HealthConnectManager from './components/HealthConnectManager';
 import Splash from './components/Splash';
 import OfflineSyncManager from './components/OfflineSyncManager';
 import TimezoneSyncManager from './components/TimezoneSyncManager';
-import GlobalConnectivityToast from './components/GlobalConnectivityToast';
 import OfflineStatusBanner from './components/OfflineStatusBanner';
 import { attachPushNavigation, notificationRouteChanged } from './lib/pushNotifications';
 import { deepLinkingOptions } from './lib/deepLinks';
@@ -144,7 +143,6 @@ function AppContent() {
               <RootNavigator navigationRef={navigationRef} />
             </NavigationContainer>
           </OfflineStatusBanner>
-          <GlobalConnectivityToast />
         </NotificationInboxProvider>
         </AuthProvider>
       </NetworkProvider>
