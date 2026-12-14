@@ -60,13 +60,14 @@ export default function BillingAnalyticsConsentControl({ owner }: { owner: strin
     } finally { writing.current = false; }
   }
   const owned = state.choice?.owner === owner;
-  return <View className="gap-sm py-md">
+  return <View className="gap-xs py-[12px]">
     <View className="flex-row items-center gap-md min-h-[48px]">
-      <Text className="flex-1 font-heading-bold text-white text-[20px] uppercase">Share subscription analytics</Text>
+      <Text className="flex-1 font-heading text-white text-[20px] leading-[24px] uppercase">Share subscription analytics</Text>
       <Switch accessibilityLabel="Share subscription analytics" value={owned && (state.choice!.granted ||
           pending.current?.change.granted === true)}
-        disabled={!owned || state.busy} onValueChange={value => void change(value)} trackColor={{ true: colors.lime }} />
+        disabled={!owned || state.busy} onValueChange={value => void change(value)}
+        trackColor={{ false: colors.track, true: colors.lime }} ios_backgroundColor={colors.track} />
     </View>
-    <Text className="font-body text-white text-[14px] leading-[20px]">Optional: share verified trial starts, paid trial conversions and renewal cancellations for this account, even while the app is closed. This is separate from app usage analytics. Turning it off stops future collection; it doesn’t cancel your subscription or erase information already shared.</Text>
+    <Text className="font-body text-subtle text-[14px] leading-[20px]">Optional: share verified trial starts, paid trial conversions and renewal cancellations for this account, even while the app is closed. This is separate from app usage analytics. Turning it off stops future collection; it doesn’t cancel your subscription or erase information already shared.</Text>
   </View>;
 }

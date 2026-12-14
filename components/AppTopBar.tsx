@@ -24,6 +24,11 @@ type AppTopBarProps = {
   /** Today centres its wordmark; every other screen pins the badge top-left. */
   brandAlign?: 'left' | 'center';
   title?: string;
+  /** Rings header (mockup 01): Centred wordmark, navigation left, account actions right. */
+  variant?: 'default' | 'rings';
+  actionVariant?: 'default' | 'rings';
+  /** Rings avatar initial (greeting name); falls back to the account email. */
+  accountInitial?: string;
 };
 
 export default function AppTopBar({
@@ -37,6 +42,9 @@ export default function AppTopBar({
   brandSource,
   brandAlign = 'left',
   title,
+  variant = 'default',
+  actionVariant = variant,
+  accountInitial,
 }: AppTopBarProps) {
   const { user, session } = useAuth();
   const [navigationOpen, setNavigationOpen] = useState(false);
@@ -46,6 +54,33 @@ export default function AppTopBar({
 
   return (
     <>
+      {variant === 'rings' ? (
+        <View className="min-h-[48px] flex-row items-center">
+          <View className="flex-1 flex-row items-center justify-start">
+            {showNavigation ? (
+              <AppMenuButton variant="rings" onPress={() => setNavigationOpen(true)} />
+            ) : leftAccessory}
+          </View>
+
+          <Text
+            accessibilityRole="header"
+            accessibilityLabel="Dad Health"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.65}
+            maxFontSizeMultiplier={1.2}
+            className="w-[38%] font-heading text-white text-[28px] leading-[32px] tracking-[0.5px] uppercase text-center"
+          >
+            <Text className="text-lime">Dad</Text> Health
+          </Text>
+
+          <View className="flex-1 flex-row items-center justify-end gap-[4px]">
+            {showNotifications && user?.id && session ? <NotificationBell variant="rings" /> : null}
+            <AccountButton variant="rings" initial={accountInitial} onPress={() => setAccountOpen(true)} />
+            {rightAccessory}
+          </View>
+        </View>
+      ) : (
       <View className="relative min-h-[44px] flex-row items-center justify-between" accessibilityRole="header">
         {title ? (
           <View
@@ -77,11 +112,12 @@ export default function AppTopBar({
           ) : null}
         </View>
         <View className="flex-row items-center gap-sm">
-          {showNotifications && user?.id && session ? <NotificationBell /> : null}
-          <AccountButton onPress={() => setAccountOpen(true)} />
+          {showNotifications && user?.id && session ? <NotificationBell variant={actionVariant} /> : null}
+          <AccountButton variant={actionVariant} onPress={() => setAccountOpen(true)} />
           {rightAccessory}
         </View>
       </View>
+      )}
       {showNavigation ? (
         <AccountSheet
           variant="navigation"
