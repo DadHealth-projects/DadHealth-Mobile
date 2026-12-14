@@ -8,6 +8,7 @@ import type { DashboardSection } from './AccountSheet';
 import GlobalErrorToastReporter from './GlobalErrorToastReporter';
 import { useNetworkStatus } from '../contexts/NetworkContext';
 import { colors } from '../theme';
+import { useTabBarClearance } from '../navigation/tabBarLayout';
 
 type PillarScreenProps = {
   scrollRef?: React.Ref<React.ElementRef<typeof ScrollView>>;
@@ -22,6 +23,7 @@ type PillarScreenProps = {
   error?: string | null;
   errorMessage: string;
   dashboardSection?: DashboardSection;
+  ringsActions?: boolean;
   onSelectDashboardSection?: (section: DashboardSection) => void;
   children: React.ReactNode;
 };
@@ -41,10 +43,12 @@ export default function PillarScreen({
   error = null,
   errorMessage,
   dashboardSection,
+  ringsActions = false,
   onSelectDashboardSection,
   children,
 }: PillarScreenProps) {
   const { dismissToast } = useNetworkStatus();
+  const bottomClearance = useTabBarClearance();
 
   // A pull-to-refresh makes the previous failure notice stale.
   const handleRefresh = useCallback(() => {
@@ -64,14 +68,17 @@ export default function PillarScreen({
         scrollEventThrottle={onScroll ? 16 : undefined}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerClassName="px-lg pt-lg pb-[120px] gap-xl"
+        contentContainerClassName={dashboardSection ? 'px-[20px] pt-md gap-[20px]' : 'px-lg pt-lg gap-xl'}
+        contentContainerStyle={{ paddingBottom: bottomClearance }}
         refreshControl={
           onRefresh ? (
-            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.lime} />
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.lime} colors={[colors.lime]} progressBackgroundColor={colors.dark} progressViewOffset={64} />
           ) : undefined
         }
       >
         <AppTopBar showNotifications
+          variant={dashboardSection ? 'rings' : 'default'}
+          actionVariant={ringsActions || dashboardSection ? 'rings' : 'default'}
           showNavigation={Boolean(dashboardSection)}
           showBrand
           brandAlign="center"
@@ -81,7 +88,7 @@ export default function PillarScreen({
 
         <GlobalErrorToastReporter message={error ? errorMessage : null} />
 
-        <View key={showSkeleton ? 'skeleton' : 'content'} className="gap-xl">
+        <View key={showSkeleton ? 'skeleton' : 'content'} className={dashboardSection ? 'gap-[16px]' : 'gap-xl'}>
           {showSkeleton && skeleton ? skeleton : children}
         </View>
       </ScrollView>

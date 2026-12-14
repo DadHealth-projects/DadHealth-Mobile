@@ -9,11 +9,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
 
 import type { ProMoment } from '../lib/proMoments';
-import { colors } from '../theme';
-import LimeButton from './LimeButton';
+import IconButton from './ui/IconButton';
+import PillButton from './ui/PillButton';
+import SectionLabel from './ui/SectionLabel';
 
 type ProPromptModalProps = {
   visible: boolean;
@@ -94,51 +94,44 @@ function ProPromptModal({
         >
           <SafeAreaView
             edges={['bottom']}
-            className="rounded-t-[28px] bg-dark px-lg pt-lg"
+            className="rounded-t-[28px] border-t border-track bg-surface px-[20px] pt-md"
           >
-            <View className="gap-lg pb-lg">
+            <View className="mb-md h-[5px] w-[40px] self-center rounded-full bg-track" />
+            <View className="gap-md pb-lg">
               <View className="flex-row items-start justify-between gap-md">
-                <View className="flex-1">
-                  <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">
-                    {moment.eyebrow}
-                  </Text>
-                  <Text className="font-heading text-white text-[28px] leading-[30px] uppercase mt-xs">
+                <View className="flex-1 gap-xs">
+                  <SectionLabel>{moment.eyebrow}</SectionLabel>
+                  <Text accessibilityRole="header" className="font-heading text-white text-[30px] leading-[33px] uppercase">
                     {moment.heading}
                   </Text>
                 </View>
 
-                <Pressable
-                  onPress={onDismiss}
-                  accessibilityRole="button"
-                  accessibilityLabel="Not now"
-                  hitSlop={8}
-                  className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center active:opacity-70"
-                >
-                  <Feather name="x" size={20} color={colors.text} />
-                </Pressable>
+                <IconButton icon="x" onPress={onDismiss} accessibilityLabel="Not now" />
               </View>
 
               {lead ? (
-                <Text className="font-body text-white text-[14px] leading-[20px]">
+                <Text className="font-body text-white text-[15px] leading-[21px]">
                   {lead}
                 </Text>
               ) : null}
 
-              <Text className="font-body text-muted-text text-[14px] leading-[20px]">
+              <Text className="font-body text-subtle text-[15px] leading-[21px]">
                 {moment.body}
               </Text>
 
-              <LimeButton label={moment.cta} onPress={onUpgrade} />
+              <View className="gap-xs pt-sm">
+                <PillButton label={moment.cta} onPress={onUpgrade} />
 
-              <Pressable
-                onPress={onDismiss}
-                accessibilityRole="button"
-                className="min-h-[44px] items-center justify-center active:opacity-70"
-              >
-                <Text className="font-heading-bold text-muted-text text-[11px] uppercase">
-                  Not now
-                </Text>
-              </Pressable>
+                <Pressable
+                  onPress={onDismiss}
+                  accessibilityRole="button"
+                  className="min-h-[48px] items-center justify-center active:opacity-70"
+                >
+                  <Text className="font-heading-bold text-subtle text-[14px] tracking-[1.5px] uppercase">
+                    Not now
+                  </Text>
+                </Pressable>
+              </View>
             </View>
           </SafeAreaView>
         </Animated.View>
