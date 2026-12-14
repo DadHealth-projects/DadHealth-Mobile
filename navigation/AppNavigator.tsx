@@ -2,6 +2,7 @@ import DailyHealthDataScreen from '../screens/subscreens/DailyHealthDataScreen';
 import BlockedAccountsScreen from '../screens/subscreens/BlockedAccountsScreen';
 import NotificationsScreen from '../screens/subscreens/NotificationsScreen';
 import React from 'react';
+import { View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { NavigatorScreenParams } from '@react-navigation/native';
 
@@ -78,6 +79,13 @@ export type AppStackParamList = {
 
 const Stack = createNativeStackNavigator<AppStackParamList>();
 
+const stackLayout: NonNullable<React.ComponentProps<typeof Stack.Navigator>['layout']> = ({ state, children }) => (
+  <View style={{ flex: 1, backgroundColor: colors.dark }}>
+    <View style={{ flex: 1 }}>{children}</View>
+
+  </View>
+);
+
 export default function AppNavigator({
   initialRouteName = 'Tabs',
 }: {
@@ -85,6 +93,7 @@ export default function AppNavigator({
 }) {
   return (
     <Stack.Navigator
+      layout={stackLayout}
       initialRouteName={initialRouteName}
       screenOptions={{
         headerShown: false,
