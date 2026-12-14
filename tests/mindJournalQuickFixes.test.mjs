@@ -58,7 +58,7 @@ test('Quick Fixes use timed local sessions, normal Journal save, native message 
   assert.match(quickFixes, /KeyboardAvoidingView/);
   assert.match(quickFixes, /behavior=\{Platform\.OS === 'ios' \? 'padding' : 'height'\}/);
   assert.match(quickFixes, /keyboardDismissMode="interactive"/);
-  assert.match(quickFixes, /contentContainerClassName="flex-grow gap-lg px-lg py-lg"/);
+  assert.match(quickFixes, /contentContainerClassName=\{rings \? 'flex-grow gap-\[16px\] px-\[20px\] py-\[20px\]' : 'flex-grow gap-lg px-lg py-lg'\}/);
   assert.match(quickFixes, /flex-grow justify-center gap-lg/);
   assert.match(quickFixes, /state === 'complete' \? 'Back to Mind' : 'Close quick fix'/);
   assert.match(quickFixes, /name=\{state === 'complete' \? 'arrow-left' : 'x'\}/);

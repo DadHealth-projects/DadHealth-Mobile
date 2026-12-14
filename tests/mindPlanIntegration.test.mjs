@@ -136,9 +136,9 @@ test('Mind entry stays static and usable for verified, checking, failed and offl
  const start=source.indexOf('<FadeInView delay={170}>');
  const entry=source.slice(start,source.indexOf('</FadeInView>',start)+'</FadeInView>'.length);
  const js=ts.transpileModule('globalThis.tree=('+entry+');',{compilerOptions:{jsx:ts.JsxEmit.React}}).outputText;
- for(const planAccess of [true,false,null])for(const failed of [false,true]){
+ for(const dashboardSection of [undefined, 'MIND'])for(const planAccess of [true,false,null])for(const failed of [false,true]){
   const h=harness(),calls=[];const ctx={React:h.react,FadeInView:'Fade',Pressable:'Pressable',Text:'Text',MindPlanLockedCard:'Locked',
-   planAccess,user:{id:'a'},closingPlan:{current:false},planNativePresented:false,
+   dashboardSection,planAccess,user:{id:'a'},closingPlan:{current:false},planNativePresented:false,
    mindPlan:{view:{error:failed?'Private request error':null},isOffline:failed,refresh:()=>calls.push('refresh')},
    setMindPlanOpen:value=>calls.push(value),navigation:{},navigateToProSubscription:()=>calls.push('upgrade')};
   vm.runInNewContext(js,ctx);const nodes=walk(ctx.tree),copy=JSON.stringify(ctx.tree);
@@ -165,7 +165,7 @@ test('dashboard unknown plan entry opens verification sheet instead of an upgrad
 });
 function sheetHarness(){const h=harness();const Sheet=load('components/mind/PersonalisedMindPlanSheet.tsx',{react:h.react,
  'react-native':{ActivityIndicator:'Spinner',Modal:'Modal',Platform:{OS:'ios'},Pressable:'Pressable',ScrollView:'Scroll',Text:'Text',View:'View'},
- 'react-native-safe-area-context':{SafeAreaView:'Safe'},'@expo/vector-icons':{Feather:'Icon'},'../LimeButton':{__esModule:true,default:'LimeButton'},'../skeleton/SkeletonBlock':{__esModule:true,default:'SkeletonBlock'},'./MindPlanLockedCard':{__esModule:true,default:'Locked'},'../../theme':{colors:{}}}).default;
+ 'react-native-safe-area-context':{SafeAreaView:'Safe'},'@expo/vector-icons':{Feather:'Icon'},'../LimeButton':{__esModule:true,default:'LimeButton'},'../ui/PillButton':{__esModule:true,default:'LimeButton'},'../skeleton/SkeletonBlock':{__esModule:true,default:'SkeletonBlock'},'./MindPlanLockedCard':{__esModule:true,default:'Locked'},'../../theme':{colors:{}}}).default;
  return {...h,show:props=>h.render(()=>Sheet({visible:true,userId:'a',onClose(){},onDismiss(){},onShow(){},...props}))};}
 test('actual sheet renders locked/unknown/start states without personal content or Retry',()=>{
  const h=sheetHarness();for(const result of [null,{state:'locked'},{state:'not_started'}]){
