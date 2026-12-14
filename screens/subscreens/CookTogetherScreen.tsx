@@ -115,7 +115,7 @@ export default function CookTogetherScreen() {
               onPress={() => navigation.goBack()}
               accessibilityRole="button"
               accessibilityLabel="Go back"
-              className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"
+              className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center"
             >
               <Feather name="chevron-left" size={20} color={colors.text} />
             </Pressable>
@@ -126,7 +126,7 @@ export default function CookTogetherScreen() {
           headline={"Connection in\nthe kitchen"}
           sub="Cook with your child and log it as Bond time."
         />
-        <View className="flex-row items-center justify-between border-y border-border py-md">
+        <View className="flex-row items-center justify-between rounded-[24px] bg-surface" style={{ padding: 18, gap: 12 }}>
           <Text className="font-heading-bold text-lime text-[11px] uppercase">
             Bond score
           </Text>
@@ -137,14 +137,14 @@ export default function CookTogetherScreen() {
         {completion ? (
           <View
             accessibilityLiveRegion="polite"
-            className="flex-row items-start gap-md rounded-button border border-lime/25 bg-lime/5 p-md"
+            className="flex-row items-start rounded-[24px] border border-lime/25 bg-surface" style={{ padding: 18, gap: 14 }}
           >
             <Feather name="check-circle" size={20} color={colors.lime} />
-            <View className="flex-1">
+            <View className="flex-1" style={{ minWidth: 0, gap: 6 }}>
               <Text className="font-heading-bold text-lime text-[13px] uppercase">
                 Recipe complete
               </Text>
-              <Text className="font-body text-white text-[14px] leading-[19px] mt-xs">
+              <Text className="font-body text-white" style={{ fontSize: 14, lineHeight: 22, marginTop: 4 }}>
                 {completion.title} was logged as {completion.activeMinutes} minutes of Bond time.
               </Text>
               {recipeData.bondScore != null ? (
@@ -155,7 +155,7 @@ export default function CookTogetherScreen() {
             </View>
           </View>
         ) : null}
-        <View className="flex-row gap-lg">
+        <View className="flex-row" style={{ gap: 12 }}>
           <Filter
             label="Difficulty"
             value={difficultyLabel ?? "All difficulty"}
@@ -189,7 +189,7 @@ export default function CookTogetherScreen() {
             onSelect={chooseTime}
           />
         ) : null}
-        <ScreenErrorNotice message={message ?? recipeData.error} />
+        <ScreenErrorNotice message={message} />
         {recipeData.loading ? (
           <View className="gap-sm">
             {[0, 1, 2].map((item) => (
@@ -199,19 +199,19 @@ export default function CookTogetherScreen() {
               />
             ))}
           </View>
-        ) : recipeData.recipes.length === 0 ? (
+        ) : recipeData.recipes.length === 0 && (recipeData.error || isOffline) ? null : recipeData.recipes.length === 0 ? (
           <Text className="font-body text-muted-text text-[14px]">
             No recipes match those filters yet.
           </Text>
         ) : (
-          <View className="gap-md">
+          <View style={{ gap: 16 }}>
             {recipeData.recipes.map((recipe) => {
               const saved = recipeData.savedIds.has(recipe.id);
               const completed = recipeData.completedIds.has(recipe.id);
               return (
                 <View
                   key={recipe.id}
-                  className="overflow-hidden rounded-button border border-border bg-card"
+                  className="overflow-hidden rounded-[24px] border border-track bg-surface"
                 >
                   {recipe.image_url ? (
                     <Image
@@ -224,16 +224,16 @@ export default function CookTogetherScreen() {
                       <Feather name="coffee" size={26} color={colors.lime} />
                     </View>
                   )}
-                  <View className="p-md gap-md">
-                    <View className="flex-row items-start gap-md">
-                      <View className="flex-1">
+                  <View style={{ padding: 18, gap: 16 }}>
+                    <View className="flex-row items-start" style={{ gap: 12 }}>
+                      <View className="flex-1" style={{ minWidth: 0, gap: 6 }}>
                         <Text className="font-heading-bold text-lime text-[10px] tracking-label uppercase mb-xs">
                           Cook Together
                         </Text>
-                        <Text className="font-heading-bold text-white text-[19px] uppercase">
+                        <Text className="font-heading-bold text-white uppercase" style={{ fontSize: 19, lineHeight: 25 }}>
                           {recipe.title}
                         </Text>
-                        <Text className="font-body text-muted-text text-[14px] leading-[19px] mt-xs">
+                        <Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22, marginTop: 4 }}>
                           {recipe.description ??
                             "A simple recipe to cook with your kids."}
                         </Text>
@@ -254,7 +254,7 @@ export default function CookTogetherScreen() {
                         />
                       </Pressable>
                     </View>
-                    <View className="flex-row flex-wrap gap-md">
+                    <View className="flex-row flex-wrap" style={{ gap: 12 }}>
                       <Text className="font-heading-bold text-muted-text text-[11px] uppercase">
                         {recipe.prep_mins} min
                       </Text>
@@ -270,6 +270,7 @@ export default function CookTogetherScreen() {
                     <LimeButton
                       label={completed ? "Cook again" : "Start recipe"}
                       loading={openingId === recipe.id}
+                      loadingLabel="Opening recipe…"
                       disabled={openingId !== null}
                       onPress={() => void openRecipe(recipe.id)}
                     />
@@ -277,13 +278,11 @@ export default function CookTogetherScreen() {
                 </View>
               );
             })}
-            {recipeData.paginationError ? (
-              <ScreenErrorNotice message={recipeData.paginationError} />
-            ) : null}
             {recipeData.hasMore && !isOffline ? (
               <LimeButton
-                label={recipeData.paginationError ? "Retry" : "Load more recipes"}
+                label="Load more recipes"
                 loading={recipeData.loadingMore}
+                loadingLabel="Loading recipes…"
                 onPress={() => void recipeData.loadMore()}
               />
             ) : null}
@@ -304,16 +303,16 @@ export default function CookTogetherScreen() {
               </Text>
               <Pressable
                 onPress={() => setActive(null)}
-                className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"
+                className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center"
               >
                 <Feather name="x" size={20} color={colors.text} />
               </Pressable>
             </View>
             <View>
-              <Text className="font-heading-bold text-white text-[30px] uppercase">
+              <Text className="font-heading-bold text-white uppercase" style={{ fontSize: 28, lineHeight: 35 }}>
                 {active?.title}
               </Text>
-              <Text className="font-body text-muted-text text-[14px] mt-xs">
+              <Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22, marginTop: 8 }}>
                 {active?.prep_mins} minutes · {active?.ingredients.length} ingredients · Kid friendly
               </Text>
             </View>
@@ -325,7 +324,7 @@ export default function CookTogetherScreen() {
                 active.ingredients.map((ingredient) => (
                   <Text
                     key={ingredient}
-                    className="border-b border-border py-sm font-body text-white text-[14px]"
+                    className="rounded-[12px] bg-surface font-body text-white" style={{ paddingHorizontal: 14, paddingVertical: 12, marginBottom: 8, fontSize: 14, lineHeight: 22 }}
                   >
                     {ingredient}
                   </Text>
@@ -336,26 +335,26 @@ export default function CookTogetherScreen() {
                 </Text>
               )}
             </View>
-            <View className="gap-md">
+            <View style={{ gap: 16 }}>
               {active?.steps.length ? (
                 active.steps.map((step, index) => (
                   <View
                     key={`${step.instruction}-${index}`}
-                    className="border-l-2 border-l-lime pl-md py-xs"
+                    className="rounded-[20px] bg-surface" style={{ padding: 18, gap: 8 }}
                   >
                     <Text className="font-heading-bold text-lime text-[11px] uppercase">
                       Step {index + 1}
                     </Text>
                     {step.title ? (
-                      <Text className="font-heading-bold text-white text-[16px] uppercase mt-xs">
+                      <Text className="font-heading-bold text-white uppercase" style={{ fontSize: 16, lineHeight: 22 }}>
                         {step.title}
                       </Text>
                     ) : null}
-                    <Text className="font-body text-white text-[14px] leading-[21px] mt-sm">
+                    <Text className="font-body text-white" style={{ fontSize: 14, lineHeight: 23 }}>
                       {step.instruction}
                     </Text>
                     {step.kid_instruction ? (
-                      <View className="bg-lime/10 border border-lime/20 p-md mt-md">
+                      <View className="rounded-[14px] bg-lime/10 border border-lime/20" style={{ padding: 14, marginTop: 6 }}>
                         <Text className="font-body text-white text-[14px]">
                           <Text className="font-heading-bold text-lime uppercase">
                             Kid job:{" "}
@@ -380,6 +379,7 @@ export default function CookTogetherScreen() {
                     : "Complete & log Bond time"
                 }
                 loading={recipeData.busyId === active.id}
+                loadingLabel="Saving…"
                 onPress={() => {
                   const recipe = active;
                   if (!recipe) return;
@@ -416,13 +416,13 @@ function Filter({
   return (
     <Pressable
       onPress={onPress}
-      className="flex-1 border-b border-border pb-sm"
+      className="flex-1 min-w-0 rounded-[16px] bg-surface" style={{ paddingHorizontal: 14, paddingVertical: 14, minHeight: 68, gap: 6 }}
     >
-      <Text className="font-heading-bold text-lime text-[9px] uppercase">
+      <Text className="font-heading-bold text-lime uppercase" style={{ fontSize: 11, lineHeight: 16 }}>
         {label}
       </Text>
-      <View className="flex-row items-center justify-between mt-xs">
-        <Text className="font-body text-white text-[14px]">{value}</Text>
+      <View className="flex-row items-center justify-between" style={{ gap: 8 }}>
+        <Text className="flex-1 font-body text-white" style={{ fontSize: 14, lineHeight: 20 }}>{value}</Text>
         <Feather
           name={open ? "chevron-up" : "chevron-down"}
           size={16}
@@ -442,12 +442,12 @@ function Options<T extends string | number>({
   onSelect: (value: T) => void;
 }) {
   return (
-    <View className="border-y border-border">
+    <View className="rounded-[16px] bg-surface-raised overflow-hidden" style={{ padding: 8 }}>
       {items.map((item) => (
         <Pressable
           key={String(item.value)}
           onPress={() => onSelect(item.value)}
-          className="min-h-[46px] flex-row items-center justify-between border-b border-white/5"
+          className="flex-row items-center justify-between border-b border-white/5" style={{ minHeight: 48, paddingHorizontal: 12, paddingVertical: 10, gap: 12 }}
         >
           <Text className="font-body text-white text-[14px]">{item.label}</Text>
           {item.value === selected ? (
