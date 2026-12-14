@@ -6,9 +6,12 @@ import { colors } from '../theme';
 
 type AppMenuButtonProps = {
   onPress: () => void;
+  /** Rings header: raised circle matching the avatar. */
+  variant?: 'default' | 'rings';
 };
 
-function AppMenuButton({ onPress }: AppMenuButtonProps) {
+function AppMenuButton({ onPress, variant = 'default' }: AppMenuButtonProps) {
+  const rings = variant === 'rings';
   return (
     <Pressable
       onPress={onPress}
@@ -16,9 +19,11 @@ function AppMenuButton({ onPress }: AppMenuButtonProps) {
       accessibilityLabel="Open dashboard sections"
       accessibilityHint="Opens the Dashboard subsection menu"
       hitSlop={10}
-      className="h-[44px] w-[44px] rounded-button border border-lime/30 bg-lime/10 items-center justify-center active:opacity-80"
+      className={rings
+        ? 'h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-80'
+        : 'h-[44px] w-[44px] rounded-button border border-lime/30 bg-lime/10 items-center justify-center active:opacity-80'}
     >
-      <Feather name="chevron-right" size={24} color={colors.lime} />
+      <Feather name={rings ? 'menu' : 'chevron-right'} size={rings ? 20 : 24} color={rings ? colors.text : colors.lime} />
     </Pressable>
   );
 }

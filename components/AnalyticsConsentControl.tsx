@@ -49,15 +49,16 @@ export default function AnalyticsConsentControl({ owner, onGranted, card = false
       if (mounted.current && current.current === owner) setState(s => ({ ...s, busy: false, error: 'We couldn’t save your analytics choice.' }));
     } finally { lock.current = false; }
   }
-  return <View className={card ? "gap-sm rounded-card border border-border bg-card p-md" : "gap-sm py-md"}>
+  return <View style={card ? { borderCurve: 'continuous' } : undefined} className={card ? "gap-xs rounded-[24px] bg-surface p-[20px]" : "gap-xs py-[12px]"}>
     <View className="flex-row items-center gap-md min-h-[48px]">
-      <Text className="flex-1 font-heading-bold text-white text-[20px] uppercase">Help improve Dad Health</Text>
+      <Text className="flex-1 font-heading text-white text-[20px] leading-[24px] uppercase">Help improve Dad Health</Text>
       <Switch accessibilityLabel="Help improve Dad Health" value={state.owner === owner && state.granted}
-        disabled={state.owner !== owner || state.busy} onValueChange={value => void change(value)} trackColor={{ true: colors.lime }} />
+        disabled={state.owner !== owner || state.busy} onValueChange={value => void change(value)}
+        trackColor={{ false: colors.track, true: colors.lime }} ios_backgroundColor={colors.track} />
     </View>
-    <Text className="font-body text-white text-[14px] leading-[20px]">Allow optional usage analytics to help us improve the app. We don’t include your Journal entries or other written content.</Text>
-    <Pressable accessibilityRole="link" onPress={() => navigation.navigate('TermsPrivacy')} className="min-h-[48px] justify-center">
-      <Text className="font-body text-lime text-[14px] underline">Privacy policy</Text>
+    <Text className="font-body text-subtle text-[14px] leading-[20px]">Allow optional usage analytics to help us improve the app. We don’t include your Journal entries or other written content.</Text>
+    <Pressable accessibilityRole="link" onPress={() => navigation.navigate('TermsPrivacy')} className="min-h-[44px] self-start justify-center active:opacity-70">
+      <Text className="font-body-semibold text-lime text-[14px]">Privacy policy</Text>
     </Pressable>
   </View>;
 }
