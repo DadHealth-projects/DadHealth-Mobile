@@ -1,13 +1,17 @@
 import React, { useCallback, useMemo, useRef, useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Switch, Text, View, useWindowDimensions } from 'react-native';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
 
-import AppTopBar from '../../components/AppTopBar';
 import ScreenErrorNotice from '../../components/ScreenErrorNotice';
-import ScreenHero from '../../components/mockup/ScreenHero';
+import ListRow from '../../components/ui/ListRow';
+import Notice from '../../components/ui/Notice';
+import SectionLabel from '../../components/ui/SectionLabel';
+import StackHeader from '../../components/ui/StackHeader';
+import StackScreen from '../../components/ui/StackScreen';
+import Surface from '../../components/ui/Surface';
+import SwitchRow from '../../components/ui/SwitchRow';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNetworkStatus } from '../../contexts/NetworkContext';
 import { useNotificationSettings, type NotificationType } from '../../hooks/useNotificationSettings';
@@ -36,6 +40,8 @@ const TYPES: Array<{ type: NotificationType; title: string; description: string;
 const DEFAULT_TIMES: Partial<Record<NotificationType, string>> = { morning_checkin: '08:00:00', bedtime_story: '20:00:00', workout_window: '12:00:00', journal_prompt: '20:30:00' };
 
 export default function NotificationSettingsScreen() {
+  const { width, fontScale } = useWindowDimensions();
+  const stackTimezone = width < 340 || fontScale > 1.3;
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const { user } = useAuth();
   const { isOffline, showOfflineAction } = useNetworkStatus();
@@ -109,67 +115,38 @@ export default function NotificationSettingsScreen() {
     if (Platform.OS !== 'ios') { const type = pickerType; setPickerType(null); void saveTime(type, value); }
   }, [pickerType, saveTime]);
 
+  const pickerTitle = TYPES.find((definition) => definition.type === pickerType)?.timeHint;
+
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-dark">
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-lg pt-lg pb-[120px] gap-xl">
-        <AppTopBar leftAccessory={<Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
-        <ScreenHero eyebrow="Settings" headline={'Push\nnotifications'} sub="These settings control phone alerts. Your updates remain available in Notifications." />
-        <ScreenErrorNotice message={settings.error} />
+    <StackScreen header={<StackHeader title="Push notifications" meta="Settings" subtitle="These settings control phone alerts. Your updates remain available in Notifications." onBack={() => navigation.goBack()} />}>
+      <ScreenErrorNotice message={settings.error} />
 
-        {!user ? <Pressable onPress={() => navigation.navigate('Login')} className="min-h-[48px] justify-center border-y border-border"><Text className="font-heading-bold text-lime text-[12px] uppercase">Log in to edit settings</Text></Pressable> : settings.loading ? <View className="gap-sm">{[0,1,2,3].map((item) => <View key={item} className="h-[72px] bg-white/5" />)}</View> : <>
-          <View className="border-t border-border">
-            <SettingToggleRow title="Enable push notifications" description="Required for all notification types." value={settings.masterEnabled} disabled={settings.savingKey !== null} onChange={(value) => void toggleMaster(value)} />
-            <View className="min-h-[62px] flex-row items-center gap-md border-b border-border py-sm"><View className="flex-1"><Text className="font-heading-bold text-white text-[13px] uppercase">Timezone</Text><Text className="font-body text-tertiary-text text-[14px] leading-[20px] mt-xs">{settings.timezone || 'Not set'}</Text></View><Pressable onPress={() => isOffline ? showOfflineAction('notification_settings') : void settings.saveTimezone(deviceTimezone).then(message => { if (owner.current === user?.id) setMessage(message); })} disabled={settings.savingKey !== null} className="min-h-[40px] justify-center border-b border-lime"><Text className="font-heading-bold text-lime text-[12px] uppercase">Use device timezone</Text></Pressable></View>
+      {!user ? <Surface className="py-xs"><ListRow icon="log-in" title="Log in to edit settings" onPress={() => navigation.navigate('Login')} /></Surface> : settings.loading ? <View accessibilityLabel="Loading notification settings" accessibilityState={{ busy: true }} className="gap-[16px]">{[0,1].map((item) => <View key={item} style={{ borderCurve: 'continuous' }} className="h-[150px] rounded-[24px] bg-surface" />)}</View> : <>
+        <Surface className="py-xs">
+          <SwitchRow title="Enable push notifications" detail="Required for all notification types." value={settings.masterEnabled} disabled={settings.savingKey !== null} onValueChange={(value) => void toggleMaster(value)} />
+          <View className={`min-h-[64px] gap-md border-t border-track py-[12px] ${stackTimezone ? 'items-stretch' : 'flex-row items-center'}`}>
+            <View className="gap-[2px]" style={stackTimezone ? undefined : { flex: 1, minWidth: 0 }}><Text className="font-heading text-white text-[20px] leading-[24px] uppercase">Timezone</Text><Text selectable className="font-body text-subtle text-[14px] leading-[19px]">{settings.timezone || 'Not set'}</Text></View>
+            <Pressable onPress={() => isOffline ? showOfflineAction('notification_settings') : void settings.saveTimezone(deviceTimezone).then(message => { if (owner.current === user?.id) setMessage(message); })} disabled={settings.savingKey !== null} accessibilityRole="button" accessibilityState={{ disabled: settings.savingKey !== null }} style={{ opacity: settings.savingKey !== null ? 0.55 : 1, width: stackTimezone ? undefined : '46%' }} className="min-h-[44px] justify-center rounded-full bg-surface-raised px-md py-sm active:opacity-75"><Text className="text-center font-heading-bold text-white text-[13px] tracking-[1.5px] uppercase">Use device timezone</Text></Pressable>
           </View>
+        </Surface>
 
-          <View className="border-t border-border">
-            {TYPES.filter(definition => definition.type !== 'streak_at_risk').map((definition) => {
-              const preference = preferenceFor(definition.type);
-              const disabled = !settings.masterEnabled || settings.savingKey !== null;
-            return <View key={definition.type} className="border-b border-border py-md gap-sm"><View className="flex-row items-start gap-md"><View className="flex-1"><Text className="font-heading-bold text-white text-[13px] uppercase">{definition.title}</Text><Text className="font-body text-muted-text text-[14px] leading-[20px] mt-xs">{definition.description}</Text>{definition.type === 'morning_checkin' && preference?.send_time === '07:30:00' ? <Text className="font-body text-muted-text text-[14px] leading-[20px] mt-xs">Your saved 07:30 reminder arrives at 08:00, outside quiet hours. Choose a new time to update your preference.</Text> : null}<Text className="font-heading-bold text-lime text-[12px] uppercase mt-xs">Opens: {definition.linkLabel}</Text></View><NotificationSwitch value={Boolean(preference?.enabled)} onChange={(value) => void togglePreference(definition.type, value)} disabled={disabled} /></View>{definition.needsTime ? <Pressable onPress={() => openTimePicker(definition.type)} disabled={disabled} className="min-h-[40px] flex-row items-center justify-between border-t border-border pt-sm"><Text className="font-heading-bold text-tertiary-text text-[14px] leading-[20px] uppercase">{definition.timeHint}</Text><View className="flex-row items-center gap-sm"><Text className="font-heading-bold text-lime text-[14px]">{formatTime(preference?.send_time ?? DEFAULT_TIMES[definition.type] ?? null)}</Text><Feather name="clock" size={15} color={colors.lime} /></View></Pressable> : null}</View>;
-            })}
-          </View>
-        </>}
+        <Surface className="py-sm">
+          <SectionLabel>Alerts</SectionLabel>
+          {TYPES.filter(definition => definition.type !== 'streak_at_risk').map((definition, index) => {
+            const preference = preferenceFor(definition.type);
+            const disabled = !settings.masterEnabled || settings.savingKey !== null;
+            const enabled = Boolean(preference?.enabled);
+          return <View key={definition.type} className={`gap-sm py-[14px] ${index ? 'border-t border-track' : ''}`}><View className="flex-row items-start gap-md"><View className="flex-1 gap-[2px]"><Text className={`font-heading text-[20px] leading-[24px] uppercase ${disabled ? 'text-subtle' : 'text-white'}`}>{definition.title}</Text><Text className="font-body text-subtle text-[14px] leading-[19px]">{definition.description}</Text>{definition.type === 'morning_checkin' && preference?.send_time === '07:30:00' ? <Text className="font-body text-subtle text-[14px] leading-[19px] mt-xs">Your saved 07:30 reminder arrives at 08:00, outside quiet hours. Choose a new time to update your preference.</Text> : null}<Text className="font-heading-bold text-lime text-[12px] tracking-[1.5px] uppercase mt-xs">Opens: {definition.linkLabel}</Text></View><Switch value={enabled} onValueChange={(value) => void togglePreference(definition.type, value)} disabled={disabled} accessibilityLabel={definition.title} trackColor={{ false: colors.track, true: colors.lime }} ios_backgroundColor={colors.track} thumbColor={Platform.OS === 'android' ? (enabled ? colors.dark : colors.textSecondary) : undefined} /></View>{definition.needsTime ? <Pressable onPress={() => openTimePicker(definition.type)} disabled={disabled} accessibilityRole="button" accessibilityLabel={`${definition.timeHint}, ${formatTime(preference?.send_time ?? DEFAULT_TIMES[definition.type] ?? null)}`} accessibilityState={{ disabled }} style={{ borderCurve: 'continuous', opacity: disabled ? 0.55 : 1 }} className="min-h-[48px] flex-row items-center justify-between rounded-[16px] bg-surface-raised px-md active:opacity-75"><Text className="font-body-semibold text-subtle text-[14px]">{definition.timeHint}</Text><View className="flex-row items-center gap-sm"><Text className="font-heading text-white text-[18px]" style={{ fontVariant: ['tabular-nums'] }}>{formatTime(preference?.send_time ?? DEFAULT_TIMES[definition.type] ?? null)}</Text><Feather name="clock" size={16} color={colors.lime} /></View></Pressable> : null}</View>;
+          })}
+        </Surface>
+      </>}
 
-        {pickerType === 'morning_checkin' ? <ScrollView className="max-h-[220px] border-y border-border">{REMINDER_TIMES.map((time) => {
-          return <Pressable key={time} accessibilityRole="button" onPress={() => { setPickerType(null); void saveTime('morning_checkin', timeToDate(time)); }} className="min-h-[44px] justify-center border-b border-border"><Text className="font-body text-white">{time.slice(0, 5)}</Text></Pressable>;
-        })}</ScrollView> : pickerType ? <View className="border-y border-border py-md"><DateTimePicker value={pickerValue} mode="time" display={Platform.OS === 'ios' ? 'spinner' : 'default'} themeVariant="dark" onChange={onPickerChange} />{Platform.OS === 'ios' ? <Pressable onPress={() => { const type = pickerType; setPickerType(null); void saveTime(type, pickerValue); }} className="min-h-[44px] items-center justify-center border-y border-lime/30"><Text className="font-heading-bold text-lime text-[11px] uppercase">Done</Text></Pressable> : null}</View> : null}
-        {!isOffline && message ? <Text accessibilityRole="alert" className="font-body text-tertiary-text text-[14px]">{message}</Text> : null}
-      </ScrollView>
-    </SafeAreaView>
-  );
-}
-
-function SettingToggleRow({ title, description, value, disabled, onChange }: { title: string; description: string; value: boolean; disabled: boolean; onChange: (value: boolean) => void }) {
-  return <View className="min-h-[68px] flex-row items-center gap-md border-b border-border py-sm"><View className="flex-1"><Text className="font-heading-bold text-white text-[13px] uppercase">{title}</Text><Text className="font-body text-muted-text text-[14px] leading-[20px] mt-xs">{description}</Text></View><NotificationSwitch value={value} onChange={onChange} disabled={disabled} /></View>;
-}
-
-function NotificationSwitch({ value, disabled, onChange }: { value: boolean; disabled: boolean; onChange: (value: boolean) => void }) {
-  return (
-    <Pressable
-      accessibilityRole="switch"
-      accessibilityState={{ checked: value, disabled }}
-      disabled={disabled}
-      onPress={() => onChange(!value)}
-      style={{
-        width: 51,
-        height: 31,
-        padding: 2,
-        borderRadius: 16,
-        backgroundColor: value ? colors.lime : '#252525',
-        alignItems: value ? 'flex-end' : 'flex-start',
-        justifyContent: 'center',
-      }}
-    >
-      <View
-        style={{
-          width: 27,
-          height: 27,
-          borderRadius: 14,
-          backgroundColor: value ? colors.dark : '#8A8A8A',
-        }}
-      />
-    </Pressable>
+      {pickerType ? <Surface className="gap-sm">{pickerTitle ? <SectionLabel>{pickerTitle}</SectionLabel> : null}
+      {pickerType === 'morning_checkin' ? <ScrollView nestedScrollEnabled className="max-h-[240px]">{REMINDER_TIMES.map((time) => {
+        return <Pressable key={time} accessibilityRole="button" onPress={() => { setPickerType(null); void saveTime('morning_checkin', timeToDate(time)); }} className="min-h-[48px] justify-center border-b border-track active:opacity-70"><Text className="font-body text-white text-[16px]" style={{ fontVariant: ['tabular-nums'] }}>{time.slice(0, 5)}</Text></Pressable>;
+      })}</ScrollView> : <View><DateTimePicker value={pickerValue} mode="time" display={Platform.OS === 'ios' ? 'spinner' : 'default'} themeVariant="dark" onChange={onPickerChange} />{Platform.OS === 'ios' ? <Pressable onPress={() => { const type = pickerType; setPickerType(null); void saveTime(type, pickerValue); }} accessibilityRole="button" className="min-h-[48px] items-center justify-center rounded-full bg-lime active:opacity-85"><Text className="font-heading-bold text-dark text-[15px] tracking-[2px] uppercase">Done</Text></Pressable> : null}</View>}</Surface> : null}
+      {!isOffline && message ? <View accessibilityRole="alert"><Notice message={message} /></View> : null}
+    </StackScreen>
   );
 }
 
