@@ -1,10 +1,13 @@
 import React, { memo, useEffect, useMemo, useRef } from 'react';
-import { Feather } from '@expo/vector-icons';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { checkInRecommendation, type CheckInAction } from '../../lib/checkInRecommendation';
 import ProBadge from './ProBadge';
 import { trackEvent } from '../../lib/analytics';
+import ListRow from '../ui/ListRow';
+import PillButton from '../ui/PillButton';
+import SectionLabel from '../ui/SectionLabel';
+import Surface from '../ui/Surface';
 
 /**
  * Moment 2 — what a dad sees straight after the daily check-in: one free
@@ -40,56 +43,31 @@ function CheckInFollowUp({
     [connectionLevel, energyLevel, moodValue, stressLevel],
   );
   return (
-    <View className="gap-lg">
-      <View className="gap-md border-b border-border pb-lg">
-        <View>
-          <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">
-            Your check-in
-          </Text>
-        </View>
-
-        <View className="gap-sm">
-          <View>
-            <Text className="font-heading-bold text-white text-[22px] leading-[26px] uppercase mt-xs">
-              {advice.primary.state}
-            </Text>
-            <Text className="font-body text-white text-[14px] leading-[20px] mt-sm">
-              {advice.primary.recommendation}
-            </Text>
-          </View>
-          <Pressable
-            onPress={() => onAction(advice.primary.action.action)}
-            accessibilityRole="button"
-            accessibilityLabel={advice.primary.action.label}
-            className="rounded-button bg-lime py-md items-center active:opacity-90"
-          >
-            <Text className="font-heading-bold text-dark text-[14px] tracking-[1px] uppercase">
-              {advice.primary.action.label}
-            </Text>
-          </Pressable>
-        </View>
-
-        <Pressable
-            onPress={onPlan}
-            accessibilityRole="button"
-            accessibilityLabel={planAccess === false ? 'Build my plan with Dad Health Pro' : 'Build my plan'}
-            className="min-h-[60px] flex-row items-center justify-between gap-md py-md active:opacity-70"
-          >
-            <View className="flex-1">
-              <Text>
-                <Text className="font-heading-bold text-white text-[22px] uppercase leading-[26px]">
-                  Build my plan
-                </Text>
-                <Text className="font-body text-white text-[14px] leading-[20px]">
-                  {' · A seven-day plan shaped around your goals.'}
-                </Text>
-              </Text>
-            </View>
-            {planAccess === false ? <ProBadge /> : null}
-            <Feather name="arrow-right" size={18} color="#FFFFFF" />
-          </Pressable>
+    <Surface className="gap-sm">
+      <SectionLabel>Your check-in</SectionLabel>
+      <Text className="font-heading text-white text-[24px] leading-[27px] uppercase">
+        {advice.primary.state}
+      </Text>
+      <Text className="font-body text-subtle text-[15px] leading-[21px]">
+        {advice.primary.recommendation}
+      </Text>
+      <View className="pt-sm">
+        <PillButton
+          variant="secondary"
+          label={advice.primary.action.label}
+          onPress={() => onAction(advice.primary.action.action)}
+        />
       </View>
-    </View>
+      <ListRow
+        divided
+        icon="calendar"
+        title="Build my plan"
+        detail="A seven-day plan shaped around your goals."
+        onPress={onPlan}
+        accessibilityLabel={planAccess === false ? 'Build my plan with Dad Health Pro' : 'Build my plan'}
+        trailing={planAccess === false ? <ProBadge /> : null}
+      />
+    </Surface>
   );
 }
 
