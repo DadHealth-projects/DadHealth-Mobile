@@ -1,12 +1,15 @@
 import React, { useCallback, useRef } from 'react';
-import { Alert, AppState, Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert, AppState, Platform, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation, type NavigationProp } from '@react-navigation/native';
 
-import AppTopBar from '../../components/AppTopBar';
-import LimeButton from '../../components/LimeButton';
-import ScreenHero from '../../components/mockup/ScreenHero';
+import ListRow from '../../components/ui/ListRow';
+import Notice from '../../components/ui/Notice';
+import PillButton from '../../components/ui/PillButton';
+import SectionLabel from '../../components/ui/SectionLabel';
+import StackHeader from '../../components/ui/StackHeader';
+import StackScreen from '../../components/ui/StackScreen';
+import Surface from '../../components/ui/Surface';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAppleHealth } from '../../hooks/useAppleHealth';
 import { useHealthConnect } from '../../hooks/useHealthConnect';
@@ -116,34 +119,26 @@ function HealthPermissionsContent() {
   }, [health.disconnect]);
 
   return (
-    <SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-dark">
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-lg pt-lg pb-xl gap-lg">
-        <AppTopBar
-          leftAccessory={(
-            <Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center active:opacity-70">
-              <Feather name="chevron-left" size={20} color={colors.text} />
-            </Pressable>
-          )}
-        />
-
-        <ScreenHero headline="Health permissions" />
-
-        <View className="flex-row items-center gap-md border-b border-border pb-lg">
-          <View className="h-[48px] w-[48px] rounded-button bg-white/5 items-center justify-center">
-            <Feather name="heart" size={25} color={colors.lime} />
+    <StackScreen
+      header={<StackHeader title="Health permissions" onBack={() => navigation.goBack()} />}
+    >
+      <Surface className="gap-md">
+        <View className="flex-row items-center gap-md">
+          <View className="h-[48px] w-[48px] rounded-full bg-olive-tint items-center justify-center">
+            <Feather name="heart" size={22} color={colors.lime} />
           </View>
 
-          <View className="flex-1 gap-xs">
-            <Text className="font-heading-bold text-white text-[22px]">
+          <View className="flex-1 gap-[2px]">
+            <Text className="font-heading text-white text-[24px] leading-[27px] uppercase">
               {providerName}
             </Text>
 
             {health.loading && !linked && user ? (
-              <View className="h-[14px] w-[100px] rounded bg-white/5" />
+              <View className="h-[14px] w-[100px] rounded-full bg-surface-raised" />
             ) : (
               <Text className={
-                'font-body text-[14px] ' +
-                (connected ? 'text-lime' : 'text-muted-text')
+                'font-body-semibold text-[14px] ' +
+                (connected ? 'text-lime' : 'text-subtle')
               }>
                 {!user
                   ? 'Sign in to get started'
@@ -163,72 +158,46 @@ function HealthPermissionsContent() {
           ) : null}
         </View>
 
-        <View className="gap-xs">
-          <Text className="font-heading-bold text-white text-[18px] uppercase mb-xs">
-            Health data
-          </Text>
-
-          {DATA_TYPES.map(([icon, title, description]) => (
-            <View
-              key={title}
-              className="min-h-[64px] flex-row items-center gap-md border-b border-border py-sm"
-            >
-              <View className="w-[32px] items-center justify-center">
-                <Feather name={icon} size={21} color={colors.lime} />
-              </View>
-
-              <View className="flex-1 gap-xs">
-                <Text className="font-body-semibold text-white text-[15px]">
-                  {title}
-                </Text>
-                <Text className="font-body text-muted-text text-[13px]">
-                  {description}
-                </Text>
-              </View>
-            </View>
-          ))}
-        </View>
-
         {!user ? (
-          <LimeButton
+          <PillButton
             label="Log in"
             onPress={() => navigation.navigate('Login')}
           />
         ) : health.loading && !linked ? (
-          <View className="h-[48px] rounded-button bg-white/5" />
+          <View className="h-[48px] rounded-full bg-surface-raised" />
         ) : (
           <View className="gap-md">
             {linked ? (
-              <View className="flex-row items-center justify-between gap-md">
-                <Text className="font-body text-muted-text text-[13px]">
+              <View className="flex-row items-center justify-between gap-md border-t border-track pt-md">
+                <Text className="font-body text-subtle text-[14px]">
                   Last synced
                 </Text>
-                <Text className="flex-1 font-body text-white text-[13px] text-right">
+                <Text selectable className="flex-1 font-body-semibold text-white text-[14px] text-right">
                   {formatLastSync(health.integration?.last_sync_at ?? null)}
                 </Text>
               </View>
             ) : null}
 
             {partialAccess ? (
-              <Text className="font-body text-muted-text text-[13px] leading-[19px]">
+              <Text className="font-body text-subtle text-[14px] leading-[20px]">
                 Only permitted health data will sync.
               </Text>
             ) : linked && !connected ? (
-              <Text className="font-body text-muted-text text-[13px] leading-[19px]">
+              <Text className="font-body text-subtle text-[14px] leading-[20px]">
                 Restore access to resume syncing. Your saved data is kept.
               </Text>
             ) : null}
 
             {connected ? (
-              <LimeButton
-                label="Sync Now"
+              <PillButton
+                label="Sync Now" loadingLabel="Syncing…"
                 onPress={() => void sync()}
                 loading={health.saving}
                 disabled={health.saving}
               />
             ) : (
-              <LimeButton
-                label={linked ? 'Restore access' : 'Connect'}
+              <PillButton
+                label={linked ? 'Restore access' : 'Connect'} loadingLabel="Connecting…"
                 onPress={() => void connect()}
                 loading={health.saving}
                 disabled={health.saving || health.capability !== 'available'}
@@ -236,44 +205,57 @@ function HealthPermissionsContent() {
             )}
 
             {!connected && health.capability !== 'available' ? (
-              <Text className="font-body text-muted-text text-[13px] leading-[19px]">
+              <Text className="font-body text-subtle text-[14px] leading-[20px]">
                 {isAndroid && health.capability === 'provider_update_required'
                   ? 'Update Health Connect to continue.'
                   : providerName + ' is not available on this device.'}
               </Text>
             ) : null}
-
-            {linked ? (
-              <View className="gap-xs">
-                <Pressable
-                  onPress={() => void disconnect()}
-                  disabled={health.saving}
-                  accessibilityRole="button"
-                  accessibilityLabel={'Disconnect ' + providerName}
-                  className="w-full min-h-[44px] flex-row items-center justify-center gap-sm pr-[24px] active:opacity-70"
-                >
-                  <Feather name="log-out" size={18} color="#F87171" />
-                  <Text className="font-body-semibold text-red-400 text-[15px]">
-                    Disconnect
-                  </Text>
-                </Pressable>
-                <Text className="font-body text-muted-text text-[12px] leading-[18px] text-center">
-                  Disconnecting stops future imports. Your saved data is kept.
-                </Text>
-              </View>
-            ) : null}
           </View>
         )}
+      </Surface>
 
-        <View className="flex-row items-start gap-sm">
-          <Feather name="shield" size={16} color={colors.text} />
-          <Text className="flex-1 font-body text-muted-text text-[13px] leading-[19px]">
-            You control which health data Dad Health can access in your phone's health settings.
-          </Text>
-        </View>
+      <Surface>
+        <SectionLabel>Health data</SectionLabel>
+        {DATA_TYPES.map(([icon, title, description], index) => (
+          <View
+            key={title}
+            className={`min-h-[64px] flex-row items-center gap-md py-[12px] ${index ? 'border-t border-track' : ''}`}
+          >
+            <View className="h-[40px] w-[40px] items-center justify-center rounded-full bg-olive-tint">
+              <Feather name={icon} size={19} color={colors.lime} />
+            </View>
+            <View className="flex-1 gap-[2px]">
+              <Text className="font-heading text-white text-[20px] leading-[24px] uppercase">
+                {title}
+              </Text>
+              <Text className="font-body text-subtle text-[14px] leading-[19px]">
+                {description}
+              </Text>
+            </View>
+          </View>
+        ))}
+      </Surface>
 
-      </ScrollView>
-    </SafeAreaView>
+      {user && linked ? (
+        <Surface className="py-[4px]">
+          <ListRow
+            tone="destructive"
+            icon="log-out"
+            title="Disconnect"
+            detail="Disconnecting stops future imports. Your saved data is kept."
+            onPress={() => void disconnect()}
+            disabled={health.saving}
+            accessibilityLabel={'Disconnect ' + providerName}
+          />
+        </Surface>
+      ) : null}
+
+      <Notice
+        icon="shield"
+        message="You control which health data Dad Health can access in your phone's health settings."
+      />
+    </StackScreen>
   );
 }
 

@@ -8,7 +8,7 @@ import { useNavigation, useRoute, type RouteProp, type NavigationProp } from '@r
 import AppTopBar from '../../components/AppTopBar';
 import GlobalErrorToastReporter from '../../components/GlobalErrorToastReporter';
 import InlineFormError from '../../components/InlineFormError';
-import LimeButton from '../../components/LimeButton';
+import PillButton from '../../components/ui/PillButton';
 import MultilineTextInput from '../../components/MultilineTextInput';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotificationPresentation } from '../../contexts/NotificationInboxContext';
@@ -176,9 +176,9 @@ function JournalContent() {
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.dark }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerClassName="px-lg pt-lg pb-xl gap-xl">
-          <AppTopBar leftAccessory={<Pressable onPress={() => editorOpen ? closeEditor() : navigation.goBack()} accessibilityRole="button" accessibilityLabel={editorOpen ? 'Back to journal entries' : 'Go back'} hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
-          <GlobalErrorToastReporter message={journal.syncError ?? journal.error} />
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerClassName="px-[20px] pt-md pb-xl gap-[20px]">
+          <AppTopBar variant="rings" leftAccessory={<Pressable onPress={() => editorOpen ? closeEditor() : navigation.goBack()} accessibilityRole="button" accessibilityLabel={editorOpen ? 'Back to journal entries' : 'Go back'} hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
+          <GlobalErrorToastReporter message={journal.syncError} />
           {!editorOpen ? (
             <View>
               <Text className="font-heading text-white uppercase text-[42px] leading-[44px]">
@@ -191,7 +191,7 @@ function JournalContent() {
           ) : null}
 
           {!user ? (
-            <LimeButton label="Log in to journal" onPress={() => navigation.navigate('Login')} />
+            <PillButton label="Log in to journal" onPress={() => navigation.navigate('Login')} />
           ) : editorOpen ? (
             <View className="gap-lg">
               {editorMode === 'guide' && selectedPrompt ? <Text className="font-body text-white text-[14px] leading-[20px]">{selectedPrompt}</Text> : null}
@@ -208,11 +208,11 @@ function JournalContent() {
                     placeholderTextColor="rgba(255,255,255,0.6)"
                     textAlignVertical="top"
                     accessibilityLabel={`Answer prompt ${guideIndex + 1}: ${guidedPrompts[guideIndex]}`}
-                    className="min-h-[240px] rounded-button border border-border bg-card p-md font-body text-white text-[15px] leading-[23px]"
+                    className="min-h-[240px] rounded-[20px] border border-track bg-surface p-md font-body text-white text-[15px] leading-[23px]"
                   />
                   <View className="flex-row gap-sm">
                     {guideIndex > 0 ? <Pressable onPress={() => setGuideIndex((index) => index - 1)} accessibilityRole="button" accessibilityLabel="Previous prompt" className="min-h-[48px] flex-1 items-center justify-center rounded-button border border-border"><Text className="font-heading-bold text-white text-[12px] uppercase">Back</Text></Pressable> : null}
-                    {guideIndex < 2 ? <View className="flex-1"><LimeButton label="Next prompt" onPress={() => setGuideIndex((index) => index + 1)} /></View> : <View className="flex-1"><LimeButton label="Save guided entry" onPress={() => void save()} loading={saving} disabled={!guideAnswers.some((answer) => answer.trim())} /></View>}
+                    {guideIndex < 2 ? <View className="flex-1"><PillButton label="Next prompt" onPress={() => setGuideIndex((index) => index + 1)} /></View> : <View className="flex-1"><PillButton label="Save guided entry" loadingLabel="Saving…" onPress={() => void save()} loading={saving} disabled={!guideAnswers.some((answer) => answer.trim())} /></View>}
                   </View>
                   <Pressable onPress={() => guideIndex < 2 ? setGuideIndex((index) => index + 1) : setGuideIndex(0)} accessibilityRole="button" accessibilityLabel={guideIndex < 2 ? 'Skip this prompt' : 'Review prompts'} className="min-h-[44px] items-center justify-center"><Text className="font-heading-bold text-muted-text text-[11px] uppercase">{guideIndex < 2 ? 'Skip this prompt' : 'Review prompts'}</Text></Pressable>
                   <InlineFormError message={error} />
@@ -224,7 +224,7 @@ function JournalContent() {
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerClassName="gap-sm">
                   {JOURNAL_PROMPTS.map((prompt) => {
                     const selected = selectedPrompt === prompt;
-                    return <Pressable key={prompt} onPress={() => setSelectedPrompt(selected ? null : prompt)} accessibilityRole="button" accessibilityState={{ selected }} className={`max-w-[220px] rounded-button border px-md py-sm active:opacity-75 ${selected ? 'border-lime bg-lime/10' : 'border-border bg-card'}`}><Text className={`font-body text-[14px] leading-[17px] ${selected ? 'text-lime' : 'text-tertiary-text'}`}>{prompt}</Text></Pressable>;
+                    return <Pressable key={prompt} onPress={() => setSelectedPrompt(selected ? null : prompt)} accessibilityRole="button" accessibilityState={{ selected }} className={`max-w-[220px] rounded-[16px] border px-md py-sm active:opacity-75 ${selected ? 'border-lime bg-lime/10' : 'border-border bg-card'}`}><Text className={`font-body text-[14px] leading-[17px] ${selected ? 'text-lime' : 'text-tertiary-text'}`}>{prompt}</Text></Pressable>;
                   })}
                 </ScrollView>
               </View>
@@ -236,10 +236,10 @@ function JournalContent() {
                 placeholderTextColor="rgba(255,255,255,0.6)"
                 textAlignVertical="top"
                 accessibilityLabel="Private journal entry"
-                className="min-h-[420px] rounded-button border border-border bg-card p-md font-body text-white text-[15px] leading-[23px]"
+                className="min-h-[420px] rounded-[20px] border border-track bg-surface p-md font-body text-white text-[15px] leading-[23px]"
               />
               <InlineFormError message={error} />
-              <LimeButton label={editing ? 'Save changes' : 'Save entry'} onPress={() => void save()} loading={saving} disabled={!content.trim() || Boolean(editing && journal.isOffline)} />
+              <PillButton label={editing ? 'Save changes' : 'Save entry'} loadingLabel="Saving…" onPress={() => void save()} loading={saving} disabled={!content.trim() || Boolean(editing && journal.isOffline)} />
               {editing ? <Pressable onPress={confirmDelete} disabled={saving || journal.isOffline} accessibilityRole="button" accessibilityState={{ disabled: saving || journal.isOffline }} className="min-h-[44px] items-center justify-center disabled:opacity-40"><Text className="font-heading-bold text-red-300 text-[12px] uppercase">Delete entry</Text></Pressable> : null}
               </>
               )}
@@ -247,18 +247,18 @@ function JournalContent() {
           ) : (
             <View className="gap-lg">
               <View className="gap-sm">
-                <LimeButton label="Write freely" onPress={openNew} />
-                <Pressable onPress={openGuided} accessibilityRole="button" accessibilityLabel="Start guided Journal prompts" className="min-h-[52px] items-center justify-center rounded-button border border-lime px-lg active:opacity-75"><Text className="font-heading-bold text-lime text-[14px] uppercase">Guide me</Text></Pressable>
+                <PillButton label="Write freely" onPress={openNew} />
+                <Pressable onPress={openGuided} accessibilityRole="button" accessibilityLabel="Start guided Journal prompts" className="min-h-[52px] items-center justify-center rounded-full border border-lime px-lg active:opacity-75"><Text className="font-heading-bold text-lime text-[14px] uppercase">Guide me</Text></Pressable>
               </View>
               {message ? <View accessibilityLiveRegion="polite" className="rounded-button border border-lime/25 bg-lime/5 p-md"><Text className="font-body text-lime text-[14px]">{message}</Text></View> : null}
               <Text className="font-heading-bold text-white text-[17px] uppercase">Journal history</Text>
-              {journal.loading ? (
-                <View className="gap-sm">{[0, 1, 2].map((item) => <View key={item} className="h-[82px] rounded-button bg-white/5" />)}</View>
-              ) : journal.entries.length === 0 ? (
-                <View className="border-y border-border py-xl"><Text className="font-heading-bold text-white text-[17px] uppercase">No entries yet</Text><Text className="font-body text-muted-text text-[14px] leading-[19px] mt-xs">Your private entries will appear here.</Text></View>
+              {journal.loading && journal.entries.length === 0 ? (
+                <View className="gap-sm">{[0, 1, 2].map((item) => <View key={item} className="h-[82px] rounded-[20px] bg-surface" />)}</View>
+              ) : journal.entries.length === 0 && (journal.error || journal.isOffline) ? null : journal.entries.length === 0 ? (
+                <View className="rounded-[24px] bg-surface p-[20px]"><Text className="font-heading-bold text-white text-[17px] uppercase">No entries yet</Text><Text className="font-body text-muted-text text-[14px] leading-[19px] mt-xs">Your private entries will appear here.</Text></View>
               ) : (
                 <View className="gap-sm">
-                  {journal.entries.map((entry) => <Pressable key={entry.id} onPress={() => openEntry(entry)} accessibilityRole="button" accessibilityLabel={`Open journal entry from ${formatDate(entry.created_at)}`} className="rounded-button border border-border bg-card p-md active:opacity-75"><View className="flex-row items-center justify-between gap-sm"><View><Text className="font-heading-bold text-lime text-[10px] tracking-label uppercase">{formatDate(entry.created_at)}</Text>{entry.sync_status ? <Text className={`font-heading-bold text-[9px] uppercase mt-xs ${entry.sync_status === 'failed' ? 'text-red-300' : 'text-tertiary-text'}`}>{entry.sync_status === 'failed' ? 'Sync needed' : 'Waiting to sync'}</Text> : null}</View><Feather name="chevron-right" size={18} color={colors.lime} /></View>{entry.prompt ? <Text numberOfLines={2} className="font-heading-bold text-white text-[14px] uppercase mt-sm">{entry.prompt}</Text> : null}<Text numberOfLines={2} className="font-body text-muted-text text-[14px] leading-[18px] mt-xs">{entry.content}</Text></Pressable>)}
+                  {journal.entries.map((entry) => <Pressable key={entry.id} onPress={() => openEntry(entry)} accessibilityRole="button" accessibilityLabel={`Open journal entry from ${formatDate(entry.created_at)}`} className="rounded-[20px] border border-track bg-surface p-md active:opacity-75"><View className="flex-row items-center justify-between gap-sm"><View><Text className="font-heading-bold text-lime text-[10px] tracking-label uppercase">{formatDate(entry.created_at)}</Text>{entry.sync_status ? <Text className={`font-heading-bold text-[9px] uppercase mt-xs ${entry.sync_status === 'failed' ? 'text-red-300' : 'text-tertiary-text'}`}>{entry.sync_status === 'failed' ? 'Sync needed' : 'Waiting to sync'}</Text> : null}</View><Feather name="chevron-right" size={18} color={colors.lime} /></View>{entry.prompt ? <Text numberOfLines={2} className="font-heading-bold text-white text-[14px] uppercase mt-sm">{entry.prompt}</Text> : null}<Text numberOfLines={2} className="font-body text-muted-text text-[14px] leading-[18px] mt-xs">{entry.content}</Text></Pressable>)}
                 </View>
               )}
             </View>
