@@ -215,17 +215,20 @@ export default function MealPlannerScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
-        contentContainerClassName="px-lg pt-lg pb-xl gap-xl"
+        contentContainerClassName="px-[20px] pt-lg pb-xl gap-[20px]"
       >
-        <AppTopBar leftAccessory={<Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
+        <AppTopBar leftAccessory={<Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
         <ScreenHero eyebrow="Meal planner" headline={'Fuel your\nwhole week'} sub="Set your needs. Get five days of meals and one shopping list." />
 
-        <View className="gap-md">
+        <View
+          style={{ padding: 16, rowGap: 14 }}
+          className="rounded-[24px] bg-surface"
+        >
           <View>
             <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Plan filters</Text>
             <Text className="font-body text-muted-text text-[14px] leading-[18px] mt-xs">Choose your targets.</Text>
           </View>
-          <View className="flex-row border-y border-border">
+          <View className="flex-row rounded-[16px] bg-surface-raised overflow-hidden">
             <DropdownTrigger icon="activity" label="Calories" value={`${calorieTarget}`} open={openFilter === 'calories'} onPress={() => setOpenFilter(openFilter === 'calories' ? null : 'calories')} />
             <DropdownTrigger icon="coffee" label="Meals" value={`${mealsPerDay} daily`} open={openFilter === 'meals'} onPress={() => setOpenFilter(openFilter === 'meals' ? null : 'meals')} divided />
             <DropdownTrigger icon="users" label="Adults" value={`${adults}`} open={openFilter === 'adults'} onPress={() => setOpenFilter(openFilter === 'adults' ? null : 'adults')} divided />
@@ -233,11 +236,11 @@ export default function MealPlannerScreen() {
           {openFilter === 'calories' ? <DropdownOptions options={CALORIES.map((value) => ({ value, label: `${value} kcal` }))} value={calorieTarget} onChange={(value) => { setCalorieTarget(value); setOpenFilter(null); setError(null); }} /> : null}
           {openFilter === 'meals' ? <DropdownOptions options={MEALS.map((value) => ({ value, label: `${value} meals per day` }))} value={mealsPerDay} onChange={(value) => { setMealsPerDay(value); setOpenFilter(null); setError(null); }} /> : null}
           {openFilter === 'adults' ? <DropdownOptions options={ADULTS.map((value) => ({ value, label: `${value} ${value === 1 ? 'adult' : 'adults'}` }))} value={adults} onChange={(value) => { setAdults(value); setOpenFilter(null); setError(null); }} /> : null}
-          <View className="border-y border-border"><DropdownTrigger icon="shield" label="Diet" value={DIETS.find((item) => item.value === dietaryPreference)?.label ?? 'No strict diet'} open={openFilter === 'diet'} onPress={() => setOpenFilter(openFilter === 'diet' ? null : 'diet')} /></View>
+          <View className="rounded-[16px] bg-surface-raised overflow-hidden"><DropdownTrigger icon="shield" label="Diet" value={DIETS.find((item) => item.value === dietaryPreference)?.label ?? 'No strict diet'} open={openFilter === 'diet'} onPress={() => setOpenFilter(openFilter === 'diet' ? null : 'diet')} /></View>
           {openFilter === 'diet' ? <DropdownOptions options={DIETS} value={dietaryPreference} onChange={(value) => { setDietaryPreference(value); setOpenFilter(null); setError(null); }} /> : null}
           <View className="gap-xs">
-            <Text className="font-heading-bold text-tertiary-text text-[9px] tracking-[0.8px] uppercase">Preferences</Text>
-            <TextInput value={preferences} maxLength={300} onChangeText={(value) => { setPreferences(value); setError(null); }} placeholder="e.g. high-protein, no fish" placeholderTextColor="rgba(255,255,255,0.6)" accessibilityLabel="Other meal preferences" returnKeyType="done" onSubmitEditing={() => Keyboard.dismiss()} className="min-h-[48px] border-b border-border font-body text-white text-[14px] py-sm" />
+            <Text className="font-heading-bold text-subtle text-[10px] tracking-[0.5px] uppercase">Preferences</Text>
+            <TextInput value={preferences} maxLength={300} onChangeText={(value) => { setPreferences(value); setError(null); }} placeholder="e.g. high-protein, no fish" placeholderTextColor="rgba(255,255,255,0.6)" accessibilityLabel="Other meal preferences" returnKeyType="done" onSubmitEditing={() => Keyboard.dismiss()} style={{ paddingHorizontal: 14, paddingVertical: 12 }} className="min-h-[48px] rounded-[12px] bg-surface-raised font-body text-white text-[14px]" />
           </View>
         </View>
 
@@ -255,13 +258,13 @@ export default function MealPlannerScreen() {
   />
 ) : mealPlannerAccess !== true ? (
   <LimeButton
-    label={entitlementLoading ? 'Checking access' : 'Check access'}
+    label={entitlementLoading ? 'Checking access' : 'Check access'} loadingLabel="Checking access…"
     onPress={() => void retryEntitlementCheck()}
     loading={entitlementLoading}
   />
 ) : (
   <LimeButton
-    label={visiblePlan ? 'Regenerate meal plan' : 'Generate meal plan'}
+    label={visiblePlan ? 'Regenerate meal plan' : 'Generate meal plan'} loadingLabel="Generating meal plan…"
     onPress={() => void generate()}
     loading={generating}
   />
@@ -271,7 +274,7 @@ export default function MealPlannerScreen() {
         {visiblePlan && displayedDay ? (
           <View
             key={resultsVersion}
-            className="gap-lg border-t border-border pt-lg"
+            style={{ padding: 16, rowGap: 20 }} className="rounded-[24px] bg-surface"
             onLayout={({ nativeEvent }) => {
               if (!revealResults.current) return;
               revealResults.current = false;
@@ -283,22 +286,22 @@ export default function MealPlannerScreen() {
           >
             <View className="flex-row items-center justify-between gap-sm"><Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Your meal plan</Text><TagPill label={`${visiblePlan.plan.length} days`} tone="outline" /></View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-sm">
-              {visiblePlan.plan.map((day, index) => <Pressable key={`${day.day}-${index}`} onPress={() => setSelectedDay(index)} accessibilityRole="tab" accessibilityState={{ selected: selectedDay === index }} className={`min-h-[42px] px-md items-center justify-center border-b-2 ${selectedDay === index ? 'border-lime' : 'border-transparent'}`}><Text className={`font-heading-bold text-[12px] uppercase ${selectedDay === index ? 'text-lime' : 'text-white/70'}`}>{day.day ?? `Day ${index + 1}`}</Text></Pressable>)}
+              {visiblePlan.plan.map((day, index) => <Pressable key={`${day.day}-${index}`} onPress={() => setSelectedDay(index)} accessibilityRole="tab" accessibilityState={{ selected: selectedDay === index }} className={`min-h-[42px] px-md items-center justify-center rounded-[12px] ${selectedDay === index ? 'bg-lime/15' : 'bg-surface-raised'}`}><Text className={`font-heading-bold text-[12px] uppercase ${selectedDay === index ? 'text-lime' : 'text-white/70'}`}>{day.day ?? `Day ${index + 1}`}</Text></Pressable>)}
             </ScrollView>
             <View className="gap-md">
               <Text className="font-heading text-white text-[27px] uppercase">{displayedDay.day ?? `Day ${selectedDay + 1}`}</Text>
               {Object.entries(displayedDay.meals ?? {})
                 .sort(([a], [b]) => mealOrder(a) - mealOrder(b))
                 .map(([mealType, meal]) => (
-                <View key={mealType} className="border-b border-border pb-md gap-xs">
+                <View key={mealType} style={{ padding: 14, rowGap: 8 }} className="rounded-[16px] bg-surface-raised">
                   <View className="flex-row items-center justify-between gap-sm"><Text className="font-heading-bold text-lime text-[10px] tracking-label uppercase">{mealType}</Text><Text className="font-body text-tertiary-text text-[13px]">{meal.prep_time ?? ''}</Text></View>
-                  <Text className="font-heading-bold text-white text-[16px] uppercase">{meal.name ?? 'Unavailable'}</Text>
-                  <Text className="font-body text-muted-text text-[14px] leading-[18px]">{meal.ingredients?.join(', ') ?? 'Ingredients not available'}</Text>
-                  {meal.macros ? <Text className="font-body text-tertiary-text text-[13px] uppercase">{Object.entries(meal.macros).map(([key, value]) => `${key}: ${value}`).join('  ·  ')}</Text> : null}
+                  <Text className="font-heading-bold text-white text-[16px] leading-[22px] uppercase">{meal.name ?? 'Unavailable'}</Text>
+                  <Text className="font-body text-subtle text-[14px] leading-[21px]">{meal.ingredients?.join(', ') ?? 'Ingredients not available'}</Text>
+                  {meal.macros ? <Text className="font-body text-subtle text-[12px] leading-[18px] uppercase">{Object.entries(meal.macros).map(([key, value]) => `${key}: ${value}`).join('  ·  ')}</Text> : null}
                 </View>
               ))}
             </View>
-            {grocerySections.length ? <View className="gap-md"><Text className="font-heading text-white text-[28px] uppercase">Shopping list</Text>{grocerySections.map((section) => <View key={section.category} className="border-b border-border pb-md"><Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">{section.category}</Text><Text className="font-body text-tertiary-text text-[14px] leading-[20px] mt-xs">{section.items.join(', ')}</Text></View>)}</View> : null}
+            {grocerySections.length ? <View className="gap-md"><Text className="font-heading text-white text-[28px] uppercase">Shopping list</Text>{grocerySections.map((section) => <View key={section.category} style={{ padding: 14, rowGap: 6 }} className="rounded-[16px] bg-surface-raised"><Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">{section.category}</Text><Text className="font-body text-subtle text-[14px] leading-[21px]">{section.items.join(', ')}</Text></View>)}</View> : null}
           </View>
         ) : user && mealPlannerAccess === true ? <Text className="font-body text-muted-text text-[14px] leading-[19px]">Your plan will appear here after you generate it.</Text> : null}
       </ScrollView>
@@ -313,9 +316,9 @@ function normalizeGroceryList(list: MealPlan['grocery_list']): GrocerySection[] 
 }
 
 function DropdownTrigger({ icon, label, value, divided = false, open, onPress }: { icon: keyof typeof Feather.glyphMap; label: string; value: string; divided?: boolean; open: boolean; onPress: () => void }) {
-  return <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: open }} className={`flex-1 min-w-0 px-sm py-md active:opacity-75 ${divided ? 'border-l border-border' : ''}`}><View className="flex-row items-center gap-xs"><Feather name={icon} size={14} color={colors.lime} /><Text className="font-heading-bold text-tertiary-text text-[9px] tracking-[0.8px] uppercase">{label}</Text></View><View className="flex-row items-center gap-xs mt-xs"><Text numberOfLines={1} adjustsFontSizeToFit className="font-heading-bold text-white text-[12px] uppercase flex-1">{value}</Text><Feather name={open ? 'chevron-up' : 'chevron-down'} size={15} color={colors.lime} /></View></Pressable>;
+  return <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: open }} style={{ paddingHorizontal: 8, paddingVertical: 14 }} className={`flex-1 min-w-0 active:opacity-75 ${divided ? 'border-l border-track' : ''}`}><View className="flex-row items-center gap-xs"><Feather name={icon} size={14} color={colors.lime} /><Text className="font-heading-bold text-subtle text-[10px] tracking-[0.5px] uppercase">{label}</Text></View><View className="flex-row items-center gap-xs mt-xs"><Text className="font-heading-bold text-white text-[12px] leading-[17px] uppercase flex-1">{value}</Text><Feather name={open ? 'chevron-up' : 'chevron-down'} size={15} color={colors.lime} /></View></Pressable>;
 }
 
 function DropdownOptions<T extends string | number>({ options, value, onChange }: { options: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
-  return <View className="border-b border-border">{options.map((option, index) => { const selected = option.value === value; return <Pressable key={String(option.value)} onPress={() => onChange(option.value)} accessibilityRole="button" accessibilityState={{ selected }} className={`min-h-[44px] flex-row items-center justify-between px-sm active:opacity-75 ${index > 0 ? 'border-t border-border' : ''} ${selected ? 'bg-lime/10' : ''}`}><Text className={`font-heading-bold text-[13px] uppercase ${selected ? 'text-lime' : 'text-white'}`}>{option.label}</Text>{selected ? <Feather name="check" size={17} color={colors.lime} /> : null}</Pressable>; })}</View>;
+  return <View className="rounded-[16px] bg-surface-raised overflow-hidden">{options.map((option, index) => { const selected = option.value === value; return <Pressable key={String(option.value)} onPress={() => onChange(option.value)} accessibilityRole="button" accessibilityState={{ selected }} style={{ paddingHorizontal: 14, paddingVertical: 10 }} className={`min-h-[44px] flex-row items-center justify-between active:opacity-75 ${index > 0 ? 'border-t border-track' : ''} ${selected ? 'bg-lime/10' : ''}`}><Text className={`font-heading-bold text-[13px] uppercase ${selected ? 'text-lime' : 'text-white'}`}>{option.label}</Text>{selected ? <Feather name="check" size={17} color={colors.lime} /> : null}</Pressable>; })}</View>;
 }
