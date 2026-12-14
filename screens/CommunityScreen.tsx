@@ -1,3 +1,4 @@
+import DashboardSectionHeading from '../components/dashboard/DashboardSectionHeading';
 import { communityRevision, reconcileCommunityVisibility, subscribeCommunityModeration } from '../lib/communityModeration';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -216,27 +217,19 @@ export default function CommunityScreen({
       error={data || isOffline || feed.posts.length > 0 ? null : error}
       errorMessage="We couldn't bring in your community feed and dad connections. Try again in a moment."
       dashboardSection={dashboardSection}
+      ringsActions
       onSelectDashboardSection={onSelectDashboardSection}
     >
-      <ScreenErrorNotice message={circleError} />
-      <ScreenErrorNotice message={feed.error} />
-      <ScreenErrorNotice message={liveSessionsError} />
-      <ScreenErrorNotice message={trendingError} />
-      <ScreenErrorNotice message={trendingCircleError} />
-      {circleError ? <RetryRow onPress={() => void loadCircles()} /> : null}
-      {liveSessionsError ? <RetryRow onPress={() => void loadLiveSessions()} /> : null}
-      {trendingError ? <RetryRow onPress={() => void loadTrending()} /> : null}
-      {trendingCircleError ? <RetryRow onPress={() => void loadTrendingCirclePosts()} /> : null}
-      {feed.error ? <RetryRow onPress={() => void feed.refresh()} /> : null}
+      <ScreenErrorNotice message={feed.error &&
+        feed.error !== 'We could not load the Community feed. Please try again.' &&
+        feed.error !== 'We could not load all Community activity. Please try again.' ? feed.error : null} />
+      {feed.error &&
+        feed.error !== 'We could not load the Community feed. Please try again.' &&
+        feed.error !== 'We could not load all Community activity. Please try again.' ? <RetryRow onPress={() => void feed.refresh()} /> : null}
       <FadeInView>
-        <Text className="font-heading-bold text-lime uppercase tracking-label text-[11px]">
-          Dad Health Community
-        </Text>
-        <Text className="mt-[10px] font-heading uppercase text-white text-[54px] leading-[54px]">
-          Community Feed
-        </Text>
+        <DashboardSectionHeading title="Community" subtitle="Find dads going through the same chapter as you." data={data} />
         {hasUser ? (
-          <View className="mt-xs flex-row items-center gap-sm">
+          <View className="flex-row items-center" style={{ marginTop: 14, gap: 8 }}>
             <View className="h-[7px] w-[7px] rounded-full bg-lime" />
             <Text className="font-heading-bold text-lime text-[11px] uppercase">
               {onlinePresence.status === 'available'
@@ -248,18 +241,19 @@ export default function CommunityScreen({
       </FadeInView>
 
       <FadeInView delay={90}>
-        <SectionHeader title="Your Dad Circles" className="mb-xs" />
-        <Text className="mb-md font-body text-muted-text text-[14px] leading-[20px]">
+        <SectionHeader title="Your Dad Circles" />
+        <Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22, marginTop: 8, marginBottom: 16 }}>
           Your Dad Circles — find dads going through the same chapter as you
         </Text>
         {circlesLoading ? (
-          <View className="gap-sm">{[0, 1, 2, 3].map((item) => <View key={item} className="h-[112px] rounded-card bg-white/5" />)}</View>
-        ) : circleError ? null : communityCircles.length === 0 ? (
+          <View className="gap-sm">{[0, 1, 2, 3].map((item) => <View key={item} className="rounded-[24px] bg-surface" style={{ height: 150 }} />)}</View>
+        ) : circleError || (isOffline && communityCircles.length === 0) ? null : communityCircles.length === 0 ? (
           <Text className="font-body text-muted-text text-[14px]">No circles yet</Text>
         ) : (
-          <View className="gap-sm">
+          <View style={{ gap: 14 }}>
             {communityCircles.map((circle) => (
               <CircleCard
+
                 key={circle.id}
                 id={circle.id}
                 leading={
@@ -282,26 +276,29 @@ export default function CommunityScreen({
       </FadeInView>
 
       <FadeInView delay={105}>
-        <Pressable onPress={() => navigation.navigate('CommunityFeed')} accessibilityRole="button" accessibilityLabel="Open Community Conversations" className="min-h-[96px] flex-row items-center gap-md rounded-card border border-border bg-card p-md active:opacity-75">
-          <View className="h-[44px] w-[44px] shrink-0 rounded-full bg-lime items-center justify-center"><Feather name="message-circle" size={20} color={colors.dark} /></View>
-          <View className="flex-1"><Text className="font-heading-bold text-white text-[13px] uppercase">Community Conversations</Text><Text className="font-body text-muted-text text-[14px] leading-[20px] mt-xs">Read and share with the whole community</Text></View>
+        <Pressable onPress={() => navigation.navigate('CommunityFeed')} accessibilityRole="button" accessibilityLabel="Open Community Conversations" className="flex-row items-center rounded-[24px] border border-olive-tint bg-surface active:opacity-75" style={{ minHeight: 104, padding: 20, gap: 14 }}>
+          <View className="rounded-full bg-lime items-center justify-center" style={{ width: 48, height: 48, flexShrink: 0 }}><Feather name="message-circle" size={20} color={colors.dark} /></View>
+          <View className="flex-1" style={{ minWidth: 0, gap: 6 }}><Text className="font-heading-bold text-white uppercase" style={{ fontSize: 17, lineHeight: 23 }}>Community Conversations</Text><Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22 }}>Read and share with the whole community</Text></View>
           <Feather name="chevron-right" size={18} color={colors.lime} />
         </Pressable>
       </FadeInView>
 
       <FadeInView delay={120}>
+        <View className="rounded-[24px] bg-surface" style={{ padding: 20, gap: 14 }}>
         <SectionHeader title="Live sessions" className="mb-md" />
-        {liveSessionsLoading ? <View className="gap-sm"><View className="h-[54px] border-y border-border bg-white/[0.02]" /><View className="h-[54px] border-b border-border bg-white/[0.02]" /></View> : liveSessionsError ? null : liveSessions.length === 0 ? <Text className="font-body text-muted-text text-[14px]">No live sessions are scheduled yet.</Text> : <View>{liveSessions.map((session) => <View key={session.id} className="border-b border-border py-md gap-xs"><Text className="font-heading-bold text-lime text-[14px] uppercase">{session.title}</Text><Text className="font-body text-tertiary-text text-[12px] leading-[18px]">{session.host_name ? `Host: ${session.host_name}` : 'Host TBD'}{session.starts_at ? ` · ${new Date(session.starts_at).toLocaleString()}` : ''}</Text>{session.summary ? <Text className="font-body text-tertiary-text text-[14px] leading-[19px] mt-xs">{session.summary}</Text> : null}</View>)}</View>}
+        {liveSessionsLoading && liveSessions.length === 0 ? <View className="gap-sm"><View className="h-[54px] border-y border-border bg-white/[0.02]" /><View className="h-[54px] border-b border-border bg-white/[0.02]" /></View> : liveSessions.length === 0 && (liveSessionsError || isOffline) ? null : liveSessions.length === 0 ? <Text className="font-body text-muted-text text-[14px]">No live sessions are scheduled yet.</Text> : <View>{liveSessions.map((session) => <View key={session.id} className="border-b border-track" style={{ paddingVertical: 14, gap: 8 }}><Text className="font-heading-bold text-lime text-[14px] uppercase">{session.title}</Text><Text className="font-body text-tertiary-text text-[12px] leading-[18px]">{session.host_name ? `Host: ${session.host_name}` : 'Host TBD'}{session.starts_at ? ` · ${new Date(session.starts_at).toLocaleString()}` : ''}</Text>{session.summary ? <Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22 }}>{session.summary}</Text> : null}</View>)}</View>}
+        </View>
       </FadeInView>
 
       <FadeInView delay={140}>
+        <View className="rounded-[24px] bg-surface" style={{ padding: 20, gap: 14 }}>
         <SectionHeader title="Trending in Dad Circles" className="mb-md" />
-        {trendingCircleLoading ? <View className="gap-sm"><View className="h-[72px] border-b border-border bg-white/[0.02]" /><View className="h-[72px] border-b border-border bg-white/[0.02]" /></View> : trendingCircleError ? null : trendingCirclePosts.length === 0 ? <Text className="font-body text-muted-text text-[14px]">No trending Circle posts yet.</Text> : <View>{trendingCirclePosts.map((post) => (
-          <Pressable key={post.post_id} onPress={() => navigation.navigate('CommunityPostThread', { postId: post.post_id })} accessibilityRole="button" accessibilityLabel={`Open trending post from ${post.circle_name}`} className="border-b border-border py-md gap-sm active:opacity-75">
-            <View className="flex-row items-center justify-between gap-md">
-              <Text numberOfLines={1} className="flex-1 font-heading-bold text-lime text-[12px] tracking-label uppercase">{post.circle_name}</Text>
-              <View className="bg-lime px-sm py-xs">
-                <Text className="font-heading-bold text-dark text-[11px] uppercase">{communityTagLabel(post.tag)}</Text>
+        {trendingCircleLoading ? <View className="gap-sm"><View className="h-[72px] border-b border-border bg-white/[0.02]" /><View className="h-[72px] border-b border-border bg-white/[0.02]" /></View> : trendingCircleError || (isOffline && trendingCirclePosts.length === 0) ? null : trendingCirclePosts.length === 0 ? <Text className="font-body text-muted-text text-[14px]">No trending Circle posts yet.</Text> : <View style={{ gap: 12 }}>{trendingCirclePosts.slice(0, 2).map((post) => (
+          <Pressable key={post.post_id} onPress={() => navigation.navigate('CommunityPostThread', { postId: post.post_id })} accessibilityRole="button" accessibilityLabel={`Open trending post from ${post.circle_name}`} className="rounded-[16px] bg-surface-raised active:opacity-75" style={{ padding: 16, gap: 12 }}>
+            <View className="flex-row flex-wrap items-center justify-between" style={{ gap: 8 }}>
+              <Text className="flex-1 font-heading-bold text-lime uppercase" style={{ minWidth: 0, fontSize: 12, lineHeight: 18 }}>{post.circle_name}</Text>
+              <View className="rounded-full bg-lime" style={{ paddingHorizontal: 10, paddingVertical: 6 }}>
+                <Text className="font-heading-bold text-dark uppercase" style={{ fontSize: 10, lineHeight: 15 }}>{communityTagLabel(post.tag)}</Text>
               </View>
               {post.ownershipKnown ? <CommunityActionsMenu target={{ kind: 'post', id: post.post_id }} own={post.own} /> : null}
             </View>
@@ -309,7 +306,7 @@ export default function CommunityScreen({
               <CommunityAuthorAvatar avatarUrl={post.avatar_url} initials={post.author_initials} anonymous={post.anonymous} size="comment" />
               <Text className="font-heading-bold text-white text-[11px]">{post.official ? 'Dad Health' : post.author_name}</Text>{post.official ? <Text className="font-heading-bold text-lime text-[12px] uppercase">Official</Text> : null}
             </View>
-            <Text numberOfLines={2} className="font-body text-white text-[14px] leading-[21px]">{post.content}</Text>
+            <Text numberOfLines={2} className="font-body text-white" style={{ fontSize: 14, lineHeight: 22 }}>{post.content}</Text>
             <View className="flex-row items-center justify-between">
               {(() => {
                 const engagement = feed.posts.find((feedPost) => feedPost.id === post.post_id);
@@ -323,12 +320,47 @@ export default function CommunityScreen({
               <Feather name="chevron-right" size={16} color={colors.lime} />
             </View>
           </Pressable>
-        ))}</View>}
+        ))}
+          {trendingCirclePosts[0]?.circle_id ? (
+            <Pressable
+              onPress={() => navigation.navigate('CommunityFeed', {
+                circleId: trendingCirclePosts[0].circle_id
+              })}
+              accessibilityRole="button"
+              accessibilityLabel={`View more posts in ${trendingCirclePosts[0].circle_name}`}
+              className="flex-row items-center justify-center active:opacity-75"
+              style={{
+                minHeight: 44,
+                paddingVertical: 10,
+                gap: 8
+              }}
+            >
+              <Text
+                className="font-heading-bold text-muted-text uppercase"
+                style={{
+                  fontSize: 13,
+                  lineHeight: 19,
+                  letterSpacing: 2
+                }}
+              >
+                View more posts
+              </Text>
+              <Feather
+                name="chevron-right"
+                size={15}
+                color={colors.tertiaryText}
+              />
+            </Pressable>
+          ) : null}
+        </View>}
+        </View>
       </FadeInView>
 
       <FadeInView delay={160}>
+        <View className="rounded-[24px] bg-surface" style={{ padding: 20, gap: 14 }}>
         <SectionHeader title="Trending topics" className="mb-md" />
-        {trendingLoading ? <View className="gap-sm"><View className="h-[42px] border-y border-border bg-white/[0.02]" /><View className="h-[42px] border-b border-border bg-white/[0.02]" /></View> : trendingError ? null : trendingTags.length === 0 ? <Text className="font-body text-muted-text text-[14px]">No trending tags yet.</Text> : <View>{trendingTags.map((trend) => <View key={trend.tag} className="min-h-[42px] flex-row items-center justify-between border-b border-border"><Text className="font-heading-bold text-lime text-[14px]">{trend.tag}</Text><Text className="font-heading-bold text-tertiary-text text-[12px]">{trend.count}</Text></View>)}</View>}
+        {trendingLoading && trendingTags.length === 0 ? <View className="gap-sm"><View className="h-[42px] border-y border-border bg-white/[0.02]" /><View className="h-[42px] border-b border-border bg-white/[0.02]" /></View> : trendingTags.length === 0 && (trendingError || isOffline) ? null : trendingTags.length === 0 ? <Text className="font-body text-muted-text text-[14px]">No trending tags yet.</Text> : <View>{trendingTags.map((trend) => <View key={trend.tag} className="flex-row items-center justify-between border-b border-track" style={{ minHeight: 48, paddingVertical: 12, gap: 12 }}><Text className="flex-1 font-heading-bold text-lime" style={{ fontSize: 14, lineHeight: 20 }}>{trend.tag}</Text><Text className="font-heading-bold text-tertiary-text text-[12px]">{trend.count}</Text></View>)}</View>}
+        </View>
       </FadeInView>
     </PillarScreen>
   );

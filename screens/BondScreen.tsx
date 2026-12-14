@@ -5,7 +5,8 @@ import { Feather } from '@expo/vector-icons';
 import { useNavigation, useRoute, useIsFocused, type NavigationProp, type RouteProp } from '@react-navigation/native';
 import type { BottomTabsParamList } from '../navigation/BottomTabNavigator';
 
-import BondScoreCard from '../components/bond/BondScoreCard';
+import BodyActionCard from '../components/body/BodyActionCard';
+import DashboardSectionHeading from '../components/dashboard/DashboardSectionHeading';
 import ManualActivitySection from '../components/manualActivities/ManualActivitySection';
 import PresentDadMode from '../components/bond/PresentDadMode';
 import type { DashboardSection } from '../components/AccountSheet';
@@ -13,7 +14,6 @@ import FadeInView from '../components/FadeInView';
 import GlobalErrorToastReporter from '../components/GlobalErrorToastReporter';
 import PillarScreen from '../components/PillarScreen';
 import PillarSkeleton from '../components/skeleton/PillarSkeleton';
-import ScreenHero from '../components/mockup/ScreenHero';
 import { useAuth } from '../contexts/AuthContext';
 import { useDashboard } from '../hooks/useDashboard';
 import { colors } from '../theme';
@@ -81,6 +81,8 @@ export default function BondScreen({
 
   return (
     <PillarScreen
+      ringsActions
+      preserveContentOnRefresh
       scrollRef={scrollRef}
       onScroll={({nativeEvent})=>{
         const target=revealTarget.current;
@@ -99,27 +101,20 @@ export default function BondScreen({
       dashboardSection={dashboardSection}
       onSelectDashboardSection={onSelectDashboardSection}
     >
-      <GlobalErrorToastReporter message={data?.scoreError ?? error} />
+      <GlobalErrorToastReporter message={!data ? error : null} />
       <FadeInView>
-        <ScreenHero eyebrow="The Bond" headline="Parenting" sub="Built for dads, by dads. Kill the old version of you." />
+        <DashboardSectionHeading title="Bond" subtitle="Built for dads, by dads. Kill the old version of you." data={data} highlight="bond" />
       </FadeInView>
 
       <FadeInView delay={90}>
-        <BondScoreCard
-          score={bondScore}
-          trend={data?.bondWeekChange ?? null}
-          scoreModelVersion={data?.scoreModelVersion}
-          scoreUnavailable={Boolean(data?.scoreError)}
-          baselineBuilding={Boolean(data && !data.scoreError && !data.baselineAvailable)}
-        />
         <Pressable
           onPress={onViewBondScore}
           accessibilityRole="button"
           accessibilityLabel="View your report"
-          className="self-start flex-row items-center gap-xs mt-md active:opacity-70"
+          className="self-center flex-row items-center gap-xs min-h-[44px] justify-center active:opacity-70"
         >
-          <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">View your report</Text>
-          <Feather name="arrow-right" size={15} color={colors.lime} />
+          <Text className="font-heading-bold text-subtle text-[13px] tracking-[1.5px] uppercase">View your report</Text>
+          <Feather name="chevron-right" size={15} color={colors.textSecondary} />
         </Pressable>
         {data && !data.scoreError && (bondScore == null || bondScore === 0) ? (
           <Text className="font-body text-muted-text text-[14px] leading-[18px] mt-sm">
@@ -131,6 +126,7 @@ export default function BondScreen({
       <FadeInView delay={130}>
         <View ref={suggestion} collapsable={false} onLayout={() => setSuggestionLaidOut(true)}>
           <PresentDadMode
+            rings
             key={user?.id}
             userId={user?.id}
             onScoreRefresh={() => void refresh()}
@@ -144,71 +140,50 @@ export default function BondScreen({
       </FadeInView>
 
       <FadeInView delay={180}>
-        <Pressable
+        <BodyActionCard
+          eyebrow="Dad Days"
+          title="Make memories"
+          description="Search by age, budget and distance."
+          icon="sun"
+          actionLabel="Find Dad Days near you"
           onPress={() => navigation.navigate('DadDaysSearch')}
-          accessibilityRole="button"
-          accessibilityLabel="Find Dad Days near you"
-          className="min-h-[86px] flex-row items-center gap-md rounded-button border border-lime/25 bg-lime/5 px-md py-md active:opacity-75"
-        >
-          <View className="h-[42px] w-[42px] rounded-full bg-lime items-center justify-center">
-            <Feather name="map-pin" size={19} color={colors.dark} />
-          </View>
-          <View className="flex-1 min-w-0">
-            <Text className="font-heading-bold text-white text-[17px] uppercase">Find Dad Days near you</Text>
-            <Text className="font-body text-muted-text text-[14px] leading-[18px] mt-xs">Search by age, budget and distance.</Text>
-          </View>
-          <Feather name="chevron-right" size={20} color={colors.lime} />
-        </Pressable>
+        />
       </FadeInView>
 
       <FadeInView delay={230}>
-        <View>
-          <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase mb-md">Cook Together</Text>
-          <Pressable onPress={() => navigation.navigate('CookTogether')} accessibilityRole="button" accessibilityLabel="Open Cook Together recipes" className="min-h-[92px] flex-row items-center gap-md rounded-button border border-lime/25 bg-card px-md py-md active:opacity-75">
-            <View className="h-[42px] w-[42px] rounded-full bg-lime items-center justify-center"><Feather name="coffee" size={19} color={colors.dark} /></View>
-            <View className="flex-1"><Text className="font-heading-bold text-white text-[17px] uppercase">Meals that matter</Text><Text className="font-body text-muted-text text-[14px] leading-[18px] mt-xs">Cook with your kids and build connection.</Text></View>
-            <Feather name="chevron-right" size={20} color={colors.lime} />
-          </Pressable>
-        </View>
+        <BodyActionCard
+          eyebrow="Cook Together"
+          title="Meals that matter"
+          description="Cook with your kids and build connection."
+          icon="coffee"
+          actionLabel="Open Cook Together recipes"
+          onPress={() => navigation.navigate('CookTogether')}
+        />
       </FadeInView>
 
       <FadeInView delay={270}>
-        <Pressable
+        <BodyActionCard
+          eyebrow="Co-parenting"
+          title="Shared calendar"
+          description="Manage custody dates and shared events."
+          icon="calendar"
+          actionLabel="Open co-parenting calendar"
           onPress={() => navigation.navigate('SharedCalendar')}
-          accessibilityRole="button"
-          accessibilityLabel="Open co-parenting calendar"
-          className="min-h-[92px] flex-row items-center gap-md rounded-button border border-lime/25 bg-card px-md py-md active:opacity-75"
-        >
-          <View className="h-[42px] w-[42px] rounded-full bg-lime items-center justify-center">
-            <Feather name="calendar" size={19} color={colors.dark} />
-          </View>
-          <View className="flex-1 min-w-0">
-            <Text className="font-heading-bold text-white text-[17px] uppercase">Co-parenting calendar</Text>
-            <Text className="font-body text-muted-text text-[14px] leading-[18px] mt-xs">Manage custody dates and shared events.</Text>
-          </View>
-          <Feather name="chevron-right" size={20} color={colors.lime} />
-        </Pressable>
+        />
       </FadeInView>
 
       <FadeInView delay={310}>
-        <Pressable
+        <BodyActionCard
+          eyebrow="Milestone tracker"
+          title="Moments that matter"
+          description="Log the moments that matter."
+          icon="heart"
+          actionLabel="Open milestone tracker"
           onPress={() => navigation.navigate('MilestoneTracker')}
-          accessibilityRole="button"
-          accessibilityLabel="Open milestone tracker"
-          className="min-h-[92px] flex-row items-center gap-md rounded-button border border-lime/25 bg-card px-md py-md active:opacity-75"
-        >
-          <View className="h-[42px] w-[42px] rounded-full bg-lime items-center justify-center">
-            <Feather name="heart" size={19} color={colors.dark} />
-          </View>
-          <View className="flex-1 min-w-0">
-            <Text className="font-heading-bold text-white text-[17px] uppercase">Milestone tracker</Text>
-            <Text className="font-body text-muted-text text-[14px] leading-[18px] mt-xs">Log the moments that matter.</Text>
-          </View>
-          <Feather name="chevron-right" size={20} color={colors.lime} />
-        </Pressable>
+        />
       </FadeInView>
 
-      <ManualActivitySection pillar="bond" userId={user?.id} />
+      <ManualActivitySection pillar="bond" rings userId={user?.id} />
     </PillarScreen>
   );
 }
