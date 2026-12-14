@@ -256,13 +256,13 @@ async function performHealthConnectSync(userId: string, days: number): Promise<H
 
   let [steps, exercise, sleep] = await Promise.all([
     granted.has('Steps')
-      ? readOutcome(() => readScoringStepTotals(calendar, windowDays, endMs, (start, end) => queryStepSlices(healthConnect, start, end)))
+      ? readOutcome('steps', () => readScoringStepTotals(calendar, windowDays, endMs, (start, end) => queryStepSlices(healthConnect, start, end)))
       : Promise.resolve(notPermitted),
     granted.has('ExerciseSession')
-      ? readOutcome(() => queryExerciseIntervals(healthConnect, startDate, endDate).then((intervals) => scoringWorkoutMinutes(intervals, calendar, window.startMs, endMs)))
+      ? readOutcome('exercise', () => queryExerciseIntervals(healthConnect, startDate, endDate).then((intervals) => scoringWorkoutMinutes(intervals, calendar, window.startMs, endMs)))
       : Promise.resolve(notPermitted),
     granted.has('SleepSession')
-      ? readOutcome(() => querySleepIntervals(healthConnect, startDate, endDate).then((intervals) => scoringSleepHours(intervals.intervals, calendar, window.startMs, endMs, intervals.sessions)))
+      ? readOutcome('sleep', () => querySleepIntervals(healthConnect, startDate, endDate).then((intervals) => scoringSleepHours(intervals.intervals, calendar, window.startMs, endMs, intervals.sessions)))
       : Promise.resolve(notPermitted),
   ]);
 
@@ -331,6 +331,16 @@ async function performHealthConnectSync(userId: string, days: number): Promise<H
   markDashboardStale(userId);
   notifyHealthDataChanged(userId);
   if (failed || !hasSuccessfulRead || permissionsChanged) {
+    if (__DEV__) {
+      console.warn('[HealthConnect] Incomplete sync', {
+        steps: steps.state,
+        exercise: exercise.state,
+        sleep: sleep.state,
+        failed,
+        hasSuccessfulRead,
+        permissionsChanged,
+      });
+    }
     throw new Error('health_read_incomplete');
   }
   const counts = (data ?? {}) as { metrics_written?: number; sleep_written?: number; synced_at?: string | null };
@@ -369,10 +379,16 @@ async function accountCalendar(client: typeof supabase) {
   return calendar;
 }
 
-async function readOutcome(read: () => Promise<Map<string, number>>): Promise<ReadOutcome> {
+async function readOutcome(metric: string, read: () => Promise<Map<string, number>>): Promise<ReadOutcome> {
   try {
     return { state: 'read', values: await read() };
-  } catch {
+  } catch (cause) {
+    if (__DEV__) {
+      console.warn('[HealthConnect] Metric read failed', {
+        metric,
+        errorType: cause instanceof Error ? cause.name : typeof cause,
+      });
+    }
     return { state: 'failed' };
   }
 }
