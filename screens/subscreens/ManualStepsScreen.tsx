@@ -1,23 +1,23 @@
-import { FormScrollView as ScrollView, FormKeyboardAvoidingView as KeyboardAvoidingView } from '../../components/FormKeyboard';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  
   Platform,
   Pressable,
-  
   Text,
   TextInput,
   View,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
 
-import AppTopBar from '../../components/AppTopBar';
 import InlineFormError from '../../components/InlineFormError';
-import LimeButton from '../../components/LimeButton';
 import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
+import Notice from '../../components/ui/Notice';
+import PillButton from '../../components/ui/PillButton';
+import SectionLabel from '../../components/ui/SectionLabel';
+import StackHeader from '../../components/ui/StackHeader';
+import StackScreen from '../../components/ui/StackScreen';
+import Surface from '../../components/ui/Surface';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNetworkStatus } from '../../contexts/NetworkContext';
 import { refreshDashboardForUser } from '../../hooks/useDashboard';
@@ -211,137 +211,118 @@ function ManualStepsForm({
           ? 'Imported health data'
           : 'No steps recorded';
 
+  const fieldClass = 'min-h-[52px] rounded-[16px] border border-track bg-surface-raised px-md';
+
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-dark">
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        className="flex-1"
-      >
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerClassName="px-lg pt-lg pb-xl gap-lg"
-        >
-          <AppTopBar leftAccessory={
-            <Pressable
-              onPress={() => navigation.goBack()}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"
-            >
-              <Feather name="chevron-left" size={20} color={colors.text} />
-            </Pressable>
-          } />
-
-          <View className="gap-xs">
-            <Text className="font-heading text-white text-[34px] uppercase">
-              Log steps
-            </Text>
-            <Text className="font-body text-muted-text text-[14px] leading-[20px]">
-              Enter your total steps for the day. This replaces any imported
-              step total for that date, rather than adding to it.
-            </Text>
-          </View>
-
-          {!userId ? (
-            <LimeButton
-              label="Log in to save steps"
-              onPress={() => navigation.navigate('Login')}
-            />
-          ) : isOffline ? (
-            <Text className="font-body text-muted-text text-[14px]">
-              Connect to the internet to view or save your steps.
-            </Text>
-          ) : (
-            <>
-              {today && date ? (
-                <View className="gap-xs">
-                  <Text className="font-heading-bold text-lime text-[11px] uppercase tracking-label">
-                    Date
+    <StackScreen
+      form
+      header={
+        <StackHeader
+          title="Log steps"
+          subtitle="Enter your total steps for the day. This replaces any imported step total for that date, rather than adding to it."
+          onBack={() => navigation.goBack()}
+        />
+      }
+    >
+      {!userId ? (
+        <PillButton
+          label="Log in to save steps"
+          onPress={() => navigation.navigate('Login')}
+        />
+      ) : isOffline ? (
+        <Notice icon="wifi-off" message="Connect to the internet to view or save your steps." />
+      ) : (
+        <>
+          <Surface className="gap-lg">
+            {today && date ? (
+              <View className="gap-sm">
+                <SectionLabel>Date</SectionLabel>
+                <Pressable
+                  disabled={saving}
+                  onPress={() => setPickerOpen(value => !value)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Steps date ${date}`}
+                  style={{ borderCurve: 'continuous' }}
+                  className={`${fieldClass} flex-row items-center justify-between active:opacity-80`}
+                >
+                  <Text className="font-body-semibold text-white text-[16px]">
+                    {date}{date === today ? ' · Today' : ''}
                   </Text>
-                  <Pressable
-                    disabled={saving}
-                    onPress={() => setPickerOpen(value => !value)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Steps date ${date}`}
-                    className="min-h-[48px] flex-row items-center justify-between rounded-button border border-border bg-card px-md"
-                  >
-                    <Text className="font-body text-white text-[14px]">
-                      {date}{date === today ? ' · Today' : ''}
-                    </Text>
-                    <Feather name="calendar" size={17} color={colors.lime} />
-                  </Pressable>
+                  <Feather name="calendar" size={18} color={colors.lime} />
+                </Pressable>
 
-                  {pickerOpen && !saving ? (
-                    <DateTimePicker
-                      value={dateKeyToPickerDate(date)}
-                      mode="date"
-                      display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                      themeVariant="dark"
-                      minimumDate={dateKeyToPickerDate(shiftDateKey(today, -7))}
-                      maximumDate={dateKeyToPickerDate(today)}
-                      onChange={(_, selected) => {
-                        if (Platform.OS !== 'ios') setPickerOpen(false);
-                        if (selected) {
-                          const next = pickerDateToKey(selected);
-                          if (next !== date) {
-                            setLoadedDate(null);
-                            setDate(next);
-                          }
+                {pickerOpen && !saving ? (
+                  <DateTimePicker
+                    value={dateKeyToPickerDate(date)}
+                    mode="date"
+                    display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                    themeVariant="dark"
+                    minimumDate={dateKeyToPickerDate(shiftDateKey(today, -7))}
+                    maximumDate={dateKeyToPickerDate(today)}
+                    onChange={(_, selected) => {
+                      if (Platform.OS !== 'ios') setPickerOpen(false);
+                      if (selected) {
+                        const next = pickerDateToKey(selected);
+                        if (next !== date) {
+                          setLoadedDate(null);
+                          setDate(next);
                         }
-                      }}
-                    />
-                  ) : null}
-                </View>
-              ) : null}
-
-              {loading ? (
-                <View className="gap-xs">
-                  <SkeletonBlock width={110} height={12} />
-                  <SkeletonBlock height={48} />
-                  <SkeletonBlock width={160} height={14} />
-                </View>
-              ) : date && loadedDate === date ? (
-                <View className="gap-xs">
-                  <Text className="font-heading-bold text-lime text-[11px] uppercase tracking-label">
-                    Daily step total
-                  </Text>
-                  <TextInput
-                    value={stepsText}
-                    editable={!saving}
-                    onChangeText={setStepsText}
-                    keyboardType="number-pad"
-                    placeholder="e.g. 8000"
-                    placeholderTextColor={colors.mutedText}
-                    accessibilityLabel="Daily step total"
-                    className="min-h-[48px] rounded-button border border-border bg-card px-md font-body text-white"
+                      }
+                    }}
                   />
-                  <Text className="font-body text-muted-text text-[14px]">
-                    Current source: {sourceLabel}
-                  </Text>
-                </View>
-              ) : null}
+                ) : null}
+              </View>
+            ) : null}
 
-              <InlineFormError message={error} />
-
-              {!loading && error && loadedDate !== date ? (
-                <LimeButton
-                  label="Reload steps"
-                  onPress={() => setRetry(value => value + 1)}
+            {loading ? (
+              <View className="gap-sm">
+                <SkeletonBlock width={110} height={12} />
+                <SkeletonBlock height={52} radius={16} />
+                <SkeletonBlock width={160} height={14} />
+              </View>
+            ) : date && loadedDate === date ? (
+              <View className="gap-sm">
+                <SectionLabel>Daily step total</SectionLabel>
+                <TextInput
+                  value={stepsText}
+                  editable={!saving}
+                  onChangeText={setStepsText}
+                  keyboardType="number-pad"
+                  placeholder="e.g. 8000"
+                  placeholderTextColor={colors.textDisabled}
+                  accessibilityLabel="Daily step total"
+                  style={{ borderCurve: 'continuous' }}
+                  className={`${fieldClass} font-heading text-white text-[24px]`}
                 />
-              ) : null}
+                <Text className="font-body text-subtle text-[14px]">
+                  Current source: {sourceLabel}
+                </Text>
+              </View>
+            ) : null}
+          </Surface>
 
-              <LimeButton
-                label={saving ? 'Saving…' : 'Save steps'}
-                disabled={
-                  loading || saving || !date || loadedDate !== date
-                  || !stepsText.trim()
-                }
-                onPress={() => void submit()}
-              />
-            </>
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+          <InlineFormError message={error} />
+
+          {!loading && error && loadedDate !== date ? (
+            <PillButton
+              variant="secondary"
+              label="Reload steps"
+              onPress={() => setRetry(value => value + 1)}
+            />
+          ) : null}
+
+          <PillButton
+            label="Save steps"
+            loadingLabel="Saving…"
+            loading={saving}
+            disabled={
+              loading || saving || !date || loadedDate !== date
+              || !stepsText.trim()
+            }
+            onPress={() => void submit()}
+          />
+        </>
+      )}
+    </StackScreen>
   );
 }

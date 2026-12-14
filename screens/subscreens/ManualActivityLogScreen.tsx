@@ -9,7 +9,7 @@ import { useNavigation, useRoute, type NavigationProp, type RouteProp } from '@r
 
 import AppTopBar from '../../components/AppTopBar';
 import InlineFormError from '../../components/InlineFormError';
-import LimeButton from '../../components/LimeButton';
+import PillButton from '../../components/ui/PillButton';
 import MultilineTextInput from '../../components/MultilineTextInput';
 import { useAuth } from '../../contexts/AuthContext';
 import { refreshDashboardForUser } from '../../hooks/useDashboard';
@@ -109,15 +109,15 @@ export default function ManualActivityLogScreen() {
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-dark">
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} className="flex-1">
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerClassName="px-lg pt-lg pb-xl gap-lg">
-          <AppTopBar leftAccessory={<Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerClassName="px-[20px] pt-md pb-xl gap-[20px]">
+          <AppTopBar actionVariant="rings" leftAccessory={<Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
           <View className="gap-xs">
             <Text className="font-heading text-white text-[34px] uppercase">Log {pillar} activity</Text>
             <Text className="font-body text-muted-text text-[14px] leading-[20px]">Manual activity logging is free. Your activity date determines its score week.</Text>
           </View>
 
           {!user ? (
-            <LimeButton label="Log in to save activity" onPress={() => navigation.navigate('Login')} />
+            <PillButton label="Log in to save activity" onPress={() => navigation.navigate('Login')} />
           ) : (
             <>
               {pillar !== 'body' ? (
@@ -142,12 +142,12 @@ export default function ManualActivityLogScreen() {
 
               {activityType === 'other' ? (
                 <Field label="Describe the activity">
-                <TextInput value={otherText} onChangeText={setOtherText} placeholder="Add a short description" placeholderTextColor={colors.mutedText} returnKeyType="done" onSubmitEditing={() => Keyboard.dismiss()} className="min-h-[48px] rounded-button border border-border bg-card px-md font-body text-white" />
+                <TextInput value={otherText} onChangeText={setOtherText} placeholder="Add a short description" placeholderTextColor={colors.mutedText} returnKeyType="done" onSubmitEditing={() => Keyboard.dismiss()} className="min-h-[48px] rounded-[16px] border border-track bg-surface px-md font-body text-white" />
                 </Field>
               ) : null}
 
               <Field label={needsDuration ? 'Duration (minutes) · required' : 'Duration (minutes) · optional'}>
-                <TextInput value={durationText} onChangeText={(value) => setDurationText(value.replace(/[^0-9]/g, ''))} placeholder={needsDuration ? 'e.g. 30' : 'Add duration if known'} placeholderTextColor={colors.mutedText} keyboardType="numbers-and-punctuation" returnKeyType="done" onSubmitEditing={() => Keyboard.dismiss()} className="min-h-[48px] rounded-button border border-border bg-card px-md font-body text-white" />
+                <TextInput value={durationText} onChangeText={(value) => setDurationText(value.replace(/[^0-9]/g, ''))} placeholder={needsDuration ? 'e.g. 30' : 'Add duration if known'} placeholderTextColor={colors.mutedText} keyboardType="numbers-and-punctuation" returnKeyType="done" onSubmitEditing={() => Keyboard.dismiss()} className="min-h-[48px] rounded-[16px] border border-track bg-surface px-md font-body text-white" />
               </Field>
 
               {pillar === 'body' ? (
@@ -167,20 +167,20 @@ export default function ManualActivityLogScreen() {
                     <Text className="font-body-semibold text-white text-[14px]">Contact day</Text>
                     <Text className="font-body text-muted-text text-[14px] leading-[20px]">Context for your activity history</Text>
                   </View>
-                  <Switch value={contactDay} onValueChange={setContactDay} disabled={category === 'remote'} trackColor={{ false: '#383A3D', true: `${colors.lime}88` }} thumbColor={contactDay ? colors.lime : '#A5A5A5'} accessibilityLabel="Contact day" />
+                  <Switch value={contactDay} onValueChange={setContactDay} disabled={category === 'remote'} trackColor={{ false: colors.track, true: colors.lime }} ios_backgroundColor={colors.track} thumbColor={Platform.OS === 'android' ? (contactDay ? colors.dark : colors.textSecondary) : undefined} accessibilityLabel="Contact day" />
                 </View>
               ) : null}
 
               <Field label="Date">
-                <Pressable onPress={() => setDatePickerOpen((open) => !open)} accessibilityRole="button" accessibilityLabel={`Activity date ${activityDate}`} className="min-h-[48px] flex-row items-center justify-between rounded-button border border-border bg-card px-md active:opacity-75">
+                <Pressable onPress={() => setDatePickerOpen((open) => !open)} accessibilityRole="button" accessibilityLabel={`Activity date ${activityDate}`} className="min-h-[48px] flex-row items-center justify-between rounded-[16px] border border-track bg-surface px-md active:opacity-75">
                   <Text className="font-body text-white text-[14px]">{activityDate}{activityDate === today ? ' · Today' : ''}</Text>
                   <Feather name="calendar" size={17} color={colors.lime} />
                 </Pressable>
-                {datePickerOpen ? <View className="bg-card"><DateTimePicker value={dateKeyToPickerDate(activityDate)} mode="date" display={Platform.OS === 'ios' ? 'spinner' : 'default'} themeVariant="dark" minimumDate={dateKeyToPickerDate(earliestDate)} maximumDate={dateKeyToPickerDate(today)} onChange={onDateChange} /></View> : null}
+                {datePickerOpen ? <View className="rounded-[16px] bg-surface"><DateTimePicker value={dateKeyToPickerDate(activityDate)} mode="date" display={Platform.OS === 'ios' ? 'spinner' : 'default'} themeVariant="dark" minimumDate={dateKeyToPickerDate(earliestDate)} maximumDate={dateKeyToPickerDate(today)} onChange={onDateChange} /></View> : null}
               </Field>
 
               <Field label="Notes · optional">
-                <MultilineTextInput value={notes} onChangeText={setNotes} placeholder="Anything you'd like to remember?" placeholderTextColor={colors.mutedText} textAlignVertical="top" className="min-h-[92px] rounded-button border border-border bg-card px-md py-sm font-body text-white" />
+                <MultilineTextInput value={notes} onChangeText={setNotes} placeholder="Anything you'd like to remember?" placeholderTextColor={colors.mutedText} textAlignVertical="top" className="min-h-[92px] rounded-[16px] border border-track bg-surface px-md py-sm font-body text-white" />
               </Field>
 
               {showShortDurationNote ? (
@@ -195,7 +195,7 @@ export default function ManualActivityLogScreen() {
               ) : null}
 
               <InlineFormError message={error} />
-              <LimeButton label={saving ? 'Saving…' : 'Save activity'} onPress={() => void submit()} disabled={saving} />
+              <PillButton label="Save activity" loadingLabel="Saving…" loading={saving} onPress={() => void submit()} disabled={saving} />
             </>
           )}
         </ScrollView>
@@ -217,8 +217,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 function ChoiceChip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }} className={`min-h-[40px] justify-center rounded-full border px-md ${selected ? 'border-lime bg-lime/15' : 'border-border bg-card'} active:opacity-70`}>
-      <Text className={`font-body-semibold text-[14px] capitalize ${selected ? 'text-lime' : 'text-muted-text'}`}>{label}</Text>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }} className={`min-h-[44px] justify-center rounded-full border px-md ${selected ? 'border-lime bg-lime' : 'border-track bg-surface-raised'} active:opacity-70`}>
+      <Text className={`font-body-semibold text-[14px] capitalize ${selected ? 'text-dark' : 'text-white'}`}>{label}</Text>
     </Pressable>
   );
 }
