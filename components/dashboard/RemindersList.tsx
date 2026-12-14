@@ -2,8 +2,8 @@ import React, { memo } from 'react';
 import { Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
-import Card from '../Card';
-import SectionHeader from './SectionHeader';
+import SectionLabel from '../ui/SectionLabel';
+import Surface from '../ui/Surface';
 import { dashboardIcon } from '../../lib/dashboardIcons';
 import type { Reminder } from '../../hooks/useDashboard';
 import { colors } from '../../theme';
@@ -16,28 +16,26 @@ type RemindersListProps = {
 /** Web "SMART REMINDERS" list — icon comes from `reminder.type`. */
 function RemindersList({ reminders }: RemindersListProps) {
   return (
-    <View>
-      <SectionHeader title="Smart reminders" />
+    <Surface className="gap-xs">
+      <SectionLabel>Smart reminders</SectionLabel>
       {reminders.length === 0 ? (
-        <Text className="font-body text-muted-text text-[14px]">No reminders yet</Text>
+        <Text className="font-body text-subtle text-[14px]">No reminders yet</Text>
       ) : (
-        <View className="gap-sm">
-          {reminders.map((reminder) => (
-            <Card key={reminder.id} className="flex-row items-center gap-md py-md">
-              <Feather name={dashboardIcon(reminder.type ?? 'bell')} size={19} color={colors.lime} />
-              <Text className="flex-1 font-body text-white text-[14px] leading-[20px]">
-                {reminder.text}
+        reminders.map((reminder, index) => (
+          <View key={reminder.id} className={`min-h-[52px] flex-row items-center gap-md py-sm ${index ? 'border-t border-track' : ''}`}>
+            <Feather name={dashboardIcon(reminder.type ?? 'bell')} size={19} color={colors.lime} />
+            <Text className="flex-1 font-body text-white text-[15px] leading-[21px]">
+              {reminder.text}
+            </Text>
+            {reminder.time ? (
+              <Text className="font-heading-bold text-subtle text-[13px] tracking-[1px] uppercase">
+                {reminder.time.slice(0, 5)}
               </Text>
-              {reminder.time ? (
-                <Text className="font-heading-semibold text-muted-text text-[11px] uppercase">
-                  {reminder.time.slice(0, 5)}
-                </Text>
-              ) : null}
-            </Card>
-          ))}
-        </View>
+            ) : null}
+          </View>
+        ))
       )}
-    </View>
+    </Surface>
   );
 }
 

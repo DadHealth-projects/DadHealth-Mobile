@@ -2,6 +2,7 @@ import React, { memo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import Card from '../Card';
+import Surface from '../ui/Surface';
 import MiniBarChart from './MiniBarChart';
 import SectionHeader from './SectionHeader';
 
@@ -11,6 +12,7 @@ type MoodWeekCardProps = {
   /** From `getMoodSummary` — mood is shown as an approved label, not a fraction. */
   summary: { label: string; scoreText: string };
   flat?: boolean;
+  rings?: boolean;
   actionLabel?: string;
   onAction?: () => void;
   /**
@@ -22,7 +24,7 @@ type MoodWeekCardProps = {
 };
 
 /** Web "MOOD THIS WEEK" chart + average-mood line. */
-function MoodWeekCard({ values, labels, summary, flat = false, locked = false, actionLabel, onAction }: MoodWeekCardProps) {
+function MoodWeekCard({ values, labels, summary, rings = false, flat = false, locked = false, actionLabel, onAction }: MoodWeekCardProps) {
   const content = (
     <>
       <MiniBarChart
@@ -56,6 +58,8 @@ function MoodWeekCard({ values, labels, summary, flat = false, locked = false, a
       <Text className="font-heading-bold text-lime text-[11px] uppercase">{actionLabel}</Text>
     </Pressable>
   ) : null;
+
+  if (rings) return <Surface className="gap-md"><SectionHeader title="Mood this week" />{content}{action}</Surface>;
 
   return (
     <View>
