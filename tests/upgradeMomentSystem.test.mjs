@@ -129,7 +129,8 @@ test('upgrade analytics carry feature and source', async () => {
     read('components/body/BodyProLockedCard.tsx'),
     read('components/dashboard/ProBadge.tsx'),
     read('components/dashboard/CheckInFollowUp.tsx'),
-    read('components/dashboard/DadScoreCard.tsx'),
+    // Rings stage 1: TodayScoreRings owns the score-insights lock view (DadScoreCard retired).
+    read('components/dashboard/TodayScoreRings.tsx'),
     read('components/dashboard/ScoreDetailSheet.tsx'),
     read('components/dashboard/StreakCard.tsx'),
     // Since 263ebc7 the weekly report lock (Free teaser) lives in the report sheet, not the Today card.

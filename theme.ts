@@ -24,7 +24,27 @@ export const colors = {
   // Sub text tiers rendered white so they read the same as headlines.
   mutedText: '#FFFFFF',
   tertiaryText: '#FFFFFF',
+  // Rings design system (client-approved mockups in mockups/). Additive: screens
+  // adopt these as each revamp stage lands, so unrevamped screens do not shift.
+  surface: '#161616',
+  surfaceRaised: '#1F1F1F',
+  track: '#262626',
+  olive: '#8FA66A',
+  oliveTint: '#2A3318',
+  textSecondary: '#A3A3A3',
+  textDisabled: '#6B6B6B',
+  warningTint: 'rgba(184, 74, 66, 0.2)',
+  /** Destructive actions and failed writes. */
+  danger: '#FCA5A5',
+  dangerTint: '#2A1614',
 };
+
+/** Ring and pillar identity: Mind outer lime, Body middle white, Bond inner olive. */
+export const pillarColors = {
+  mind: colors.lime,
+  body: colors.text,
+  bond: colors.olive,
+} as const;
 
 // Barlow families loaded via expo-font (@expo-google-fonts) in App.js.
 export const fonts = {
