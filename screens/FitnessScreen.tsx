@@ -1,7 +1,9 @@
+import DashboardSectionHeading from '../components/dashboard/DashboardSectionHeading';
+import Surface from '../components/ui/Surface';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Feather } from '@expo/vector-icons';
 import { useNavigation, useRoute, type NavigationProp, type RouteProp } from '@react-navigation/native';
 
 import type { DashboardSection } from '../components/AccountSheet';
@@ -10,15 +12,13 @@ import GlobalErrorToastReporter from '../components/GlobalErrorToastReporter';
 import InlineFormError from '../components/InlineFormError';
 import LimeButton from '../components/LimeButton';
 import MiniBarChart from '../components/dashboard/MiniBarChart';
-import PillarScoreRow from '../components/dashboard/PillarScoreRow';
 import PillarScreen from '../components/PillarScreen';
 import PillarSkeleton from '../components/skeleton/PillarSkeleton';
 import ProUpgradeSection from '../components/ProUpgradeSection';
 import BodyProLockedCard from '../components/body/BodyProLockedCard';
+import BodyActionCard from '../components/body/BodyActionCard';
 import ProBadge from '../components/dashboard/ProBadge';
-import ScreenHero from '../components/mockup/ScreenHero';
 import SectionHeader from '../components/dashboard/SectionHeader';
-import StatCard from '../components/dashboard/StatCard';
 import ManualActivitySection from '../components/manualActivities/ManualActivitySection';
 import TagPill from '../components/dashboard/TagPill';
 import { useAuth } from '../contexts/AuthContext';
@@ -80,6 +80,7 @@ export default function FitnessScreen({
   const route = useRoute<RouteProp<BottomTabsParamList, 'Fit'>>();
   const openWorkoutLibrary = route.name === 'Fit' && route.params?.openWorkoutLibrary === true;
   const standalone = !dashboardSection;
+  const Section = standalone ? FlatSection : Surface;
   const { data, loading, error, refresh } = useDashboard(user?.id);
   const entitlement = useEntitlement({
     isPro: data?.isPro ?? null,
@@ -225,6 +226,7 @@ export default function FitnessScreen({
 
   return (
     <PillarScreen
+      ringsActions
       loading={loading && !data}
       preserveContentOnRefresh
       skeleton={<PillarSkeleton cards={3} />}
@@ -235,41 +237,56 @@ export default function FitnessScreen({
       dashboardSection={dashboardSection}
       onSelectDashboardSection={onSelectDashboardSection}
     >
-      <GlobalErrorToastReporter message={data?.scoreError} />
-      <GlobalErrorToastReporter message={workoutLibraryOpen ? null : fitnessLibrary.error} />
+
       <FadeInView>
+        <DashboardSectionHeading title="Body" subtitle="Build strength, stay active and fuel your body with the right nutrition." data={data} highlight="body" />
+      </FadeInView>
+
+
+      <FadeInView delay={120}>
         {standalone ? (
-          <View>
-            <ScreenHero
-              eyebrow="Today's workout"
-              headline={'Body\nand nutrition'}
-            />
-          </View>
+          <BodyActionCard
+            eyebrow={workoutLibraryAccess === true ? 'Available workout' : 'This week’s free workout'}
+            title={workoutName}
+            description={selectedWorkout
+              ? workoutMeta
+              : fitnessLibrary.assignmentKnown
+                ? 'No workout has been assigned yet. Check back after Admin schedules this week’s workout.'
+                : fitnessLibrary.isOffline
+                  ? 'This week’s workout is not available offline yet.'
+                  : null}
+            icon="play"
+            actionLabel="Start workout"
+            onPress={selectedWorkout ? (hasUser ? openActiveWorkout : requireAuth) : undefined}
+            badge={selectedWorkout ? <TagPill label={FOCUS_LABEL[selectedWorkout.focus]} /> : null}
+          >
+            {!selectedWorkout && !fitnessLibrary.assignmentKnown && fitnessLibrary.loading ? (
+              <PillarSkeleton cards={1} />
+            ) : null}
+          </BodyActionCard>
         ) : (
-          <ScreenHero eyebrow="Body" headline={"Today's\nworkout"} />
+          <BodyActionCard
+            eyebrow="Latest workout"
+            title={data?.featuredWorkoutTitle ?? 'Your next workout'}
+            description={data?.featuredWorkoutTitle
+              ? data.featuredWorkoutMeta ?? 'Latest logged session'
+              : 'Log your first workout to populate this card.'}
+            icon="play"
+          />
         )}
       </FadeInView>
 
-      <PillarScoreRow
-        pillar="Body"
-        score={data?.bodyScore ?? null}
-        trend={data?.bodyWeekChange ?? null}
-        scoreModelVersion={data?.scoreModelVersion}
-        scoreUnavailable={Boolean(data?.scoreError)}
-        baselineBuilding={Boolean(data && !data.scoreError && !data.baselineAvailable)}
-      />
-      <ManualActivitySection pillar="body" userId={user?.id} />
-
       <FadeInView delay={90}>
+        <View className="rounded-[24px] bg-surface p-[20px] gap-sm">
         <View className="flex-row items-center justify-between gap-sm mb-md">
-          <SectionHeader title="Body this week" className="flex-shrink" />
+          <SectionHeader title="This week" className="flex-shrink" />
           {standalone && fitnessSummary.latestLoggedDate ? (
             <Text className="font-heading-semibold text-tertiary-text text-[11px] tracking-[1px] uppercase text-right">
               Last logged {fitnessSummary.latestLoggedDate}
             </Text>
           ) : null}
         </View>
-        <FlatSection>
+        <Section>
           <MiniBarChart
             values={data?.bodyWeekSeries ?? EMPTY_BODY_WEEK}
             labels={MOOD_WEEK_LABELS}
@@ -281,20 +298,38 @@ export default function FitnessScreen({
               Your weekly activity will appear here as you complete workouts.
             </Text>
           ) : null}
-        </FlatSection>
+        </Section>
+        </View>
       </FadeInView>
 
       <FadeInView delay={110}>
-        <View className="gap-sm">
-          <View className="flex-row gap-sm">
-            <StatCard value={stats[0].value} label={stats[0].label} />
-            <StatCard value={stats[1].value} label={stats[1].label} />
+        <Surface className="gap-md">
+          <Text className="font-heading-bold text-subtle text-[13px] tracking-[2px] uppercase">Activity overview</Text>
+          <View className="gap-[8px]">
+            {[stats.slice(0, 2), stats.slice(2, 4)].map((row, index) => (
+              <View key={index} className="flex-row gap-[8px]">
+                {row.map(stat => (
+                  <View
+                    key={stat.label}
+                    style={{ borderCurve: 'continuous', flex: 1, minWidth: 0 }}
+                    className="min-h-[96px] items-center justify-center rounded-[16px] bg-surface-raised px-[10px] py-[12px] gap-[4px]"
+                  >
+                    <Text
+                      className={stat.label === 'LAST SESSION'
+                        ? 'font-body text-white text-[15px] leading-[20px] text-center'
+                        : 'font-heading text-white text-[26px] leading-[30px] text-center'}
+                    >
+                      {stat.value}
+                    </Text>
+                    <Text className="font-body text-subtle text-[12px] leading-[16px] text-center">
+                      {stat.label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ))}
           </View>
-          <View className="flex-row gap-sm">
-            <StatCard value={stats[2].value} label={stats[2].label} />
-            <StatCard value={stats[3].value} label={stats[3].label} />
-          </View>
-        </View>
+        </Surface>
       </FadeInView>
 
       {standalone && hasUser && fitnessSummary.monthWorkouts > 0 && trendsAccess === false ? (
@@ -311,62 +346,7 @@ export default function FitnessScreen({
         </FadeInView>
       ) : null}
 
-      <FadeInView delay={120}>
-        {standalone ? (
-          <FlatSection className="gap-md">
-            <View className="flex-row items-start justify-between gap-md">
-              <View className="flex-1">
-                <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">
-                  {workoutLibraryAccess === true ? 'Available workout' : 'Your workout this week'}
-                </Text>
-                <Text className="font-heading-bold text-white text-[22px] leading-[26px] uppercase mt-xs">
-                  {workoutName}
-                </Text>
-                <Text className="font-body text-white text-[14px] leading-[20px] mt-sm">
-                  {selectedWorkout
-                    ? workoutMeta
-                    : fitnessLibrary.assignmentKnown
-                      ? 'No workout has been assigned yet. Check back after Admin schedules this week’s workout.'
-                      : fitnessLibrary.isOffline ? 'This week’s workout is not available offline yet.' : null}
-                </Text>
-              </View>
-              {selectedWorkout ? <TagPill label={FOCUS_LABEL[selectedWorkout.focus]} /> : null}
-            </View>
-            {!selectedWorkout && !fitnessLibrary.assignmentKnown && fitnessLibrary.loading ? (
-              <PillarSkeleton cards={1} />
-            ) : null}
-            {fitnessLibrary.error ? (
-              <View className="gap-xs">
-                <Text className="font-body text-muted-text text-[12px]">Could not update this week’s workout.</Text>
-                <Pressable onPress={() => void refreshLibrary()} disabled={fitnessLibrary.loading || fitnessLibrary.isOffline}
-                  accessibilityRole="button" accessibilityLabel="Retry weekly workout"
-                  accessibilityState={{ disabled: fitnessLibrary.loading || fitnessLibrary.isOffline }}
-                  className="self-start min-h-[44px] justify-center">
-                  <Text className="font-body-semibold text-lime text-[13px]">Try again</Text>
-                </Pressable>
-              </View>
-            ) : null}
-            {selectedWorkout ? (
-              <LimeButton label="Start workout →" onPress={hasUser ? openActiveWorkout : requireAuth} />
-            ) : null}
-          </FlatSection>
-        ) : data?.featuredWorkoutTitle ? (
-          <FlatSection className="gap-sm">
-            <Text className="font-heading-bold text-white text-[18px] tracking-[0.5px] uppercase">
-              {data.featuredWorkoutTitle}
-            </Text>
-            <Text className="font-body text-white text-[14px] leading-[20px]">
-              {data.featuredWorkoutMeta ?? 'Latest logged session'}
-            </Text>
-          </FlatSection>
-        ) : (
-          <FlatSection>
-            <Text className="font-body text-muted-text text-[14px] leading-[19px]">
-              Log your first workout to populate this card.
-            </Text>
-          </FlatSection>
-        )}
-      </FadeInView>
+
 
             {standalone ? (
         <FadeInView delay={165}>
@@ -375,9 +355,11 @@ export default function FitnessScreen({
               onPress={() => setWorkoutLibraryOpen(true)}
               accessibilityRole="button"
               accessibilityLabel="Open Workout Library"
-              className="flex-row items-center gap-md border-b border-border py-md"
+              className="flex-row items-center gap-md rounded-[24px] bg-surface p-[20px] active:opacity-80"
             >
-              <MaterialCommunityIcons name="dumbbell" size={23} color={colors.lime} />
+              <View className="h-[44px] w-[44px] rounded-full bg-surface-raised items-center justify-center">
+                <Feather name="play" size={22} color={colors.lime} />
+              </View>
               <View className="flex-1">
                 <Text className="font-heading-bold text-white text-[16px] uppercase">Workout Library</Text>
                 <Text className="font-body text-white text-[14px] leading-[20px] mt-xs">
@@ -398,7 +380,7 @@ export default function FitnessScreen({
           onRequestClose={() => setWorkoutLibraryOpen(false)}
         >
           <SafeAreaView edges={['top', 'left', 'right', 'bottom']} className="flex-1 bg-dark">
-            <View className="flex-row items-center justify-between border-b border-border px-lg pb-md" style={{ paddingTop: 48 }}>
+            <View className="flex-row items-center justify-between gap-md px-[20px] pt-md pb-md">
               <View className="flex-1">
                 <Text className="font-heading-bold text-white text-[22px] uppercase">Workout Library</Text>
               </View>
@@ -407,12 +389,12 @@ export default function FitnessScreen({
                 accessibilityRole="button"
                 accessibilityLabel="Close Workout Library"
                 hitSlop={12}
-                className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"
+                className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center"
               >
                 <Feather name="x" size={20} color={colors.text} />
               </Pressable>
             </View>
-            <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 20, paddingBottom: 40 }}>
+            <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 40 }}>
               <View className="flex-row items-center justify-between gap-sm mb-md">
                 <Text className="font-heading-bold text-muted-text text-[11px] tracking-[1px] uppercase flex-1">
                   {!hasUser ? 'Log in to view available workouts' : workoutLibraryAccess === true ? 'All available workouts' : workoutLibraryAccess === false ? 'Free and featured workouts' : 'Checking access'}
@@ -424,7 +406,7 @@ export default function FitnessScreen({
                   <Text className="font-body text-muted-text">Log in to see workouts available to your account.</Text>
                 ) : workoutLibraryAccess === null ? null : fitnessLibrary.loading ? (
                   <View className="gap-sm py-sm">
-                    {[0, 1, 2].map((item) => <View key={item} className="h-[64px] rounded-button bg-white/5" />)}
+                    {[0, 1, 2].map((item) => <View key={item} className="h-[84px] rounded-[24px] bg-surface" />)}
                   </View>
                 ) : libraryProblem && !fitnessLibrary.isOffline ? (
                   // The screen toast is muted while this sheet is open, so the sheet states the failure itself.
@@ -461,16 +443,26 @@ export default function FitnessScreen({
                         accessibilityRole="button"
                         accessibilityLabel={`Select ${workout.title}`}
                         accessibilityState={{ selected }}
-                        className={`rounded-button border p-md active:opacity-80 ${
-                          selected ? 'border-lime bg-lime/10' : 'border-border bg-dark/30'
+                        style={{ padding: 16, borderCurve: "continuous" }} className={`rounded-[24px] border active:opacity-80 ${
+                          selected ? 'border-lime/50 bg-surface' : 'border-track bg-surface'
                         }`}
                       >
-                        <Text className="font-heading-bold text-white text-[15px] tracking-[0.5px] uppercase">
-                          {workout.title}
-                        </Text>
-                        <Text className="font-body text-white text-[14px] leading-[20px] mt-xs">
-                          {workout.duration_mins} min · {EQUIPMENT_LABEL[workout.equipment]} · {FOCUS_LABEL[workout.focus]}
-                        </Text>
+                        <View style={{ columnGap: 14 }} className="flex-row items-center">
+                          <View style={{ flex: 1, minWidth: 0, rowGap: 8 }}>
+                            <Text className="font-heading-bold text-white text-[16px] leading-[22px] uppercase">
+                              {workout.title}
+                            </Text>
+                            <Text className="font-body text-subtle text-[13px] leading-[19px]">
+                              {workout.duration_mins} min · {EQUIPMENT_LABEL[workout.equipment]} · {FOCUS_LABEL[workout.focus]}
+                            </Text>
+                          </View>
+                          <View
+                            accessible={false}
+                            className="h-[44px] w-[44px] shrink-0 rounded-full bg-lime items-center justify-center"
+                          >
+                            <Feather name="play" size={20} color={colors.dark} />
+                          </View>
+                        </View>
                       </Pressable>
                     );
                   })}
@@ -483,26 +475,15 @@ export default function FitnessScreen({
       {standalone ? (
         <FadeInView delay={190}>
           {aiWorkoutAccess === true ? (
-            <FlatSection className="gap-md">
-              <View className="flex-row items-start justify-between gap-md">
-                <View className="flex-1">
-                  <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">
-                    AI workout
-                  </Text>
-                  <Text className="font-heading-bold text-white text-[22px] leading-[26px] uppercase mt-xs">
-                    Built around your day
-                  </Text>
-                  <Text className="font-body text-white text-[14px] leading-[20px] mt-sm">
-                    Choose your time, equipment and focus. Generate a workout you can start immediately.
-                  </Text>
-                </View>
-                {entitlement.trialActive === true ? <ProBadge variant="trial" /> : null}
-              </View>
-              <LimeButton
-                label={generatedWorkout ? 'View workout' : 'Generate workout'}
-                onPress={openAIWorkout}
-              />
-            </FlatSection>
+            <BodyActionCard
+              eyebrow="AI workout"
+              title="Built around your day"
+              description="Choose your time, equipment and focus. Generate a workout you can start immediately."
+              icon="ai"
+              actionLabel={generatedWorkout ? 'View workout' : 'Generate workout'}
+              onPress={openAIWorkout}
+              badge={entitlement.trialActive === true ? <ProBadge variant="trial" /> : null}
+            />
           ) : aiWorkoutAccess === false ? (
             <BodyProLockedCard
               eyebrow="AI Workout"
@@ -529,64 +510,48 @@ export default function FitnessScreen({
               trackLockView={false}
               onUnlock={requireAuth}
             />
+
           ) : (
-  <FlatSection className="gap-md">
-    <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">
-      AI workout
-    </Text>
-    <Text className="font-heading-bold text-white text-[22px] leading-[26px] uppercase">
-      Built around your day
-    </Text>
-    <Text className="font-body text-white text-[14px] leading-[20px]">
-      Choose your time, equipment and focus. Generate a workout you can start immediately.
-    </Text>
-    <InlineFormError
-      message={accessCheckAttempted ? entitlement.verificationMessage : null}
-    />
-    <LimeButton
-  label={loading ? 'Checking access' : 'Check access'}
-  onPress={() => void checkEntitlement()}
-  loading={loading}
-/>
-  </FlatSection>
-)}
+            <BodyActionCard
+              eyebrow="AI workout"
+              title="Built around your day"
+              description="Choose your time, equipment and focus. Generate a workout you can start immediately."
+              icon="ai"
+              actionLabel={loading ? 'Checking access' : 'Check access'}
+              onPress={() => void checkEntitlement()}
+              loading={loading}
+            >
+              <InlineFormError message={accessCheckAttempted ? entitlement.verificationMessage : null} />
+            </BodyActionCard>
+          )}
         </FadeInView>
       ) : null}
 
       <FadeInView delay={210}>
-        <FlatSection className="gap-md">
-          <View>
-            <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">
-              Health overview
-            </Text>
-            <Text className="font-heading-bold text-white text-[22px] leading-[26px] uppercase mt-xs">
-              Daily Health Data
-            </Text>
-            <Text className="font-body text-white text-[14px] leading-[20px] mt-sm">
-              View your steps, sleep and workouts.
-            </Text>
-          </View>
+        <BodyActionCard
+          eyebrow="Health overview"
+          title="Daily Health Data"
+          description="View your steps, sleep and workouts."
+          icon="activity"
+          actionLabel="View health data"
+          onPress={() => navigation.navigate('DailyHealthData')}
+        >
           <GlobalErrorToastReporter message={healthSyncError} />
-          <LimeButton label="View health data" onPress={() => navigation.navigate('DailyHealthData')} />
-        </FlatSection>
+        </BodyActionCard>
       </FadeInView>
 
       {standalone ? (
         <FadeInView delay={225}>
           {mealPlannerAccess === true ? (
-            <FlatSection className="gap-md">
-              <View className="flex-row items-start justify-between gap-md">
-                <View className="flex-1">
-                  <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Meal planner</Text>
-                  <Text className="font-heading-bold text-white text-[22px] leading-[26px] uppercase mt-xs">Eat like you train</Text>
-                  <Text className="font-body text-white text-[14px] leading-[20px] mt-sm">
-                    A personalised 5-day plan with recipes, macros and a shopping list — built around your goals.
-                  </Text>
-                </View>
-                {entitlement.trialActive === true ? <ProBadge variant="trial" /> : null}
-              </View>
-              <LimeButton label="Open meal planner" onPress={openMealPlanner} />
-            </FlatSection>
+            <BodyActionCard
+              eyebrow="Meal planner"
+              title="Eat like you train"
+              description="A personalised 5-day plan with recipes, macros and a shopping list — built around your goals."
+              icon="shopping-cart"
+              actionLabel="Open meal planner"
+              onPress={openMealPlanner}
+              badge={entitlement.trialActive === true ? <ProBadge variant="trial" /> : null}
+            />
           ) : mealPlannerAccess === false ? (
             <BodyProLockedCard
               eyebrow="Meal Planner"
@@ -613,26 +578,19 @@ export default function FitnessScreen({
               trackLockView={false}
               onUnlock={requireAuth}
             />
+
           ) : (
-            <FlatSection className="gap-md">
-              <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">
-                Meal planner
-              </Text>
-              <Text className="font-heading-bold text-white text-[22px] leading-[26px] uppercase">
-                Eat like you train
-              </Text>
-              <Text className="font-body text-white text-[14px] leading-[20px]">
-                A personalised 5-day plan with recipes, macros and a shopping list — built around your goals.
-              </Text>
-              <InlineFormError
-                message={accessCheckAttempted ? entitlement.verificationMessage : null}
-              />
-              <LimeButton
-  label={loading ? 'Checking access' : 'Check access'}
-  onPress={() => void checkEntitlement()}
-  loading={loading}
-/>
-            </FlatSection>
+            <BodyActionCard
+              eyebrow="Meal planner"
+              title="Eat like you train"
+              description="A personalised 5-day plan with recipes, macros and a shopping list — built around your goals."
+              icon="shopping-cart"
+              actionLabel={loading ? 'Checking access' : 'Check access'}
+              onPress={() => void checkEntitlement()}
+              loading={loading}
+            >
+              <InlineFormError message={accessCheckAttempted ? entitlement.verificationMessage : null} />
+            </BodyActionCard>
           )}
         </FadeInView>
       ) : null}
@@ -651,22 +609,17 @@ export default function FitnessScreen({
       ) : null}
 
       <FadeInView delay={240}>
-        <FlatSection className="gap-md">
-          <View>
-            <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">
-              Calorie calculator
-            </Text>
-            <Text className="font-heading-bold text-white text-[22px] leading-[26px] uppercase mt-xs">
-              Know your number
-            </Text>
-            <Text className="font-body text-white text-[14px] leading-[20px] mt-sm">
-              Find the daily calories your body needs to perform, recover and feel like yourself.
-            </Text>
-          </View>
-          <LimeButton label="Calculate →" onPress={openTdee} accessibilityLabel="Calculate daily calories" />
-        </FlatSection>
+        <BodyActionCard
+          eyebrow="Calorie calculator"
+          title="Know your number"
+          description="Find the daily calories your body needs to perform, recover and feel like yourself."
+          icon="calculator"
+          actionLabel="Calculate daily calories"
+          onPress={openTdee}
+        />
       </FadeInView>
 
+      <ManualActivitySection pillar="body" rings userId={user?.id} />
     </PillarScreen>
   );
 }

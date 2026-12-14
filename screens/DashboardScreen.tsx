@@ -29,7 +29,10 @@ import { subscribeOfflineSync } from '../lib/offlineStorage';
 import DailyCheckInModal from '../components/dashboard/DailyCheckInModal';
 import GlobalErrorToastReporter from '../components/GlobalErrorToastReporter';
 import BadgeCelebration from '../components/dashboard/BadgeCelebration';
-import DadScoreCard from '../components/dashboard/DadScoreCard';
+import TodayScoreRings from '../components/dashboard/TodayScoreRings';
+import HealthSnapshotCard from '../components/dashboard/HealthSnapshotCard';
+import SectionLabel from '../components/ui/SectionLabel';
+import Surface from '../components/ui/Surface';
 import FadeInView from '../components/FadeInView';
 import GreetingHeader from '../components/dashboard/GreetingHeader';
 import HomeSkeleton from '../components/skeleton/HomeSkeleton';
@@ -45,6 +48,8 @@ import { useStreakStatus } from '../hooks/useStreakStatus';
 import WeeklyReportCard from '../components/dashboard/WeeklyReportCard';
 import { useAuth } from '../contexts/AuthContext';
 import { refreshDashboardForUser, useDashboard } from '../hooks/useDashboard';
+import { useDailyHealthBreakdown } from '../hooks/useDailyHealthBreakdown';
+import { useTabBarClearance } from '../navigation/tabBarLayout';
 import { useFitnessLibrary } from '../hooks/useFitnessLibrary';
 import { useCookTogetherRecipes } from '../hooks/useCookTogetherRecipes';
 import { useEntitlement } from '../hooks/useEntitlement';
@@ -60,7 +65,7 @@ import dailyCheckInPrompt, { type DailyCheckInPromptState } from '../lib/dailyCh
 import type { CheckInAction } from '../lib/checkInRecommendation';
 import CrisisSupportSheet from '../components/CrisisSupportSheet';
 import { navigateToProSubscription } from '../lib/proNavigation';
-import { greetingFirstName } from '../lib/userDisplay';
+import { DASHBOARD_GREETING_FALLBACK, greetingFirstName } from '../lib/userDisplay';
 import { isReportWeek } from '../lib/weeklyReport';
 import { useWeeklyReport } from '../hooks/useWeeklyReport';
 import { colors } from '../theme';
@@ -71,8 +76,7 @@ import MindScreen from './MindScreen';
 import type { AppStackParamList } from '../navigation/AppNavigator';
 import TodayWorkoutCard from '../components/dashboard/TodayWorkoutCard';
 
-// TODAY top-centre brand logo (dark-background colour logo).
-const TODAY_LOGO = require('../assets/DH LOGO_LimeWhite_DarkBG.png');
+const FOCUS_PILLAR_LABEL = { checkin: 'Check-in', mind: 'Mind', body: 'Body', bond: 'Bond' } as const;
 const attemptedCheckInPromptSessions = new Set<string>();
 
 /** Signed-in dashboard screen, kept separate from the public Home experience. */
@@ -175,6 +179,9 @@ export function DashboardScreenContent({
   const notificationOperation = (route.params as {notificationOperation?:string}|undefined)?.notificationOperation;
   const { requestMoment } = useUpgradeMomentManager();
   const { data, loading, error: dashboardError, syncError, checkingIn, refresh, saveCheckIn } = useDashboard(user.id);
+  // Shares the owner/generation-keyed cache with Body and Daily Health; no native sync is started here.
+  const dailyHealth = useDailyHealthBreakdown(user.id);
+  const bottomClearance = useTabBarClearance();
   const weeklyWorkoutState = useFitnessLibrary(user.id, activeSection === 'HOME', activeSection === 'HOME' && isFocused);
   const cookTogetherState = useCookTogetherRecipes(user.id, true);
   const {
@@ -254,6 +261,7 @@ export function DashboardScreenContent({
     () => greetingFirstName(data?.displayName, user),
     [data?.displayName, user],
   );
+  const accountInitial = displayName === DASHBOARD_GREETING_FALLBACK ? undefined : displayName.charAt(0).toUpperCase();
 
   const score = useMemo(
     () =>
@@ -608,31 +616,25 @@ useEffect(() => {
       title: 'Check in with yourself',
       description: "Answer today's Mind, Body and Bond questions.",
       actionLabel: 'Check in now',
-      icon: 'check-circle' as const,
     };
     if (todayFocus === 'mind') return {
       title: 'Take a five-minute reset',
       description: 'Start with one minute of 4-4-4 breathing, then continue into the guided reset.',
       actionLabel: 'Start five-minute reset',
-      icon: 'wind' as const,
     };
     if (todayFocus === 'body') return {
       title: weeklyWorkout?.title ?? 'Move your body',
       description: weeklyWorkout
         ? `${weeklyWorkout.exercises.length} ${weeklyWorkout.exercises.length === 1 ? 'move' : 'moves'} · ${weeklyWorkout.duration_mins} min`
-        : workoutError
-          ? "Couldn't load this week's workout. Pull to refresh."
-          : assignmentKnown
-            ? 'No workout has been assigned this week yet. Check Body for updates.'
-            : isOffline ? 'Connect to the internet to check this week’s workout.' : 'Explore workouts in Body.',
+        : assignmentKnown && !workoutError
+          ? 'No workout has been assigned this week yet. Check Body for updates.'
+          : 'Explore workouts in Body.',
       actionLabel: weeklyWorkout ? 'Start workout' : 'View Body',
-      icon: 'activity' as const,
     };
     if (todayFocus === 'bond') return {
       title: 'Make time to connect',
       description: 'Choose one intentional moment with your family today.',
       actionLabel: 'Open Present Dad Mode',
-      icon: 'heart' as const,
     };
     return null;
   }, [assignmentKnown, isOffline, todayFocus, weeklyWorkout, workoutError]);
@@ -652,15 +654,9 @@ useEffect(() => {
       title: weeklyRecipe?.title ?? 'Cook Together',
       detail: weeklyRecipe
         ? `${weeklyRecipe.prep_mins} min · Cook with your kids this week.`
-        : weeklyRecipeError
-          ? "Couldn't load this week's recipe. Pull to refresh."
-          : recipeLoading
-            ? "Checking this week's featured recipe…"
-            : recipeAssignmentKnown
-              ? 'No recipe is scheduled for this week.'
-              : isOffline
-                ? "Connect to the internet to check this week's recipe."
-                : "Couldn't confirm this week's recipe. Pull to refresh.",
+        : recipeAssignmentKnown && !weeklyRecipeError && !recipeLoading
+          ? 'No recipe is scheduled for this week.'
+          : 'Explore recipes to cook together with your kids.',
       onPress: () => navigation.navigate('CookTogether'),
     },
     {
@@ -686,23 +682,27 @@ useEffect(() => {
         refreshCookTogether(),
         latestReport.refresh(),
         liveStreak.refresh(),
+        dailyHealth.refresh(true),
       ]);
       await refresh();
     } finally {
       refreshInFlight.current = false;
       setRefreshing(false);
     }
-  }, [dismissToast, refresh, refreshCookTogether, refreshWeeklyWorkout, latestReport.refresh, liveStreak.refresh]);
+  }, [dismissToast, refresh, refreshCookTogether, refreshWeeklyWorkout, latestReport.refresh, liveStreak.refresh, dailyHealth.refresh]);
+
+  const openPillar = useCallback((pillar: 'mind' | 'body' | 'bond') => {
+    navigation.navigate('Tabs', { screen: pillar === 'mind' ? 'Mind' : pillar === 'body' ? 'Fit' : 'Bond' });
+  }, [navigation]);
 
   if (showHomeSkeleton) {
     return (
       <SafeAreaView key="home-skeleton" edges={['top']} style={{ flex: 1, backgroundColor: colors.dark }}>
-        <View className="px-lg pt-lg">
+        <View className="px-[20px] pt-md">
           <AppTopBar showNotifications
             showNavigation
-            showBrand
-            brandAlign="center"
-            brandSource={TODAY_LOGO}
+            variant="rings"
+            accountInitial={accountInitial}
             activeSection={activeSection}
             onSelectSection={onSelectSection}
           />
@@ -723,16 +723,16 @@ useEffect(() => {
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerClassName="px-lg pt-lg pb-[120px] gap-lg"
+          contentContainerClassName="px-[20px] pt-md gap-[16px]"
+          contentContainerStyle={{ paddingBottom: bottomClearance }}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} tintColor={colors.lime} />
+            <RefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} tintColor={colors.lime} colors={[colors.lime]} progressBackgroundColor={colors.dark} progressViewOffset={64} />
           }
         >
           <AppTopBar showNotifications
             showNavigation
-            showBrand
-            brandAlign="center"
-            brandSource={TODAY_LOGO}
+            variant="rings"
+            accountInitial={accountInitial}
             activeSection={activeSection}
             onSelectSection={onSelectSection}
           />
@@ -740,12 +740,10 @@ useEffect(() => {
           <GlobalErrorToastReporter message={syncError} />
 
           {!data ? (
-            <DadScoreCard
+            <TodayScoreRings
               score={null}
-              compactBottom
               items={[{ label: 'Mind', value: null }, { label: 'Body', value: null }, { label: 'Bond', value: null }]}
               missingScore="—"
-              missingItemValue="—"
             />
           ) : null}
 
@@ -759,115 +757,102 @@ useEffect(() => {
               {!isOffline ? <BadgeCelebration userId={user.id} badges={data.badgesReadFailed ? null : data.badges} /> : null}
 
               <FadeInView delay={90}>
-                <View className="relative">
-                  <DadScoreCard
-                    score={score}
-                    missingScore="—"
-                    scoreUnavailable={Boolean(data.scoreError)}
-                    baselineBuilding={!data.scoreError && !data.baselineAvailable}
-                    items={scoreItems}
-                    title="Dad Health Score"
-                    scoreLabel="of 100"
-                    scoreModelVersion={data.scoreModelVersion}
-                    proTease="Your insights"
-                    proTeaseLocked={scoreInsightsAccess === false}
-                    userId={user.id}
-                    compactBottom
-                    onInsightsPress={openScoreInsights}
-                    accessibilityLabel="Open Dad Health Score details"
-                  />
-                </View>
-              </FadeInView>
-
-              <FadeInView delay={120}>
-                <TodayWorkoutCard
-                  title={weeklyWorkout?.title ?? 'Your weekly workout'}
-                  detail={
-                    weeklyWorkout
-                      ? `${weeklyWorkout.duration_mins} min · ${weeklyWorkout.exercises.length} ${
-                          weeklyWorkout.exercises.length === 1 ? 'move' : 'moves'
-                        }`
-                      // Only claim "no workout" once the assignment is known; a failure is shown, and while
-                      // loading the copy stays neutral (no "checking" text, as approved in 18e921a).
-                      : workoutError
-                        ? "Couldn't load this week's workout. Pull to refresh."
-                        : assignmentKnown
-                          ? 'No workout scheduled this week. Explore the workout library to find something that works for you.'
-                          : isOffline
-                            ? 'Connect to the internet to check this week’s workout.'
-                            : 'Explore the workout library to find something that works for you.'
-                  }
-                  hasWorkout={Boolean(weeklyWorkout?.id)}
-                  onPress={() =>
-                    weeklyWorkout?.id
-                      ? navigation.navigate('ActiveWorkout', {
-                          workoutId: weeklyWorkout.id,
-                        })
-                      : navigation.navigate('Tabs', {
-                          screen: 'Fit',
-                          params: { openWorkoutLibrary: true },
-                        })
-                  }
-                />
-              </FadeInView>
-
-              {checkedInToday ? (
-                <FadeInView delay={190}>
-                  <CheckInFollowUp
-                    moodValue={checkedInMood}
-                    stressLevel={checkedInStress}
-                    energyLevel={checkedInEnergy}
-                    connectionLevel={checkedInConnection}
-                    planAccess={buildMyPlanAccess}
-                    userId={user.id}
-                    onAction={openCheckInAction}
-                    onPlan={openCheckInPlan}
-                  />
-                </FadeInView>
-              ) : null}
-
-              <FadeInView delay={200}>
-                <StreakCard
-                  status={liveStreak.data}
-                  error={liveStreak.error}
-                  onRetry={() => void liveStreak.refresh()}
-                  freezeAccess={streakFreezeAccess}
+                <TodayScoreRings
+                  score={score}
+                  missingScore="—"
+                  scoreUnavailable={Boolean(data.scoreError)}
+                  baselineBuilding={!data.scoreError && !data.baselineAvailable}
+                  items={scoreItems}
+                  scoreModelVersion={data.scoreModelVersion}
+                  proTease="Your insights"
+                  proTeaseLocked={scoreInsightsAccess === false}
                   userId={user.id}
-                  onUpgrade={() => openPro('streak_freeze', 'Freeze your streak once a week', 'lock')}
+                  onInsightsPress={openScoreInsights}
+                  onPillarPress={openPillar}
+                  accessibilityLabel="Open Dad Health Score details"
                 />
               </FadeInView>
 
-              <WeeklyReportCard
-                report={latestReport.report}
-                onOpen={() => {
-                  if (reportOpen || reportNativePresented || checkInModalOpen || checkInNativePresented || scoreSheetOpen || scoreNativePresented) return;
-                  setReportWeek(undefined);
-                  setReportOpen(true);
-                  if (!latestReport.loading) void latestReport.refresh();
-                }}
+              <HealthSnapshotCard
+                rows={dailyHealth.rows}
+                todayDate={todayDate}
+                error={dailyHealth.error}
+                onSeeAll={() => navigation.navigate('DailyHealthData')}
               />
 
-              <FadeInView delay={220}>
+              {focusContent && todayFocus ? (
+                <TodayFocusCard {...focusContent} pillar={FOCUS_PILLAR_LABEL[todayFocus]} onPress={openFocus} />
+              ) : null}
+
+              {checkedInToday ? (
+                <CheckInFollowUp
+                  moodValue={checkedInMood}
+                  stressLevel={checkedInStress}
+                  energyLevel={checkedInEnergy}
+                  connectionLevel={checkedInConnection}
+                  planAccess={buildMyPlanAccess}
+                  userId={user.id}
+                  onAction={openCheckInAction}
+                  onPlan={openCheckInPlan}
+                />
+              ) : null}
+
+              <StreakCard
+                status={liveStreak.data}
+                error={liveStreak.error}
+                onRetry={() => void liveStreak.refresh()}
+                freezeAccess={streakFreezeAccess}
+                userId={user.id}
+                onUpgrade={() => openPro('streak_freeze', 'Freeze your streak once a week', 'lock')}
+              />
+
+              <TodayWorkoutCard
+                title={weeklyWorkout?.title ?? 'Your weekly workout'}
+                detail={
+                  weeklyWorkout
+                    ? `${weeklyWorkout.duration_mins} min · ${weeklyWorkout.exercises.length} ${
+                        weeklyWorkout.exercises.length === 1 ? 'move' : 'moves'
+                      }`
+                    // Only claim no assignment when the result is known.
+                    : assignmentKnown && !workoutError
+                      ? 'No workout scheduled this week. Explore the workout library to find something that works for you.'
+                      : 'Explore the workout library to find something that works for you.'
+                }
+                hasWorkout={Boolean(weeklyWorkout?.id)}
+                onPress={() =>
+                  weeklyWorkout?.id
+                    ? navigation.navigate('ActiveWorkout', {
+                        workoutId: weeklyWorkout.id,
+                      })
+                    : navigation.navigate('Tabs', {
+                        screen: 'Fit',
+                        params: { openWorkoutLibrary: true },
+                      })
+                }
+              />
+
+              <Surface className="pb-[8px]">
+                <SectionLabel>This week</SectionLabel>
+                <WeeklyReportCard
+                  report={latestReport.report}
+                  onOpen={() => {
+                    if (reportOpen || reportNativePresented || checkInModalOpen || checkInNativePresented || scoreSheetOpen || scoreNativePresented) return;
+                    setReportWeek(undefined);
+                    setReportOpen(true);
+                    if (!latestReport.loading) void latestReport.refresh();
+                  }}
+                />
                 <ChallengeCard
                   challenge={data.challenge}
                   onOpenChallenge={data.challenge
                     ? () => navigation.navigate('WeeklyChallenge', { challengeId: data.challenge!.id })
                     : undefined}
                 />
-              </FadeInView>
-
-              <FadeInView delay={240}>
-                {focusContent ? <TodayFocusCard {...focusContent} onPress={openFocus} /> : null}
-              </FadeInView>
-
-              <FadeInView delay={280}>
                 <SupportingTools tools={supportingTools} />
-              </FadeInView>
+              </Surface>
 
               {reminders.length > 0 ? (
-                <FadeInView delay={320}>
-                  <RemindersList reminders={reminders} />
-                </FadeInView>
+                <RemindersList reminders={reminders} />
               ) : null}
 
               <ScoreDetailSheet
