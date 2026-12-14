@@ -22,7 +22,9 @@ test('offline foundation detects connectivity and runs a user-scoped foreground 
   assert.ok(pkg.includes('@react-native-community/netinfo'));
   assert.ok(app.includes('<NetworkProvider>'));
   assert.ok(app.includes('<OfflineSyncManager />'));
-  assert.ok(app.includes('<GlobalConnectivityToast />'));
+  assert.ok((await source('navigation/BottomTabNavigator.tsx')).includes('<GlobalConnectivityToast inTabBar />'));
+  assert.ok((await source('navigation/AppNavigator.tsx')).includes("state.routes[state.index].name !== 'Tabs' ? <GlobalConnectivityToast /> : null"));
+  assert.equal(app.includes('<GlobalConnectivityToast />'), false);
   assert.ok(network.includes('NetInfo.addEventListener'));
   assert.ok(network.includes('isInternetReachable === false'));
   assert.ok(toast.includes("You're offline. Some features may be unavailable."));

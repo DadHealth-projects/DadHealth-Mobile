@@ -819,7 +819,9 @@ test('unified paid, trial and manual cards use verified rows and outlined manage
       assert.doesNotMatch(h.text, /Current period ends|Billed through|Annual|Monthly/);
     } else {
       assert.equal(manage.length, 1);
-      assert.match(manage[0].props.className, /border-white/);
+      // Rings stage 1: management is the secondary (raised, non-lime) action rather than an outline.
+      assert.match(manage[0].props.className, /bg-surface-raised/);
+      assert.doesNotMatch(manage[0].props.className, /bg-lime/);
       manage[0].props.onPress(); assert.deepEqual(h.actions, ['manage']);
       assert.match(h.text, /Current period ends/);
     }
