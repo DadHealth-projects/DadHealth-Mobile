@@ -73,7 +73,7 @@ export default function CommunityActionsMenu({ target, own = false }: { target: 
                 accessibilityLabel="Close community options"
                 disabled={busy}
                 onPress={close}
-                className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"
+                className="h-[44px] w-[44px] rounded-full bg-surface-raised border border-track items-center justify-center"
               >
                 <Feather name="x" size={20} color={colors.text} />
               </Pressable>
@@ -94,7 +94,7 @@ export default function CommunityActionsMenu({ target, own = false }: { target: 
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => { setFeedback(null); setMode('report'); }}
-                      className="min-h-[56px] flex-row items-center gap-md border-b border-border"
+                      className="flex-row items-center rounded-[16px] bg-surface" style={{ minHeight: 56, padding: 16, gap: 12, marginBottom: 10 }}
                     >
                       <Feather name="flag" size={20} color={colors.text} />
                       <Text className={`${body} flex-1`}>Report {target.kind}</Text>
@@ -103,7 +103,7 @@ export default function CommunityActionsMenu({ target, own = false }: { target: 
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => { setFeedback(null); setMode('block'); }}
-                      className="min-h-[56px] flex-row items-center gap-md"
+                      className="flex-row items-center rounded-[16px] bg-surface" style={{ minHeight: 56, padding: 16, gap: 12 }}
                     >
                       <Feather name="user-x" size={20} color={colors.text} />
                       <Text className={`${body} flex-1`}>Block this dad</Text>
@@ -123,7 +123,7 @@ export default function CommunityActionsMenu({ target, own = false }: { target: 
                           accessibilityRole="radio"
                           accessibilityState={{ checked: reason === key, disabled: busy }}
                           onPress={() => setReason(key)}
-                          className="min-h-[48px] flex-row items-center gap-sm border-b border-border py-sm"
+                          className="flex-row items-center rounded-[14px] bg-surface" style={{ minHeight: 48, padding: 12, gap: 10, marginBottom: 8 }}
                         >
                           <Feather name={reason === key ? 'check-circle' : 'circle'} size={20} color={colors.lime} />
                           <Text className={`${body} flex-1`}>{label}</Text>
@@ -140,7 +140,7 @@ export default function CommunityActionsMenu({ target, own = false }: { target: 
                       value={explanation}
                       onChangeText={setExplanation}
                       textAlignVertical="top"
-                      className="min-h-[100px] rounded-xl border border-border p-md font-body text-white text-[16px]"
+                      className="rounded-[16px] border border-track bg-surface font-body text-white" style={{ minHeight: 100, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, lineHeight: 24, textAlignVertical: "top" }}
                     />
                   </>
                 ) : (
