@@ -1,15 +1,20 @@
+import ButtonLoadingLine from '../../components/ui/ButtonLoadingLine';
 import { webUrl } from '../../lib/webUrl';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 
-import AppTopBar from '../../components/AppTopBar';
-import Card from '../../components/Card';
-import FadeInView from '../../components/FadeInView';
+import IconButton from '../../components/ui/IconButton';
+import ListRow from '../../components/ui/ListRow';
+import Notice from '../../components/ui/Notice';
+import SectionLabel from '../../components/ui/SectionLabel';
+import StackHeader from '../../components/ui/StackHeader';
+import StackScreen from '../../components/ui/StackScreen';
+import Surface from '../../components/ui/Surface';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNetworkStatus } from '../../contexts/NetworkContext';
 import { useDashboard } from '../../hooks/useDashboard';
@@ -35,7 +40,9 @@ export default function ProfileScreen() {
     loading: dashboardLoading,
   });
   const [avatarUrl, setAvatarUrl] = useState<string | null>(typeof user?.user_metadata?.dadhealth_avatar_url === 'string' ? user.user_metadata.dadhealth_avatar_url : null);
-  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoAction, setPhotoAction] =
+    useState<'update' | 'remove' | null>(null);
+  const photoBusy = photoAction !== null;
   const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const email = user?.email ?? '0';
@@ -128,7 +135,7 @@ export default function ProfileScreen() {
       setMessage('Choose a photo smaller than 20 MB.');
       return;
     }
-    setPhotoBusy(true);
+    setPhotoAction('update');
     let responseStatus: number | null = null;
     let apiErrorCode: string | null = null;
     try {
@@ -176,7 +183,7 @@ export default function ProfileScreen() {
         setMessage('Upload failed. Check your connection and try again.');
       }
     } finally {
-      setPhotoBusy(false);
+      setPhotoAction(null);
     }
   }, [isOffline, session?.access_token, showOfflineAction]);
 
@@ -186,7 +193,7 @@ export default function ProfileScreen() {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: () => void (async () => {
         if (isOffline) { showOfflineAction('profile_photo'); return; }
-        setPhotoBusy(true); setMessage(null);
+        setPhotoAction('remove'); setMessage(null);
         try {
           const response = await fetch(PROFILE_PHOTO_API_URL, { method: 'DELETE', headers: { Authorization: `Bearer ${session.access_token}` } });
           if (!response.ok) throw new Error('remove_failed');
@@ -194,89 +201,69 @@ export default function ProfileScreen() {
           await supabase.auth.updateUser({ data: { dadhealth_avatar_url: null } });
           setMessage('Profile photo removed.');
         } catch { setMessage('We could not remove your profile photo. Please try again.'); }
-        finally { setPhotoBusy(false); }
+        finally { setPhotoAction(null); }
       })() },
     ]);
   }, [isOffline, session?.access_token, showOfflineAction]);
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-dark">
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-lg pt-lg pb-[120px] gap-xl">
-        <AppTopBar leftAccessory={<Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
-        {!session ? (
-          <View className="gap-md border-y border-border py-xl"><Text className="font-body text-muted-text text-[14px]">You're not signed in.</Text><Pressable onPress={() => navigation.navigate('Login')} className="min-h-[44px] self-start justify-center border-b border-lime"><Text className="font-heading-bold text-lime text-[12px] uppercase">Sign in</Text></Pressable></View>
-        ) : (
-          <>
-            <FadeInView delay={80}>
-              <View className="items-center gap-md border-y border-border py-lg">
-                <Pressable
-                  onPress={() => avatarUrl && setPhotoPreviewOpen(true)}
-                  disabled={!avatarUrl}
-                  accessibilityRole="button"
-                  accessibilityLabel={avatarUrl ? 'View profile photo' : 'Profile avatar'}
-                  accessibilityState={{ disabled: !avatarUrl }}
-                  className="h-[104px] w-[104px] rounded-full overflow-hidden border-2 border-lime bg-lime items-center justify-center active:opacity-80"
-                >
-                  {avatarUrl ? <Image source={{ uri: avatarUrl }} className="h-full w-full" resizeMode="cover" /> : <Text className="font-heading text-dark text-[42px]">{initial}</Text>}
-                </Pressable>
-                <View className="flex-row items-center gap-lg">
-                  <Pressable onPress={() => void pickPhoto()} disabled={photoBusy} className="min-h-[40px] justify-center border-b border-lime"><Text className="font-heading-bold text-lime text-[11px] uppercase">{photoBusy ? 'Saving' : avatarUrl ? 'Change photo' : 'Add photo'}</Text></Pressable>
-                  {avatarUrl ? <Pressable onPress={removePhoto} disabled={photoBusy} className="min-h-[40px] justify-center border-b border-red-300"><Text className="font-heading-bold text-red-300 text-[11px] uppercase">Remove</Text></Pressable> : null}
-                </View>
-                {!isOffline && message ? <Text accessibilityRole="alert" className="font-body text-tertiary-text text-[14px] text-center">{message}</Text> : null}
-              </View>
-            </FadeInView>
-
-            <FadeInView delay={120}>
-              <Card className="flex-row items-center gap-md"><View className="flex-1"><Text className="font-heading-semibold text-muted-text text-[11px] uppercase">Signed in as</Text><Text className="font-body-semibold text-white text-[16px] mt-xs" numberOfLines={1}>{email}</Text></View></Card>
-            </FadeInView>
-
-            <FadeInView delay={170}>
-              <Pressable
-                onPress={openMembership}
-                accessibilityRole="button"
-                accessibilityLabel={`Membership. ${membershipTitle}`}
-                className="active:opacity-80"
-              >
-                <Card className="flex-row items-center gap-md">
-                  <View className="h-[46px] w-[46px] rounded-full bg-lime items-center justify-center">
-                    <Feather name="award" size={22} color={colors.dark} />
-                  </View>
-                  <View className="flex-1">
-                    <Text className="font-heading-semibold text-white text-[11px] uppercase">Membership</Text>
-                    <Text className="font-heading-bold text-white text-[16px] mt-xs">{membershipTitle}</Text>
-                    {membershipDescription ? <Text className="font-body text-white text-[14px] leading-[18px] mt-xs">{membershipDescription}</Text> : null}
-                    {!dashboardLoading && !verifiedMembership ? (
-                      <Text className="font-body text-white text-[13px] mt-xs">
-                        Tap to try again
-                      </Text>
-                    ) : null}
-                  </View>
-                  <Feather name="chevron-right" size={20} color={colors.tertiaryText} />
-                </Card>
-              </Pressable>
-            </FadeInView>
-          </>
-        )}
-      </ScrollView>
-
-      <Modal visible={photoPreviewOpen} transparent animationType="fade" onRequestClose={() => setPhotoPreviewOpen(false)}>
-        <SafeAreaView className="flex-1 bg-black/95 px-lg py-lg">
-          <View className="flex-row justify-end">
-            <Pressable
-              onPress={() => setPhotoPreviewOpen(false)}
-              accessibilityRole="button"
-              accessibilityLabel="Close profile photo"
-              className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center active:opacity-70"
-            >
-              <Feather name="x" size={20} color={colors.text} />
+    <StackScreen
+      header={<StackHeader title="Profile" meta="Account" onBack={() => navigation.goBack()} />}
+      overlay={
+        <Modal visible={photoPreviewOpen} transparent animationType="fade" onRequestClose={() => setPhotoPreviewOpen(false)}>
+          <SafeAreaView className="flex-1 bg-black/95 px-[20px] py-lg">
+            <View className="flex-row justify-end">
+              <IconButton icon="x" onPress={() => setPhotoPreviewOpen(false)} accessibilityLabel="Close profile photo" />
+            </View>
+            <Pressable onPress={() => setPhotoPreviewOpen(false)} accessibilityRole="button" accessibilityLabel="Close profile photo" className="flex-1 items-center justify-center">
+              {avatarUrl ? <Image source={{ uri: avatarUrl }} className="w-full aspect-square rounded-full" resizeMode="cover" /> : null}
             </Pressable>
-          </View>
-          <Pressable onPress={() => setPhotoPreviewOpen(false)} className="flex-1 items-center justify-center">
-            {avatarUrl ? <Image source={{ uri: avatarUrl }} className="w-full aspect-square rounded-full" resizeMode="cover" /> : null}
-          </Pressable>
-        </SafeAreaView>
-      </Modal>
-    </SafeAreaView>
+          </SafeAreaView>
+        </Modal>
+      }
+    >
+      {!session ? (
+        <Surface className="gap-xs py-sm">
+          <Text className="font-body text-subtle text-[15px] leading-[21px] pt-sm">You're not signed in.</Text>
+          <ListRow icon="log-in" title="Sign in" onPress={() => navigation.navigate('Login')} />
+        </Surface>
+      ) : (
+        <>
+          <Surface className="items-center gap-md">
+            <Pressable
+              onPress={() => avatarUrl && setPhotoPreviewOpen(true)}
+              disabled={!avatarUrl}
+              accessibilityRole="button"
+              accessibilityLabel={avatarUrl ? 'View profile photo' : 'Profile avatar'}
+              accessibilityState={{ disabled: !avatarUrl }}
+              className="h-[104px] w-[104px] rounded-full overflow-hidden border border-track bg-surface-raised items-center justify-center active:opacity-80"
+            >
+              {avatarUrl ? <Image source={{ uri: avatarUrl }} className="h-full w-full" resizeMode="cover" /> : <Text maxFontSizeMultiplier={1.2} className="font-heading text-lime text-[44px]">{initial}</Text>}
+              {photoBusy ? <View className="absolute inset-0 items-center justify-center bg-black/50"><Text className="font-body-semibold text-white text-[12px] text-center">Updating…</Text></View> : null}
+            </Pressable>
+            <View className="items-center gap-[2px] self-stretch">
+              <Text className="font-heading-bold text-subtle text-[13px] tracking-[2px] uppercase">Signed in as</Text>
+              <Text selectable numberOfLines={2} className="font-body-semibold text-white text-[16px] leading-[22px] text-center">{email}</Text>
+            </View>
+            <View className="flex-row flex-wrap items-center justify-center gap-sm">
+              <Pressable onPress={() => void pickPhoto()} disabled={photoBusy} accessibilityRole="button" accessibilityState={{ disabled: photoBusy, busy: photoAction === 'update' }} style={{ opacity: photoBusy ? 0.55 : 1 }} className="min-h-[44px] justify-center rounded-full bg-surface-raised px-md active:opacity-75"><Text className="font-heading-bold text-white text-[13px] tracking-[1.5px] uppercase">{photoAction === 'update' ? 'Updating…' : avatarUrl ? 'Change photo' : 'Add photo'}</Text>{photoAction === 'update' ? <ButtonLoadingLine color="#FFFFFF" /> : null}</Pressable>
+              {avatarUrl ? <Pressable onPress={removePhoto} disabled={photoBusy} accessibilityRole="button" accessibilityLabel="Remove profile photo" accessibilityState={{ disabled: photoBusy, busy: photoAction === 'remove' }} style={{ opacity: photoBusy ? 0.55 : 1 }} className="min-h-[44px] justify-center rounded-full bg-danger-tint px-md active:opacity-75"><Text className="font-heading-bold text-danger text-[13px] tracking-[1.5px] uppercase">{photoAction === 'remove' ? 'Removing…' : 'Remove'}</Text>{photoAction === 'remove' ? <ButtonLoadingLine color={colors.danger} /> : null}</Pressable> : null}
+            </View>
+          </Surface>
+          {!isOffline && message ? <View accessibilityRole="alert"><Notice message={message} /></View> : null}
+
+          <Surface className="pb-xs">
+            <SectionLabel>Membership</SectionLabel>
+            <ListRow
+              icon="award"
+              title={membershipTitle}
+              detail={[membershipDescription, !dashboardLoading && !verifiedMembership ? 'Tap to try again' : null].filter(Boolean).join(' ') || undefined}
+              onPress={openMembership}
+              accessibilityLabel={`Membership. ${membershipTitle}`}
+            />
+          </Surface>
+        </>
+      )}
+    </StackScreen>
   );
 }
