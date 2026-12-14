@@ -58,6 +58,7 @@ function mapLocalAuthenticationFailure(
   if (result.success) return { success: true };
 
   const code = result.error as string | null;
+  if (__DEV__) console.warn("[Biometric diagnostic]", code);
   const error = code === 'user_cancel' || code === 'system_cancel' || code === 'app_cancel' || code === 'user_fallback'
     ? 'Authentication cancelled.'
     : code === 'lockout'
