@@ -1,3 +1,4 @@
+import ButtonLoadingLine from '../ui/ButtonLoadingLine';
 import { FormScrollView as ScrollView, FormKeyboardAvoidingView as KeyboardAvoidingView } from '../FormKeyboard';
 ﻿import React, { useEffect, useRef, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
@@ -123,78 +124,78 @@ export default function DailyCheckInModal({ visible, reminderMessage, initialAns
   }}
           >
             <View
-  className="w-full overflow-hidden rounded-card bg-lime"
-  style={{ maxHeight: '100%', height: modalHeight, flexShrink: 1 }}
+  className="w-full overflow-hidden rounded-[28px] border border-track bg-surface"
+  style={{ maxHeight: '100%', height: modalHeight, flexShrink: 1, borderCurve: 'continuous' }}
 >
               {stage === 'intro' ? (
-                <View className={`flex-1 justify-center rounded-card bg-lime px-lg ${compact ? 'py-md' : 'py-xl'}`}>
+                <View className={`flex-1 justify-center px-[24px] ${compact ? 'py-md' : 'py-xl'}`}>
                   <View className="items-center">
-                    <View className={`${compact ? 'h-[64px] w-[64px] mb-md' : 'h-[88px] w-[88px] mb-lg'} items-center justify-center rounded-full bg-dark`}>
-                      <Feather name="calendar" size={compact ? 28 : 38} color={colors.lime} />
+                    <View className={`${compact ? 'h-[64px] w-[64px] mb-md' : 'h-[80px] w-[80px] mb-lg'} items-center justify-center rounded-full bg-olive-tint`}>
+                      <Feather name="calendar" size={compact ? 28 : 34} color={colors.lime} />
                     </View>
-                    <Text className={`font-heading-bold text-dark uppercase text-center ${compact ? 'text-[27px] leading-[31px]' : 'text-[32px] leading-[36px]'}`}>
+                    <Text className="font-heading-bold text-lime text-[13px] tracking-[2px] uppercase text-center mb-xs">
+                      Today&apos;s check-in
+                    </Text>
+                    <Text accessibilityRole="header" className={`font-heading text-white uppercase text-center ${compact ? 'text-[30px] leading-[33px]' : 'text-[36px] leading-[39px]'}`}>
                       Daily check-in
                     </Text>
-                    <Text className={`font-body text-dark text-center ${compact ? 'text-[15px] leading-[21px] mt-sm' : 'text-[17px] leading-[25px] mt-md'}`}>
+                    <Text className={`font-body text-subtle text-center ${compact ? 'text-[15px] leading-[21px] mt-sm' : 'text-[17px] leading-[25px] mt-md'}`}>
                       {reminderMessage ?? 'A quick check-in for your Mind, Body and Bond.'}
                     </Text>
                   </View>
 
                   <View className={`flex-row justify-around ${compact ? 'mt-lg mb-lg' : 'mt-xl mb-xl'}`}>
-                    <IntroPillar icon="wind" label="Mind" compact={compact} />
-                    <IntroPillar icon="activity" label="Body" compact={compact} />
-                    <IntroPillar icon="heart" label="Bond" compact={compact} />
+                    <IntroPillar icon="wind" label="Mind" tint={colors.lime} compact={compact} />
+                    <IntroPillar icon="activity" label="Body" tint={colors.text} compact={compact} />
+                    <IntroPillar icon="heart" label="Bond" tint={colors.olive} compact={compact} />
                   </View>
 
                   <View className={`${compact ? 'mt-md' : 'mt-lg'} gap-[4px]`}>
                     <Pressable
                       onPress={() => setStage('mind')}
                       accessibilityRole="button"
-                      className={`${compact ? 'min-h-[52px]' : 'min-h-[58px]'} flex-row items-center justify-center gap-sm rounded-button bg-dark px-lg`}
+                      className={`${compact ? 'min-h-[50px]' : 'min-h-[54px]'} flex-row items-center justify-center gap-sm rounded-full bg-lime px-lg active:opacity-85`}
                     >
-                      <Text className="font-heading-bold text-lime text-[16px]">
+                      <Text className="font-heading-bold text-dark text-[15px] tracking-[2px] uppercase">
                         Start Check-in
                       </Text>
-                      <Feather name="arrow-right" size={21} color={colors.lime} />
+                      <Feather name="arrow-right" size={19} color={colors.dark} />
                     </Pressable>
 
                     <Pressable
-  onPress={close}
-  disabled={saving}
-  accessibilityRole="button"
-  accessibilityLabel="Skip daily check-in"
-  className="min-h-[44px] w-full items-center justify-center"
->
-  <Text
-  className="font-body text-dark text-[15px] text-center"
-  style={{ transform: [{ translateX: -10 }] }}
->
-  Skip for now
-</Text>
-</Pressable>
+                      onPress={close}
+                      disabled={saving}
+                      accessibilityRole="button"
+                      accessibilityLabel="Skip daily check-in"
+                      className="min-h-[48px] w-full items-center justify-center active:opacity-70"
+                    >
+                      <Text className="font-heading-bold text-subtle text-[14px] tracking-[1.5px] uppercase text-center">
+                        Skip for now
+                      </Text>
+                    </Pressable>
                   </View>
                 </View>
               ) : stage === 'complete' ? (
-                <View className={`flex-1 justify-center rounded-card bg-lime px-lg ${compact ? 'py-md' : 'py-xl'}`}>
+                <View className={`flex-1 justify-center px-[24px] ${compact ? 'py-md' : 'py-xl'}`}>
                   <View className="items-center">
-                    <View className="h-[88px] w-[88px] items-center justify-center rounded-full border-[3px] border-dark mb-lg">
-                      <Feather name="check" size={48} color={colors.dark} />
+                    <View className="h-[80px] w-[80px] items-center justify-center rounded-full bg-lime mb-lg">
+                      <Feather name="check" size={40} color={colors.dark} />
                     </View>
-                    <Text className="font-heading-bold text-dark text-[28px] leading-[32px] uppercase text-center">
+                    <Text accessibilityRole="header" className="font-heading text-white text-[32px] leading-[35px] uppercase text-center">
                       Check-in complete
                     </Text>
-                    <Text className="font-body text-dark text-[16px] leading-[23px] text-center mt-md">
+                    <Text className="font-body text-subtle text-[16px] leading-[23px] text-center mt-sm">
                       You&apos;ve taken a moment for yourself today.
                     </Text>
                   </View>
 
-                  <View className="rounded-card border border-dark/20 mt-xl">
+                  <View style={{ borderCurve: 'continuous' }} className="rounded-[20px] bg-dark px-md mt-xl">
                     <AnswerSummary icon="wind" label="Mind" answer={selectedMood?.label ?? ''} />
                     <AnswerSummary icon="activity" label="Body" answer={BODY_OPTIONS[(energyLevel ?? 1) - 1]} />
                     <AnswerSummary icon="heart" label="Bond" answer={BOND_OPTIONS[(connectionLevel ?? 1) - 1]} last />
                   </View>
                   {completionMessage ? (
-                    <Text accessibilityLiveRegion="polite" className="font-body text-dark/70 text-[13px] leading-[19px] text-center mt-md">
+                    <Text accessibilityLiveRegion="polite" className="font-body text-subtle text-[14px] leading-[20px] text-center mt-md">
                       {completionMessage}
                     </Text>
                   ) : null}
@@ -206,24 +207,24 @@ export default function DailyCheckInModal({ visible, reminderMessage, initialAns
                   keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
                   showsVerticalScrollIndicator={false}
                 >
-                <View className={`rounded-card bg-lime px-lg ${compact ? 'py-md' : 'py-lg'}`}>
+                <View className={`px-[24px] ${compact ? 'py-md' : 'py-lg'}`}>
                   <View className="flex-row items-center justify-end gap-md">
-                    <Text className="font-heading-bold text-dark text-[14px] uppercase">{stepNumber} of 3</Text>
+                    <Text className="font-heading-bold text-subtle text-[13px] tracking-[1.5px] uppercase">{stepNumber} of 3</Text>
                   </View>
                   <View className="flex-row gap-xs mt-xs">
                     {[1, 2, 3].map((step) => (
-                      <View key={step} className={`h-[8px] flex-1 rounded-full ${step <= stepNumber ? 'bg-dark' : 'bg-dark/15'}`} />
+                      <View key={step} className={`h-[6px] flex-1 rounded-full ${step <= stepNumber ? 'bg-lime' : 'bg-track'}`} />
                     ))}
                   </View>
 
                   <View className={compact ? 'pt-md pb-sm' : 'pt-lg pb-md'}>
-                    <Text className="font-heading-bold text-dark text-[16px] uppercase">
+                    <Text className="font-heading-bold text-lime text-[13px] tracking-[2px] uppercase">
                       {stage === 'mind' ? 'Mind' : stage === 'body' ? 'Body' : 'Bond'}
                     </Text>
-                    <Text className={`font-heading-bold text-dark uppercase mt-xs ${compact ? 'text-[22px] leading-[26px]' : 'text-[26px] leading-[30px]'}`}>
+                    <Text accessibilityRole="header" className={`font-heading text-white uppercase mt-xs ${compact ? 'text-[26px] leading-[29px]' : 'text-[30px] leading-[33px]'}`}>
                       {stage === 'mind' ? "How's your head today?" : stage === 'body' ? 'How are you feeling physically?' : 'How connected do you feel today?'}
                     </Text>
-                    <Text className={`font-body text-dark/65 text-[14px] leading-[20px] mt-xs ${compact ? 'mb-sm' : 'mb-md'}`}>
+                    <Text className={`font-body text-subtle text-[14px] leading-[20px] mt-xs ${compact ? 'mb-sm' : 'mb-md'}`}>
                       Choose the answer that feels closest to you.
                     </Text>
 
@@ -256,29 +257,29 @@ export default function DailyCheckInModal({ visible, reminderMessage, initialAns
                           ))}
                         </View>
                         <View className={compact ? 'mt-md' : 'mt-lg'}>
-                          <Text className="font-heading-bold text-dark/70 text-[11px] tracking-label uppercase mb-xs">Sleep</Text>
+                          <Text className="font-heading-bold text-subtle text-[13px] tracking-[2px] uppercase mb-xs">Sleep</Text>
                           <TextInput
                             value={sleep}
                             onChangeText={(value) => { setSleep(value.replace(/[^0-9.]/g, '')); setError(null); }}
                             placeholder="Add sleep hours (optional)"
-                            placeholderTextColor="rgba(10,10,10,0.4)"
+                            placeholderTextColor={colors.textDisabled}
                             keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'decimal-pad'}
                             returnKeyType="done"
                             inputAccessoryViewID={Platform.OS === 'ios' ? SLEEP_INPUT_ACCESSORY_ID : undefined}
                             onSubmitEditing={() => Keyboard.dismiss()}
                             maxLength={4}
                             accessibilityLabel="Optional hours slept last night"
-                            className={`${compact ? 'h-[44px]' : 'h-[48px]'} rounded-button border border-dark/20 px-md text-dark text-[16px] font-body`}
+                            className={`${compact ? 'h-[48px]' : 'h-[52px]'} rounded-[16px] border border-track bg-dark px-md text-white text-[16px] font-body`}
                           />
                         </View>
                       </>
                     ) : null}
                   </View>
                 </View>
-              <InlineFormError message={error} surface="lime" className="mx-lg mb-sm" />
+              <InlineFormError message={error} surface="dark" className="mx-[24px] mb-sm" />
 
               {stage === 'mind' || stage === 'body' ? (
-                <View className="px-lg pb-sm pt-xs">
+                <View className="px-[24px] pb-sm pt-xs">
                   <View className="flex-row gap-sm">
                     {stage === 'body' ? <ActionButton label="Back" compact={compact} secondary onPress={() => setStage('mind')} /> : null}
                     <ActionButton
@@ -292,7 +293,7 @@ export default function DailyCheckInModal({ visible, reminderMessage, initialAns
               ) : null}
 
               {stage === 'bond' ? (
-                <View className="px-lg pb-sm pt-xs">
+                <View className="px-[24px] pb-sm pt-xs">
                   <View className="flex-row gap-sm">
                     <ActionButton label="Back" compact={compact} secondary onPress={() => { Keyboard.dismiss(); setStage('body'); }} disabled={saving} />
                     <ActionButton label="Save check-in" compact={compact} onPress={() => { Keyboard.dismiss(); void save(); }} disabled={connectionLevel === null || saving} loading={saving} />
@@ -305,9 +306,9 @@ export default function DailyCheckInModal({ visible, reminderMessage, initialAns
                   disabled={saving}
                   accessibilityRole="button"
                   accessibilityLabel="Skip for now"
-                  className="min-h-[44px] items-center justify-center px-lg"
+                  className="min-h-[48px] items-center justify-center px-lg mb-sm active:opacity-70"
                 >
-                  <Text className="font-body text-dark text-[14px]">
+                  <Text className="font-heading-bold text-subtle text-[14px] tracking-[1.5px] uppercase">
                     Skip for now
                   </Text>
                 </Pressable>
@@ -317,7 +318,7 @@ export default function DailyCheckInModal({ visible, reminderMessage, initialAns
           </KeyboardAvoidingView>
           {Platform.OS === 'ios' ? (
             <InputAccessoryView nativeID={SLEEP_INPUT_ACCESSORY_ID}>
-              <View className="flex-row justify-end border-t border-border bg-dark px-lg py-xs">
+              <View className="flex-row justify-end border-t border-track bg-surface px-lg py-xs">
                 <Pressable
                   onPress={() => Keyboard.dismiss()}
                   accessibilityRole="button"
@@ -334,17 +335,18 @@ export default function DailyCheckInModal({ visible, reminderMessage, initialAns
   );
 }
 
-function IntroPillar({ icon, label, compact }: { icon: keyof typeof Feather.glyphMap; label: string; compact: boolean }) {
+function IntroPillar({ icon, label, tint, compact }: { icon: keyof typeof Feather.glyphMap; label: string; tint: string; compact: boolean }) {
   return (
     <View className={`items-center ${compact ? 'gap-[2px]' : 'gap-xs'}`}>
-      <View className={`${compact ? 'h-[52px] w-[52px]' : 'h-[68px] w-[68px]'} items-center justify-center rounded-full border-[2px] border-dark/20`}>
-        <Feather name={icon} size={compact ? 25 : 31} color={colors.dark} />
+      <View className={`${compact ? 'h-[52px] w-[52px]' : 'h-[64px] w-[64px]'} items-center justify-center rounded-full bg-surface-raised`}>
+        <Feather name={icon} size={compact ? 24 : 28} color={tint} />
       </View>
-      <Text className={`font-heading-bold text-dark uppercase ${compact ? 'text-[12px]' : 'text-[14px]'}`}>{label}</Text>
+      <Text className={`font-heading-bold text-subtle tracking-[1.5px] uppercase ${compact ? 'text-[12px]' : 'text-[13px]'}`}>{label}</Text>
     </View>
   );
 }
 
+/** Rings answer chip (mockup 04): raised pill, lime when selected. */
 function AnswerOption({ label, emoji, selected, compact, onPress }: { label: string; emoji?: string; selected: boolean; compact: boolean; onPress: () => void }) {
   return (
     <Pressable
@@ -352,23 +354,23 @@ function AnswerOption({ label, emoji, selected, compact, onPress }: { label: str
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
       accessibilityLabel={label}
-      className={`${compact ? 'min-h-[44px]' : 'min-h-[58px]'} flex-row items-center rounded-button border px-md ${selected ? 'border-dark bg-dark' : 'border-dark/25 bg-transparent'}`}
+      className={`${compact ? 'min-h-[46px]' : 'min-h-[54px]'} flex-row items-center rounded-full px-[20px] active:opacity-80 ${selected ? 'bg-lime' : 'bg-surface-raised'}`}
     >
-      {emoji ? <Text className={`${compact ? 'text-[22px]' : 'text-[25px]'} mr-md`}>{emoji}</Text> : null}
-      <Text className={`flex-1 font-heading-bold ${compact ? 'text-[15px]' : 'text-[16px]'} ${selected ? 'text-lime' : 'text-dark'}`}>
+      {emoji ? <Text className={`${compact ? 'text-[20px]' : 'text-[22px]'} mr-md`}>{emoji}</Text> : null}
+      <Text className={`flex-1 font-body-semibold ${compact ? 'text-[15px]' : 'text-[16px]'} ${selected ? 'text-dark' : 'text-white'}`}>
         {label}
       </Text>
-      {selected ? <Feather name="check-circle" size={21} color={colors.lime} /> : null}
+      {selected ? <Feather name="check" size={20} color={colors.dark} /> : null}
     </Pressable>
   );
 }
 
 function AnswerSummary({ icon, label, answer, last = false }: { icon: keyof typeof Feather.glyphMap; label: string; answer: string; last?: boolean }) {
   return (
-    <View className={`min-h-[54px] flex-row items-center gap-md px-md ${last ? '' : 'border-b border-dark/15'}`}>
-      <Feather name={icon} size={22} color={colors.dark} />
-      <Text className="font-heading-bold text-dark text-[14px]">{label}:</Text>
-      <Text className="flex-1 font-body text-dark text-[15px]">{answer}</Text>
+    <View className={`min-h-[54px] flex-row items-center gap-md ${last ? '' : 'border-b border-track'}`}>
+      <Feather name={icon} size={20} color={colors.lime} />
+      <Text className="font-heading-bold text-subtle text-[13px] tracking-[1.5px] uppercase">{label}</Text>
+      <Text className="flex-1 font-body-semibold text-white text-[15px] text-right">{answer}</Text>
     </View>
   );
 }
@@ -380,10 +382,11 @@ function ActionButton({ label, onPress, disabled = false, secondary = false, loa
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled, busy: loading }}
-      className={`${compact ? 'min-h-[48px]' : 'min-h-[58px]'} flex-1 flex-row items-center justify-center gap-sm rounded-button px-md ${secondary ? 'border border-lime/50 bg-transparent' : 'bg-dark'} ${disabled ? 'opacity-40' : ''}`}
+      className={`${compact ? 'min-h-[48px]' : 'min-h-[52px]'} flex-1 flex-row items-center justify-center gap-sm rounded-full px-md ${secondary ? 'bg-surface-raised' : 'bg-lime'} ${disabled && !loading ? 'opacity-40' : 'active:opacity-85'}`}
     >
-      {loading ? <Text className="font-heading-bold text-lime text-[15px]">Saving...</Text> : <Text className={`font-heading-bold text-[15px] ${secondary ? 'text-dark' : 'text-lime'}`}>{label}</Text>}
-      {!loading && !secondary && label !== 'Save check-in' ? <Feather name="arrow-right" size={19} color={colors.lime} /> : null}
+      {loading ? <Text className="font-heading-bold text-dark text-[15px] tracking-[2px] uppercase">Saving…</Text> : <Text className={`font-heading-bold text-[15px] tracking-[2px] uppercase ${secondary ? 'text-white' : 'text-dark'}`}>{label}</Text>}
+      {loading ? <ButtonLoadingLine color={secondary ? colors.text : colors.dark} /> : null}
+      {!loading && !secondary && label !== 'Save check-in' ? <Feather name="arrow-right" size={18} color={colors.dark} /> : null}
     </Pressable>
   );
 }
