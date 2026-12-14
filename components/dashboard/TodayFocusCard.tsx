@@ -1,49 +1,34 @@
 import React, { memo } from 'react';
-import { Feather } from '@expo/vector-icons';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
-import { colors } from '../../theme';
+import PillButton from '../ui/PillButton';
+import SectionLabel from '../ui/SectionLabel';
+import Surface from '../ui/Surface';
 
 type TodayFocusCardProps = {
+  /** Pillar named in the eyebrow ("Your one focus: Bond"). */
+  pillar: string;
   title: string;
   description: string;
   actionLabel: string;
-  icon: keyof typeof Feather.glyphMap;
   onPress: () => void;
 };
 
-function TodayFocusCard({ title, description, actionLabel, icon, onPress }: TodayFocusCardProps) {
+/** The single recommended action on Today; the only lime primary button on the screen. */
+function TodayFocusCard({ pillar, title, description, actionLabel, onPress }: TodayFocusCardProps) {
   return (
-    <View>
-      <Text className="font-heading-semibold text-lime text-[12px] tracking-label uppercase mb-sm">
-        Your one focus
+    <Surface variant="focus" className="gap-sm">
+      <SectionLabel>Your one focus: {pillar}</SectionLabel>
+      <Text className="font-heading text-white text-[28px] leading-[31px] uppercase">
+        {title}
       </Text>
-      <View className="border-b border-border pb-lg gap-md">
-        <View className="flex-row gap-md items-start">
-          <View className="h-[44px] w-[44px] rounded-full bg-lime items-center justify-center">
-            <Feather name={icon} size={21} color={colors.dark} />
-          </View>
-          <View className="flex-1 gap-xs">
-            <Text className="font-heading-bold text-white text-[22px] leading-[26px] uppercase">
-              {title}
-            </Text>
-            <Text className="font-body text-white text-[14px] leading-[20px]">
-              {description}
-            </Text>
-          </View>
-        </View>
-        <Pressable
-          onPress={onPress}
-          accessibilityRole="button"
-          accessibilityLabel={actionLabel}
-          className="rounded-button bg-lime py-md items-center active:opacity-90"
-        >
-          <Text className="font-heading-bold text-dark text-[14px] tracking-[1px] uppercase">
-            {actionLabel}
-          </Text>
-        </Pressable>
+      <Text className="font-body text-subtle text-[15px] leading-[21px]">
+        {description}
+      </Text>
+      <View className="pt-sm">
+        <PillButton label={actionLabel} onPress={onPress} />
       </View>
-    </View>
+    </Surface>
   );
 }
 
