@@ -1,3 +1,7 @@
+import DashboardSectionHeading from '../components/dashboard/DashboardSectionHeading';
+import Surface from '../components/ui/Surface';
+import ListRow from '../components/ui/ListRow';
+import PillButton from '../components/ui/PillButton';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import * as Navigation from '@react-navigation/native';
@@ -8,12 +12,10 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 
 import type { DashboardSection } from '../components/AccountSheet';
 import FadeInView from '../components/FadeInView';
-import GlobalErrorToastReporter from '../components/GlobalErrorToastReporter';
 import InlineFormError from '../components/InlineFormError';
 import LimeButton from '../components/LimeButton';
 import MoodWeekCard from '../components/dashboard/MoodWeekCard';
 import ManualActivitySection from '../components/manualActivities/ManualActivitySection';
-import PillarScoreRow from '../components/dashboard/PillarScoreRow';
 import SectionHeader from '../components/dashboard/SectionHeader';
 import MindQuickFixes from '../components/mind/MindQuickFixes';
 import PersonalisedMindPlanSheet from '../components/mind/PersonalisedMindPlanSheet';
@@ -21,10 +23,11 @@ import MindPlanLockedCard from '../components/mind/MindPlanLockedCard';
 import StatTile from '../components/mockup/StatTile';
 import PillarScreen from '../components/PillarScreen';
 import PillarSkeleton from '../components/skeleton/PillarSkeleton';
-import ScreenHero from '../components/mockup/ScreenHero';
 import { useAuth } from '../contexts/AuthContext';
 import { useNetworkStatus } from '../contexts/NetworkContext';
 import { useDashboard } from '../hooks/useDashboard';
+import { checkInDate } from '../lib/checkInCalendar';
+import { MOOD_OPTIONS } from '../components/mockup/MoodCheckInRow';
 import { useMindPlan } from '../hooks/useMindPlan';
 import { planDestination, validPlanDestination, type PlanDestination } from '../lib/mindPlan';
 import { useEntitlement } from '../hooks/useEntitlement';
@@ -62,6 +65,14 @@ export default function MindScreen({
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const route = Navigation.useRoute<Navigation.RouteProp<BottomTabsParamList, 'Mind'>>();
   const { data, loading, error, refresh } = useDashboard(user?.id);
+
+  const todayCheckInDate = checkInDate(data?.checkInCalendar);
+  const todayMood = todayCheckInDate
+    ? data?.moodLogs.find(log => log.date === todayCheckInDate)?.mood_value
+    : undefined;
+  const todayMoodKnown = MOOD_OPTIONS.some(
+    option => option.value === todayMood
+  );
   const entitlement = useEntitlement({
     isPro: data?.isPro ?? null,
     trialActive: data?.trialActive ?? null,
@@ -154,7 +165,7 @@ export default function MindScreen({
   const moodSummary = useMemo(() => getMoodSummary(moodWeek, Boolean(data)), [moodWeek, data]);
 
   return (
-    <PillarScreen
+    <PillarScreen ringsActions
       loading={loading && !data}
       skeleton={<PillarSkeleton cards={3} />}
       refreshing={refreshing}
@@ -164,13 +175,92 @@ export default function MindScreen({
       onSelectDashboardSection={onSelectDashboardSection}
     >
       {crisisOpen ? <CrisisSupportSheet onClose={() => setCrisisOpen(false)} /> : null}
-      <GlobalErrorToastReporter message={data?.scoreError} />
+
       <FadeInView>
-        <ScreenHero
-          eyebrow="Mental health"
-          headline={"How are you feeling\nright now?"}
-          sub="Opening up about feelings and seeking help is not a sign of weakness, but of strength."
-        />
+        <DashboardSectionHeading title="Mind" subtitle="Opening up about feelings and seeking help is not a sign of weakness, but of strength." data={data} highlight="mind" />
+      </FadeInView>
+
+      <FadeInView delay={80}>
+        <View
+          style={{ borderCurve: 'continuous' }}
+          className="rounded-[24px] bg-surface p-[20px] gap-[10px]"
+        >
+          <Text className="font-heading-bold text-lime text-[13px] tracking-[2px] uppercase">
+            Today's check-in
+          </Text>
+
+          <Text
+            accessibilityRole="header"
+            className="font-heading-bold text-white text-[22px] leading-[26px] uppercase"
+          >
+            How’s your head today?
+          </Text>
+
+          <View className="flex-row flex-wrap gap-[6px]">
+            {MOOD_OPTIONS.map(option => {
+              const selected = option.value === todayMood;
+
+              return (
+                <View
+                  key={option.key}
+                  accessible
+                  accessibilityLabel={option.label + (selected ? ', recorded mood today' : '')}
+                  className={`min-h-[40px] grow shrink-0 items-center justify-center rounded-full px-[8px] py-[8px] ${
+                    selected ? 'bg-lime' : 'bg-surface-raised'
+                  }`}
+                >
+                  <Text
+                    className={`font-body-semibold text-[12px] text-center ${
+                      selected ? 'text-dark' : 'text-subtle'
+                    }`}
+                  >
+                    {option.label}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+
+          {!todayMoodKnown ? (
+            <Text className="font-body text-subtle text-[13px]">
+              {!data || !todayCheckInDate || data.checkedInToday == null
+                ? 'Check-in result unavailable.'
+                : data.checkedInToday
+                  ? 'Today’s mood result unavailable.'
+                  : 'Not checked in today yet.'}
+            </Text>
+          ) : null}
+        </View>
+      </FadeInView>
+
+      <FadeInView delay={100}>
+        <View
+          style={{ borderCurve: 'continuous' }}
+          className="rounded-[24px] bg-lime p-[20px] gap-[6px]"
+        >
+          <Text className="font-heading-bold text-dark text-[13px] tracking-[2px] uppercase">
+            Weakest pillar? Start here
+          </Text>
+          <Text
+            accessibilityRole="header"
+            className="font-heading-bold text-dark text-[28px] leading-[32px] uppercase"
+          >
+            5-minute Mind Reset
+          </Text>
+          <Text className="font-body text-dark text-[14px] leading-[20px]">
+            1 minute of 4-4-4 breathing, then a guided reset.
+          </Text>
+          <Pressable
+            onPress={() => navigation.navigate('BreathingSession')}
+            accessibilityRole="button"
+            accessibilityLabel="Start the five-minute Mind Reset"
+            className="mt-[6px] min-h-[48px] rounded-full bg-dark items-center justify-center px-md active:opacity-80"
+          >
+            <Text className="font-heading-bold text-lime text-[15px] tracking-[2px] uppercase">
+              Start Reset
+            </Text>
+          </Pressable>
+        </View>
       </FadeInView>
 
       <Pressable
@@ -184,7 +274,7 @@ export default function MindScreen({
       </Pressable>
 
       <FadeInView delay={130}>
-          <MindFeatureRow
+          <MindFeatureRow rings
             icon="edit-3"
             eyebrow="Private journal"
             title="Journal"
@@ -194,17 +284,7 @@ export default function MindScreen({
           />
       </FadeInView>
 
-      <FadeInView delay={140}>
-  <MindFeatureRow
-    icon="wind"
-    eyebrow="5 minutes"
-    title="Mind Reset"
-    description="One minute of 4-4-4 breathing, then four minutes of guided reset."
-    onPress={() => navigation.navigate('BreathingSession')}
-    accessibilityLabel="Start the five-minute Mind Reset"
-    featured
-  />
-</FadeInView>
+
 
       {user ? (
         <FadeInView delay={170}>
@@ -213,7 +293,7 @@ export default function MindScreen({
               onPress={() => { if (!closingPlan.current && !planNativePresented) { setMindPlanOpen(true); void mindPlan.refresh(); } }}
               accessibilityRole="button"
               accessibilityLabel="Open your personalised Mind plan"
-              className="gap-sm border-b border-border pb-lg active:opacity-75"
+              className="gap-sm rounded-[24px] bg-surface p-[20px] active:opacity-75"
             >
               <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Pro</Text>
               <Text className="font-heading-bold text-white text-[22px] leading-[26px] uppercase">Personalised Mind Plan</Text>
@@ -223,12 +303,12 @@ export default function MindScreen({
               <Text className="font-heading-bold text-lime text-[14px] uppercase">Open plan</Text>
             </Pressable>
           ) : planAccess === false ? (
-            <MindPlanLockedCard
+            <MindPlanLockedCard rings
               userId={user.id}
               onUnlock={() => navigateToProSubscription(navigation, 'mind_plan', 'Personalised Mind Plan', user.id, 'lock')}
             />
           ) : (
-            <Pressable onPress={() => { if (!closingPlan.current && !planNativePresented) { setMindPlanOpen(true); void mindPlan.refresh(); } }} accessibilityRole="button" accessibilityLabel="View your personalised Mind plan" className="gap-sm border-b border-border pb-lg">
+            <Pressable onPress={() => { if (!closingPlan.current && !planNativePresented) { setMindPlanOpen(true); void mindPlan.refresh(); } }} accessibilityRole="button" accessibilityLabel="View your personalised Mind plan" className="gap-sm rounded-[24px] bg-surface p-[20px]">
               <Text className="font-heading-bold text-white text-[22px] leading-[26px] uppercase">Personalised Mind Plan</Text>
               <Text className="font-body text-[16px] leading-[22px] text-white">A seven-day plan shaped around your goals.</Text>
               <Text className="font-heading-bold text-lime text-[14px] uppercase">View plan</Text>
@@ -237,16 +317,16 @@ export default function MindScreen({
         </FadeInView>
       ) : null}
 
-      <FadeInView delay={180}><MindQuickFixes /></FadeInView>
+      <FadeInView delay={180}><MindQuickFixes rings /></FadeInView>
 
-      {user ? <PersonalisedMindPlanSheet key={user.id} visible={mindPlanOpen} view={mindPlan.view}
+      {user ? <PersonalisedMindPlanSheet rings key={user.id} visible={mindPlanOpen} view={mindPlan.view}
         offline={mindPlan.isOffline} userId={user.id} onClose={closeMindPlan} onDismiss={finishPlanDismissal}
         onShow={() => setPlanNativePresented(true)} onStart={mindPlan.start} onComplete={mindPlan.complete}
         onActivity={openPlanActivity} onUnlock={() => { if (!closingPlan.current) { pendingPlanUpgrade.current = user.id; closeMindPlan(); } }} /> : null}
 
       <FadeInView delay={190}>
         <View className="gap-sm">
-          <MindFeatureRow
+          <MindFeatureRow rings
             icon="heart"
             eyebrow="Talk to someone"
             title="Find a therapist"
@@ -254,7 +334,7 @@ export default function MindScreen({
             onPress={() => navigation.navigate('TherapistDirectory')}
             accessibilityLabel="Open therapist directory"
           />
-          <MindFeatureRow
+          <MindFeatureRow rings
             icon="users"
             eyebrow="I just need to talk"
             title="Community"
@@ -265,11 +345,11 @@ export default function MindScreen({
         </View>
       </FadeInView>
 
-      {!isOffline && error ? <InlineFormError message={error} /> : null}
+      {!isOffline && error && !data ? <InlineFormError message={error} /> : null}
 
       <FadeInView delay={210}>
         {!user ? (
-          <MoodAccessPanel
+          <MoodAccessPanel rings
             title="Login required"
             description="Log in to view your mood and sleep this week."
             actionLabel="Log in"
@@ -281,6 +361,7 @@ export default function MindScreen({
             labels={MOOD_WEEK_LABELS}
             summary={moodSummary}
             flat
+            rings
             actionLabel={trendsAccess === false ? 'View mood trends' : undefined}
             onAction={trendsAccess === false ? () => navigateToProSubscription(navigation, 'trends', 'Mood trends', user?.id, 'lock') : undefined}
           />
@@ -290,17 +371,17 @@ export default function MindScreen({
       {user ? (
         <FadeInView delay={270}>
           {trendsAccess === true ? (
-            <View className="gap-md border-b border-border pb-lg">
+            <View className="gap-md rounded-[24px] bg-surface p-[20px]">
               <SectionHeader title="Mood correlation" caption="Pattern spotted" />
               <Text className="font-body text-muted-text text-[14px] leading-[21px]">{sleepInsights.pattern}</Text>
             </View>
           ) : trendsAccess === false ? (
-            <View className="border-b border-border pb-lg">
+            <View className="">
               <Pressable
                 onPress={() => navigateToProSubscription(navigation, 'trends', 'Mood trends', user.id, 'lock')}
                 accessibilityRole="button"
                 accessibilityLabel="View mood trends with Pro"
-                className="gap-md rounded-button border border-lime/40 bg-card p-md active:opacity-75"
+                className="gap-md rounded-[24px] bg-surface p-[20px] active:opacity-75"
               >
                 <View className="flex-row items-start justify-between gap-sm">
                   <View className="flex-1 gap-xs">
@@ -328,18 +409,11 @@ export default function MindScreen({
         </FadeInView>
       ) : null}
 
-      <PillarScoreRow
-        pillar="Mind"
-        score={data?.mindScore ?? null}
-        trend={data?.mindWeekChange ?? null}
-        scoreModelVersion={data?.scoreModelVersion}
-        scoreUnavailable={Boolean(data?.scoreError)}
-        baselineBuilding={Boolean(data && !data.scoreError && !data.baselineAvailable)}
-      />
-      <ManualActivitySection pillar="mind" userId={user?.id} />
+
+      <ManualActivitySection pillar="mind" rings userId={user?.id} />
 
       <FadeInView delay={300}>
-        <View className="gap-md border-b border-border pb-lg">
+        <View className="gap-md rounded-[24px] bg-surface p-[20px]">
           <SectionHeader title="Mind facts" />
           <View className="flex-row gap-md">
             <StatTile value="1 in 8" label="UK men have experienced mental health symptoms" />
@@ -353,18 +427,20 @@ export default function MindScreen({
 }
 
 function MoodAccessPanel({
+  rings = false,
   title,
   description,
   actionLabel,
   onPress,
 }: {
+  rings?: boolean;
   title: string;
   description: string;
   actionLabel: string;
   onPress: () => void;
 }) {
   return (
-    <View className="gap-md border-b border-border pb-md">
+    <View className={rings ? 'gap-md rounded-[24px] bg-surface p-[20px]' : 'gap-md border-b border-border pb-md'}>
       <View className="flex-row items-start gap-md">
         <View className="h-[40px] w-[40px] rounded-full bg-lime items-center justify-center">
           <Feather name="bar-chart-2" size={18} color={colors.dark} />
@@ -387,6 +463,7 @@ function MindFeatureRow({
   description,
   featured = false,
   embedded = false,
+  rings = false,
   onPress,
   accessibilityLabel,
 }: {
@@ -396,9 +473,18 @@ function MindFeatureRow({
   description: string;
   featured?: boolean;
   embedded?: boolean;
+  rings?: boolean;
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
+  if (rings) return featured ? (
+    <Surface variant="focus" className="gap-md">
+      <Text className="font-heading-bold text-lime text-[13px] tracking-[2px] uppercase">{eyebrow}</Text>
+      <Text className="font-heading text-white text-[28px] uppercase">{title}</Text>
+      <Text className="font-body text-subtle text-[14px] leading-[20px]">{description}</Text>
+      {onPress ? <PillButton label={title} accessibilityLabel={accessibilityLabel} onPress={onPress} /> : null}
+    </Surface>
+  ) : <Surface className="py-xs"><ListRow icon={icon} title={title} detail={[eyebrow, description].filter(Boolean).join(' \u00b7 ')} onPress={onPress} accessibilityLabel={accessibilityLabel} /></Surface>;
   const content = (
     <View className={`min-h-[86px] flex-row items-center gap-md rounded-button px-md py-md ${embedded ? '' : featured ? 'border border-lime/25 bg-lime/5' : 'border border-border bg-card'}`}>
       <View className="h-[42px] w-[42px] rounded-full bg-lime items-center justify-center">
