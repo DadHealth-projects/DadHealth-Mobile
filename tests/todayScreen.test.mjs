@@ -14,15 +14,19 @@ async function source(path) {
 test('Today follows the approved score-led hierarchy', async () => {
   const screen = await source('screens/DashboardScreen.tsx');
   const signedIn = screen.slice(screen.indexOf('          {data ? ('));
+  // Rings stage 1 (mockup 01): greeting, rings, health snapshot, then the one focus;
+  // the remaining features follow, with report, challenge and tools grouped under "This week".
   const ordered = [
     '<GreetingHeader',
-    '<DadScoreCard',
+    '<TodayScoreRings',
+    '<HealthSnapshotCard',
+    '<TodayFocusCard',
     '<CheckInFollowUp',
     '<StreakCard',
-    // f734767 moved the weekly report entry up beside the streak, ahead of the challenge.
+    '<TodayWorkoutCard',
+    '<SectionLabel>This week</SectionLabel>',
     '<WeeklyReportCard',
     '<ChallengeCard',
-    '<TodayFocusCard',
     '<SupportingTools',
     '<RemindersList',
   ].map((needle) => signedIn.indexOf(needle));
@@ -218,7 +222,7 @@ test('lowest-pillar focus uses approved tie order and existing destinations', as
 test('Today score card and detail sheet use canonical values for Free and Pro', async () => {
   const [screen, scoreCard, hook, moments] = await Promise.all([
     source('screens/DashboardScreen.tsx'),
-    source('components/dashboard/DadScoreCard.tsx'),
+    source('components/dashboard/TodayScoreRings.tsx'),
     source('hooks/useDashboard.ts'),
     source('lib/proMoments.ts'),
   ]);
@@ -243,8 +247,12 @@ test('Today score card and detail sheet use canonical values for Free and Pro', 
   assert.ok(detail.includes('Score trends'));
   assert.ok(detail.includes('Share report'));
   assert.ok(detail.includes('useProgressReport(sheetUserId, isPro)'));
-  assert.ok(detail.includes('className="h-[80%] rounded-t-[28px] bg-[#111214]"')); // height changed in e59393c
-  assert.ok(detail.includes('{!isPro && entitlementKnown ? <View className="border-y border-border py-md">'));
+  // Preserve the user's device-refined height and fixed header spacing.
+  assert.ok(detail.includes('height: "80%", maxHeight: "80%", flexShrink: 0'));
+  assert.ok(detail.includes('flexShrink: 0, paddingTop: 32'));
+  assert.ok(detail.includes('className="rounded-t-[28px] border-t border-track bg-dark"'));
+  assert.ok(detail.includes('<SheetHeader title="Score details" subtitle="Your health, in context." onClose={onClose} />'));
+  assert.ok(detail.includes('{!isPro && entitlementKnown ? <Surface variant="focus" className="gap-sm">'));
   assert.ok(moments.includes('Understand your score'));
   assert.ok(moments.includes('personalised insights, weekly trends and recommendations.'));
   assert.ok(moments.includes("cta: 'Unlock my insights'"));
@@ -262,10 +270,11 @@ test('post-check-in supports pillar-specific actions and preserves the Pro CTA',
   assert.match(followUp, /planAccess === false \? <ProBadge \/> : null/);
   assert.ok(followUp.includes('advice.primary.state'));
   assert.ok(!followUp.includes('secondaryActions'));
-  assert.ok(followUp.includes('font-heading-bold text-dark text-[14px] tracking-[1px] uppercase'));
-  assert.match(followUp, /className="rounded-button bg-lime py-md items-center active:opacity-90"/);
-  assert.match(focusCard, /className="rounded-button bg-lime py-md items-center active:opacity-90"/);
-  assert.ok(followUp.includes('flex-1'));
+  // Rings stage 1: the focus card owns Today's single lime primary; the follow-up action is secondary.
+  assert.match(followUp, /<PillButton\s+variant="secondary"\s+label=\{advice\.primary\.action\.label\}\s+onPress=\{\(\) => onAction\(advice\.primary\.action\.action\)\}/);
+  assert.match(focusCard, /<PillButton label=\{actionLabel\} onPress=\{onPress\} \/>/);
+  assert.doesNotMatch(focusCard, /variant="secondary"/);
+  assert.match(followUp, /<ListRow[\s\S]*?title="Build my plan"[\s\S]*?onPress=\{onPlan\}/);
   assert.ok(followUp.includes('<ProBadge />'));
   assert.match(screen, /requestMoment\(\{[\s\S]*?id: 'checkIn'/);
 });
@@ -340,13 +349,14 @@ test('completed check-in confirms all three pillars without showing stale scores
   assert.equal(screen.includes('<CheckInPanel'), false);
 });
 
-test('Today uses flat sections and warns only for real critical pillar scores', async () => {
-  const [screen, score, focus, streak, challenge] = await Promise.all([
+test('Today uses Rings surfaces and warns only for real critical pillar scores', async () => {
+  const [screen, score, focus, streak, challenge, theme] = await Promise.all([
     source('screens/DashboardScreen.tsx'),
-    source('components/dashboard/DadScoreCard.tsx'),
+    source('components/dashboard/TodayScoreRings.tsx'),
     source('components/dashboard/TodayFocusCard.tsx'),
     source('components/dashboard/StreakCard.tsx'),
     source('components/dashboard/ChallengeCard.tsx'),
+    source('theme.ts'),
   ]);
 
   assert.ok(screen.includes('[breakdown.mind, breakdown.body, breakdown.bond]'));
@@ -354,13 +364,16 @@ test('Today uses flat sections and warns only for real critical pillar scores', 
   assert.ok(screen.includes("warning: allPillarsCritical && weakest === 'mind'"));
   assert.ok(screen.includes("warning: allPillarsCritical && weakest === 'body'"));
   assert.ok(screen.includes("warning: allPillarsCritical && weakest === 'bond'"));
-  assert.ok(score.includes("backgroundColor: 'rgba(184, 74, 66, 0.2)'"));
-  assert.equal(score.includes("item.highlighted ? 'bg-dark/10"), false);
+  assert.ok(theme.includes("warningTint: 'rgba(184, 74, 66, 0.2)'"));
+  assert.ok(score.includes('const showWarning = !baselineBuilding && !scoreUnavailable && item.warning'));
+  assert.ok(score.includes('backgroundColor: showWarning ? colors.warningTint : colors.surface'));
+  assert.equal(score.includes('highlighted'), false);
   assert.equal(focus.includes("import Card from '../Card'"), false);
   assert.equal(streak.includes("import Card from '../Card'"), false);
   assert.equal(challenge.includes("import Card from '../Card'"), false);
-  assert.ok(focus.includes('border-b border-border pb-lg'));
-  assert.ok(streak.includes('border-b border-border pb-lg'));
-  assert.ok(challenge.includes('border-b border-border pb-lg'));
+  // Rings stage 1 replaces the divider-led sections with the mockups' flat Rings surfaces.
+  assert.ok(focus.includes('<Surface variant="focus"'));
+  assert.ok(streak.includes('<Surface className="gap-md">'));
+  assert.ok(screen.indexOf('<SectionLabel>This week</SectionLabel>') < screen.indexOf('<ChallengeCard'));
   assert.ok(screen.includes("title: 'Make time to connect'"));
 });

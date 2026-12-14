@@ -110,6 +110,7 @@ test('Free weekly-report entry opens saved reports without substituting Today sc
     'react-native': {Pressable:'Pressable',Text:'Text',View:'View'},
     '../../theme': {colors:{lime:'lime'}},
     '../../lib/weeklyReport': {reportDates:(start,end)=>`${start}/${end}`},
+    '../ui/ListRow': {default:'ListRow'},
   };
   vm.runInNewContext(ts.transpileModule(await source('components/dashboard/WeeklyReportCard.tsx'), {
     compilerOptions: {module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React},
