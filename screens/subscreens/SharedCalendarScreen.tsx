@@ -480,7 +480,7 @@ export default function SharedCalendarScreen() {
           leftAccessory={
             <Pressable
               onPress={() => navigation.goBack()}
-              className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"
+              className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center"
               accessibilityLabel="Go back"
             >
               <Feather name="chevron-left" size={20} color={colors.text} />
@@ -505,21 +505,21 @@ export default function SharedCalendarScreen() {
         ) : loading ? (
           <View className="h-[360px] bg-white/5 rounded-button" />
         ) : (
-          <View className="gap-xl">
+          <View style={{ gap: 24 }}>
             {message ? (
               <Text
                 accessibilityRole="alert"
-                className="font-body text-tertiary-text text-[14px]"
+                className="font-body text-tertiary-text text-[14px]" style={{ lineHeight: 22 }}
               >
                 {message}
               </Text>
             ) : null}
-            <Text className="font-body text-muted-text text-[14px] leading-[18px]">
+            <Text className="font-body text-muted-text text-[14px]" style={{ lineHeight: 22 }}>
               {readOnly
                 ? "Mood, journal, score and community activity are never shared."
                 : "A co-parent receives read-only access. Your mood, sleep, journal, Dad Score and community activity stay private."}
             </Text>
-            <View className="gap-sm">
+            <View style={{ gap: 14 }}>
               <Pressable
                 onPress={() => setShowCustodyCalendar((visible) => !visible)}
                 accessibilityRole="button"
@@ -529,20 +529,20 @@ export default function SharedCalendarScreen() {
                     ? "Close custody calendar"
                     : "Open custody calendar"
                 }
-                className="min-h-[48px] flex-row items-center justify-between border-y border-border py-sm"
+                className="flex-row items-center justify-between rounded-[20px] bg-surface" style={{ minHeight: 72, paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}
               >
                 <View>
-                  <Text className="font-heading-bold text-white text-[13px] uppercase">
+                  <Text className="font-heading-bold text-white uppercase" style={{ fontSize: 14, lineHeight: 20 }}>
                     Custody dates
                   </Text>
-                  <Text className="font-body text-tertiary-text text-[11px] mt-xs">
+                  <Text className="font-body text-tertiary-text" style={{ fontSize: 12, lineHeight: 18, marginTop: 6 }}>
                     {activeSchedule?.custody_dates?.length ?? 0} selected
                   </Text>
                 </View>
                 <Feather name="calendar" size={18} color={colors.lime} />
               </Pressable>
               {showCustodyCalendar ? (
-                <Calendar
+                <Calendar style={{ borderRadius: 16, overflow: "hidden" }}
                   current={today()}
                   markedDates={markedDates}
                   onDayPress={(day) => void toggleCustodyDate(day.dateString)}
@@ -565,23 +565,23 @@ export default function SharedCalendarScreen() {
             {saving ? <View className="h-[2px] bg-lime" /> : null}
             {!readOnly ? (
               <>
-                <View className="gap-md">
-                  <Text className="font-heading-bold text-lime text-[11px] uppercase">
+                <View style={{ gap: 14 }}>
+                  <Text className="font-heading-bold text-lime uppercase" style={{ fontSize: 13, lineHeight: 20, letterSpacing: 1.5, marginBottom: 4 }}>
                     Co-parent
                   </Text>
                   {schedule?.co_parent_user_id ? (
-                    <View className="gap-md border-y border-lime/25 py-md">
-                      <Text className="font-body text-tertiary-text text-[14px]">
+                    <View className="rounded-[20px] bg-surface" style={{ padding: 16, gap: 12 }}>
+                      <Text className="font-body text-tertiary-text text-[14px]" style={{ lineHeight: 22 }}>
                         A co-parent is connected with read-only access.
                       </Text>
                       <Pressable onPress={revoke}>
-                        <Text className="font-heading-bold text-red-300 text-[11px] uppercase">
+                        <Text className="font-heading-bold text-red-300 uppercase" style={{ fontSize: 12, lineHeight: 18 }}>
                           Revoke access
                         </Text>
                       </Pressable>
                     </View>
                   ) : (
-                    <View className="gap-md">
+                    <View className="rounded-[20px] bg-surface" style={{ padding: 16, gap: 12 }}>
                       <TextInput
                         value={inviteEmail}
                         onChangeText={(value) => {
@@ -594,7 +594,7 @@ export default function SharedCalendarScreen() {
                         onSubmitEditing={() => Keyboard.dismiss()}
                         placeholder="co-parent@example.com"
                         placeholderTextColor={colors.tertiaryText}
-                        className="min-h-[48px] border-b border-border font-body text-white"
+                        className="min-h-[48px] rounded-[16px] border border-track bg-surface-raised px-[14px] font-body text-white"
                       />
                       <LimeButton
                         label="Send invite"
@@ -606,8 +606,8 @@ export default function SharedCalendarScreen() {
                   )}
                   <InlineFormError message={isOffline ? null : coParentError} />
                 </View>
-                <View className="gap-md">
-                  <Text className="font-heading-bold text-lime text-[11px] uppercase">
+                <View style={{ gap: 14 }}>
+                  <Text className="font-heading-bold text-lime uppercase" style={{ fontSize: 13, lineHeight: 20, letterSpacing: 1.5, marginBottom: 4 }}>
                     Handover & school events
                   </Text>
                   <Pressable
@@ -619,20 +619,20 @@ export default function SharedCalendarScreen() {
                         ? "Close event calendar"
                         : "Open event calendar"
                     }
-                    className="min-h-[48px] flex-row items-center justify-between border-y border-border py-sm"
+                    className="flex-row items-center justify-between rounded-[20px] bg-surface" style={{ minHeight: 72, paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}
                   >
                     <View>
-                      <Text className="font-heading-bold text-white text-[13px] uppercase">
+                      <Text className="font-heading-bold text-white uppercase" style={{ fontSize: 14, lineHeight: 20 }}>
                         Event date
                       </Text>
-                      <Text className="font-body text-tertiary-text text-[11px] mt-xs">
+                      <Text className="font-body text-tertiary-text" style={{ fontSize: 12, lineHeight: 18, marginTop: 6 }}>
                         {eventDate.toLocaleDateString("en-GB")}
                       </Text>
                     </View>
                     <Feather name="calendar" size={18} color={colors.lime} />
                   </Pressable>
                   {showEventCalendar ? (
-                    <Calendar
+                    <Calendar style={{ borderRadius: 16, overflow: "hidden" }}
                       current={localDate(eventDate)}
                       markedDates={{
                         [localDate(eventDate)]: {
@@ -658,7 +658,7 @@ export default function SharedCalendarScreen() {
                       }}
                     />
                   ) : null}
-                  <View className="flex-row gap-md">
+                  <View className="flex-row" style={{ gap: 10 }}>
                     <TypeOption
                       label="Handover"
                       selected={eventType === "handover"}
@@ -678,7 +678,7 @@ export default function SharedCalendarScreen() {
                     }}
                     placeholder="Notes visible to both parents"
                     placeholderTextColor={colors.tertiaryText}
-                    className="min-h-[88px] rounded-button border border-border bg-card p-md font-body text-white"
+                    className="min-h-[100px] rounded-[16px] border border-track bg-surface-raised font-body text-white" style={{ padding: 16, fontSize: 14, lineHeight: 22 }}
                   />
                   <InlineFormError message={isOffline ? null : eventError} />
                   <LimeButton
@@ -689,7 +689,7 @@ export default function SharedCalendarScreen() {
                   {eventMessage ? (
                     <Text
                       accessibilityRole="alert"
-                      className="font-body text-tertiary-text text-[14px]"
+                      className="font-body text-tertiary-text text-[14px]" style={{ lineHeight: 22 }}
                     >
                       {eventMessage}
                     </Text>
@@ -697,8 +697,8 @@ export default function SharedCalendarScreen() {
                 </View>
               </>
             ) : null}
-            <View className="gap-sm">
-              <Text className="font-heading-bold text-lime text-[11px] uppercase">
+            <View style={{ gap: 14 }}>
+              <Text className="font-heading-bold text-lime uppercase" style={{ fontSize: 13, lineHeight: 20, letterSpacing: 1.5, marginBottom: 4 }}>
                 Handover & school events
               </Text>
               {events.length === 0 ? (
@@ -709,19 +709,19 @@ export default function SharedCalendarScreen() {
                 events.map((event) => (
                   <View
                     key={event.id}
-                    className="flex-row gap-md border-b border-border py-md"
+                    className="flex-row items-start rounded-[20px] bg-surface" style={{ padding: 16, gap: 12 }}
                   >
-                    <View className="bg-lime px-sm py-xs self-start">
-                      <Text className="font-heading-bold text-dark text-[10px] uppercase">
+                    <View className="rounded-[10px] bg-lime px-[10px] py-[8px] self-start">
+                      <Text className="font-heading-bold text-dark uppercase" style={{ fontSize: 11, lineHeight: 16 }}>
                         {shortDate(event.event_date)}
                       </Text>
                     </View>
-                    <View className="flex-1">
-                      <Text className="font-heading-bold text-white text-[12px] uppercase">
+                    <View className="flex-1" style={{ gap: 6, minWidth: 0 }}>
+                      <Text className="font-heading-bold text-white uppercase" style={{ fontSize: 14, lineHeight: 20 }}>
                         {event.event_type}
                       </Text>
                       {event.notes ? (
-                        <Text className="font-body text-tertiary-text text-[14px] mt-xs">
+                        <Text className="font-body text-tertiary-text" style={{ fontSize: 14, lineHeight: 22, marginTop: 6 }}>
                           {event.notes}
                         </Text>
                       ) : null}
@@ -739,8 +739,8 @@ export default function SharedCalendarScreen() {
               )}
             </View>
             {readOnly ? (
-              <View className="gap-sm">
-                <Text className="font-heading-bold text-lime text-[11px] uppercase">
+              <View style={{ gap: 14 }}>
+                <Text className="font-heading-bold text-lime uppercase" style={{ fontSize: 13, lineHeight: 20, letterSpacing: 1.5, marginBottom: 4 }}>
                   Upcoming milestones
                 </Text>
                 {milestones.length === 0 ? (
@@ -751,12 +751,12 @@ export default function SharedCalendarScreen() {
                   milestones.map((milestone) => (
                     <View
                       key={milestone.id}
-                      className="border-b border-border py-md"
+                      className="rounded-[20px] bg-surface" style={{ padding: 16, gap: 8 }}
                     >
-                      <Text className="font-heading-bold text-white text-[12px] uppercase">
+                      <Text className="font-heading-bold text-white uppercase" style={{ fontSize: 14, lineHeight: 20 }}>
                         {shortDate(milestone.date)} · {milestone.tag}
                       </Text>
-                      <Text className="font-body text-tertiary-text text-[14px] mt-xs">
+                      <Text className="font-body text-tertiary-text" style={{ fontSize: 14, lineHeight: 22, marginTop: 6 }}>
                         {milestone.text}
                       </Text>
                     </View>
@@ -783,10 +783,10 @@ function TypeOption({
   return (
     <Pressable
       onPress={onPress}
-      className={`flex-1 min-h-[44px] items-center justify-center border-b ${selected ? "border-lime" : "border-border"}`}
+      className={`flex-1 min-h-[44px] items-center justify-center rounded-full border px-[10px] ${selected ? "bg-lime border-lime" : "bg-surface-raised border-track"}`}
     >
       <Text
-        className={`font-heading-bold text-[11px] uppercase ${selected ? "text-lime" : "text-muted-text"}`}
+        className={`font-heading-bold text-[13px] text-center uppercase ${selected ? "text-dark" : "text-subtle"}`}
       >
         {label}
       </Text>

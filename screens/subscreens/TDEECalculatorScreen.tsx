@@ -85,14 +85,14 @@ export default function TDEECalculatorScreen() {
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.dark }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerClassName="px-lg pt-lg pb-xl gap-xl">
-          <AppTopBar leftAccessory={<Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerClassName="px-[20px] pt-lg pb-xl gap-[20px]">
+          <AppTopBar leftAccessory={<Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
           <ScreenHero eyebrow="TDEE calculator" headline={'Know your\ndaily fuel'} sub="Calculate calories for your body, activity and goal." />
 
-          <View className="gap-lg">
+          <View style={{ padding: 16, rowGap: 18 }} className="rounded-[24px] bg-surface">
             <SegmentedControl options={[{ value: 'metric', label: 'Metric' }, { value: 'imperial', label: 'Imperial' }]} value={units} onChange={(value) => { setUnits(value); setResult(null); setError(null); }} />
             <View>
-              <Text className="font-heading-bold text-tertiary-text text-[9px] tracking-[0.8px] uppercase mb-sm">Gender</Text>
+              <Text className="font-heading-bold text-subtle text-[10px] tracking-[0.5px] uppercase mb-sm">Gender</Text>
               <SegmentedControl options={[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} value={gender} onChange={(value) => { setGender(value); setError(null); }} />
             </View>
             <View className="flex-row gap-md">
@@ -100,7 +100,7 @@ export default function TDEECalculatorScreen() {
               <NumberField label={units === 'metric' ? 'Weight kg' : 'Weight lbs'} value={weight} onChange={editField(setWeight)} placeholder={units === 'metric' ? '85' : '185'} />
             </View>
             {units === 'metric' ? <NumberField label="Height cm" value={heightCm} onChange={editField(setHeightCm)} placeholder="178" /> : <View className="flex-row gap-md"><NumberField label="Height ft" value={heightFt} onChange={editField(setHeightFt)} placeholder="5" /><NumberField label="Height in" value={heightIn} onChange={editField(setHeightIn)} placeholder="10" /></View>}
-            <View className="border-y border-border">
+            <View className="rounded-[16px] bg-surface-raised">
               <DropdownTrigger label="Activity" value={ACTIVITY_LABELS[activityLevel]} open={activityOpen} onPress={() => setActivityOpen((open) => !open)} />
             </View>
             {activityOpen ? <DropdownOptions options={ACTIVITIES} value={activityLevel} onChange={(value) => { setActivityLevel(value); setActivityOpen(false); setError(null); }} /> : null}
@@ -109,7 +109,7 @@ export default function TDEECalculatorScreen() {
           <View className="gap-sm"><InlineFormError message={error} /><LimeButton label="Calculate TDEE" onPress={calculate} />{result ? <Pressable onPress={reset} accessibilityRole="button" className="min-h-[44px] items-center justify-center"><Text className="font-heading-bold text-muted-text text-[12px] uppercase">Reset</Text></Pressable> : null}</View>
 
           {result ? (
-            <View className="gap-xl border-t border-border pt-lg">
+            <View style={{ padding: 14, rowGap: 20 }} className="rounded-[24px] bg-surface">
               <View className="flex-row flex-wrap gap-sm">
                 <ResultStat label="BMR" value={result.bmr.toLocaleString()} detail="kcal/day" />
                 <ResultStat label="TDEE" value={result.tdee.toLocaleString()} detail="kcal/day" />
@@ -129,12 +129,12 @@ export default function TDEECalculatorScreen() {
               </View>
 
               {tdeeAccess === true ? (
-                <View className="gap-md"><Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Insights</Text>{insights.map((text, index) => <View key={index} className="border-l-2 border-lime pl-md"><Text className="font-body text-muted-text text-[14px] leading-[18px]">{text}</Text></View>)}</View>
+                <View className="gap-md"><Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Insights</Text>{insights.map((text, index) => <View key={index} style={{ padding: 14 }} className="rounded-[12px] bg-surface-raised border-l-2 border-lime"><Text className="font-body text-muted-text text-[14px] leading-[18px]">{text}</Text></View>)}</View>
               ) : tdeeAccess === false ? (
                 <ProLockedPreview lock={PRO_LOCKS.fullTdee} source="full_tdee" feature="full_tdee" userId={user?.id} onPress={openPro}>
                   <View className="gap-md">
                     {['Fat loss', 'Aggressive cut', 'Lean bulk'].map(label => (
-                      <View key={label} className="flex-row items-center justify-between gap-md border-b border-border pb-md">
+                      <View key={label} style={{ padding: 14, columnGap: 12 }} className="flex-row items-center justify-between rounded-[16px] bg-surface-raised">
                         <View className="flex-1 gap-xs">
                           <Text className="font-heading-bold text-white text-[14px] uppercase">{label}</Text>
                           <View className="h-[10px] w-[70%] rounded-full bg-muted-text" />
@@ -169,25 +169,25 @@ function buildInsights(result: TDEEResult) {
 }
 
 function SegmentedControl<T extends string>({ options, value, onChange }: { options: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
-  return <View className="flex-row border border-border">{options.map((option, index) => { const selected = option.value === value; return <Pressable key={option.value} onPress={() => onChange(option.value)} accessibilityRole="button" accessibilityState={{ selected }} className={`flex-1 min-h-[44px] items-center justify-center ${index ? 'border-l border-border' : ''} ${selected ? 'bg-lime/10' : ''}`}><Text className={`font-heading-bold text-[12px] uppercase ${selected ? 'text-lime' : 'text-muted-text'}`}>{option.label}</Text></Pressable>; })}</View>;
+  return <View style={{ padding: 4, columnGap: 4 }} className="flex-row rounded-[16px] bg-surface-raised">{options.map((option) => { const selected = option.value === value; return <Pressable key={option.value} onPress={() => onChange(option.value)} accessibilityRole="button" accessibilityState={{ selected }} className={`flex-1 min-h-[44px] rounded-[12px] items-center justify-center ${selected ? 'bg-lime/15' : ''}`}><Text className={`font-heading-bold text-[12px] uppercase ${selected ? 'text-lime' : 'text-muted-text'}`}>{option.label}</Text></Pressable>; })}</View>;
 }
 
 function NumberField({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (value: string) => void; placeholder: string }) {
-  return <View className="flex-1 gap-xs"><Text className="font-heading-bold text-tertiary-text text-[9px] tracking-[0.8px] uppercase">{label}</Text><TextInput value={value} onChangeText={(next) => onChange(next.replace(/[^0-9.]/g, ''))} placeholder={placeholder} placeholderTextColor="rgba(255,255,255,0.6)" keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'numeric'} returnKeyType="done" onSubmitEditing={() => Keyboard.dismiss()} accessibilityLabel={label} className="min-h-[48px] border-b border-border font-heading-bold text-white text-[17px] py-sm" /></View>;
+  return <View style={{ flex: 1, minWidth: 0, rowGap: 8 }}><Text className="font-heading-bold text-subtle text-[10px] tracking-[0.5px] uppercase">{label}</Text><TextInput value={value} onChangeText={(next) => onChange(next.replace(/[^0-9.]/g, ''))} placeholder={placeholder} placeholderTextColor="rgba(255,255,255,0.6)" keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'numeric'} returnKeyType="done" onSubmitEditing={() => Keyboard.dismiss()} accessibilityLabel={label} style={{ paddingHorizontal: 14, paddingVertical: 12 }} className="min-h-[48px] rounded-[12px] bg-surface-raised font-heading-bold text-white text-[17px]" /></View>;
 }
 
 function DropdownTrigger({ label, value, open, onPress }: { label: string; value: string; open: boolean; onPress: () => void }) {
-  return <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: open }} className="px-sm py-md"><View className="flex-row items-center gap-xs"><Feather name="activity" size={14} color={colors.lime} /><Text className="font-heading-bold text-tertiary-text text-[9px] tracking-[0.8px] uppercase">{label}</Text></View><View className="flex-row items-center gap-xs mt-xs"><Text numberOfLines={1} className="font-heading-bold text-white text-[12px] uppercase flex-1">{value}</Text><Feather name={open ? 'chevron-up' : 'chevron-down'} size={15} color={colors.lime} /></View></Pressable>;
+  return <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: open }} style={{ padding: 14, rowGap: 6 }}><View className="flex-row items-center gap-xs"><Feather name="activity" size={14} color={colors.lime} /><Text className="font-heading-bold text-subtle text-[10px] tracking-[0.5px] uppercase">{label}</Text></View><View className="flex-row items-center gap-xs mt-xs"><Text className="font-heading-bold text-white text-[12px] leading-[18px] uppercase flex-1">{value}</Text><Feather name={open ? 'chevron-up' : 'chevron-down'} size={15} color={colors.lime} /></View></Pressable>;
 }
 
 function DropdownOptions<T extends string>({ options, value, onChange }: { options: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
-  return <View className="border-b border-border">{options.map((option, index) => { const selected = option.value === value; return <Pressable key={option.value} onPress={() => onChange(option.value)} accessibilityRole="button" accessibilityState={{ selected }} className={`min-h-[44px] flex-row items-center justify-between px-sm ${index ? 'border-t border-border' : ''} ${selected ? 'bg-lime/10' : ''}`}><Text className={`font-heading-bold text-[12px] uppercase flex-1 ${selected ? 'text-lime' : 'text-white'}`}>{option.label}</Text>{selected ? <Feather name="check" size={17} color={colors.lime} /> : null}</Pressable>; })}</View>;
+  return <View className="rounded-[16px] bg-surface-raised overflow-hidden">{options.map((option, index) => { const selected = option.value === value; return <Pressable key={option.value} onPress={() => onChange(option.value)} accessibilityRole="button" accessibilityState={{ selected }} style={{ paddingHorizontal: 14, paddingVertical: 10 }} className={`min-h-[44px] flex-row items-center justify-between ${index ? 'border-t border-track' : ''} ${selected ? 'bg-lime/10' : ''}`}><Text className={`font-heading-bold text-[12px] uppercase flex-1 ${selected ? 'text-lime' : 'text-white'}`}>{option.label}</Text>{selected ? <Feather name="check" size={17} color={colors.lime} /> : null}</Pressable>; })}</View>;
 }
 
 function ResultStat({ label, value, detail }: { label: string; value: string; detail?: string }) {
-  return <View className="w-[48%] min-h-[110px] rounded-button border border-border bg-card p-md"><Text numberOfLines={1} adjustsFontSizeToFit className="font-heading text-lime text-[25px] uppercase">{value}</Text><Text className="font-heading-bold text-muted-text text-[10px] uppercase mt-xs">{label}</Text>{detail ? <Text className="font-body text-tertiary-text text-[14px] leading-[18px] mt-xs">{detail}</Text> : null}</View>;
+  return <View style={{ width: "48%", padding: 12, minHeight: 110, rowGap: 6 }} className="rounded-[16px] bg-surface-raised items-center justify-center"><Text className="font-heading text-lime text-[25px] leading-[30px] uppercase text-center">{value}</Text><Text className="font-heading-bold text-subtle text-[11px] uppercase text-center">{label}</Text>{detail ? <Text className="font-body text-subtle text-[12px] leading-[18px] text-center">{detail}</Text> : null}</View>;
 }
 
 function TargetRow({ label, value, detail, highlighted = false }: { label: string; value: number; detail: string; highlighted?: boolean }) {
-  return <View className={`flex-row items-center justify-between gap-md border-b pb-md ${highlighted ? 'border-lime/50' : 'border-border'}`}><View className="flex-1"><Text className={`font-heading-bold text-[14px] uppercase ${highlighted ? 'text-lime' : 'text-white'}`}>{label}</Text><Text className="font-body text-tertiary-text text-[14px] leading-[20px] mt-xs">{detail}</Text></View><Text className={`font-heading text-[25px] ${highlighted ? 'text-lime' : 'text-white'}`}>{value.toLocaleString()} <Text className="text-[11px]">kcal</Text></Text></View>;
+  return <View style={{ padding: 14, columnGap: 12 }} className={`flex-row items-center justify-between rounded-[16px] bg-surface-raised border ${highlighted ? 'border-lime/30' : 'border-transparent'}`}><View className="flex-1"><Text className={`font-heading-bold text-[14px] uppercase ${highlighted ? 'text-lime' : 'text-white'}`}>{label}</Text><Text className="font-body text-tertiary-text text-[14px] leading-[20px] mt-xs">{detail}</Text></View><Text className={`font-heading text-[25px] ${highlighted ? 'text-lime' : 'text-white'}`}>{value.toLocaleString()} <Text className="text-[11px]">kcal</Text></Text></View>;
 }
