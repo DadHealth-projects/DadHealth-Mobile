@@ -14,6 +14,8 @@ function harness(refresh) {
     dismissToast: () => h.dismissals++, setRefreshing: value => h.spinning = value,
     refreshWeeklyWorkout: section, refreshCookTogether: section,
     latestReport: { refresh: section }, liveStreak: { refresh: section },
+    // Rings stage 1: Today's health snapshot reloads its cached rows (silently) with the other sections.
+    dailyHealth: { refresh: section },
   });
   return h;
 }
@@ -23,7 +25,7 @@ test('pending secondary sections do not lock Today refresh or prevent a later re
   const h = harness(async () => dashboardCalls++);
   await h.run();
   assert.equal(h.spinning, false);
-  assert.equal(h.sectionCalls, 4);
+  assert.equal(h.sectionCalls, 5);
   await h.run();
   assert.equal(dashboardCalls, 2);
 });

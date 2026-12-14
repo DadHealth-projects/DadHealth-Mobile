@@ -52,56 +52,108 @@ function harness() {
  const supabase={rpc:async name=>{assert.equal(name,'privacy_current_account_available');h.availabilityCalls++;return h.availability;},auth:{onAuthStateChange:f=>{h.auth=f;return {data:{subscription:{unsubscribe(){}}}};}},from:()=>{
   const q={select:()=>q,eq:()=>q,maybeSingle:()=>new Promise(resolve=>h.requests.push(resolve))};return q;
  }};
- const mod=load('contexts/AuthContext.tsx',{react,'../lib/supabase':{supabase},'../lib/biometric':{},
+ const mod=load('contexts/AuthContext.tsx',{react,
+  'react-native': {
+    Alert: { alert() {} },
+    AppState: {
+      addEventListener(event, listener) {
+        assert.equal(event, 'change');
+        h.foreground = listener;
+        return {
+          remove() {
+            if (h.foreground === listener) h.foreground = null;
+          }
+        };
+      }
+    }
+  },
+  '../lib/nativeSubscriptions': {
+    clearSubscriptionSnapshot() {
+      h.subscriptionClears = (h.subscriptionClears ?? 0) + 1;
+    }
+  },
+  '../lib/supabase':{supabase},'../lib/biometric':{},
  '../lib/analytics':{analyticsLifecycle:()=>()=>{}},
  '../lib/onboardingHandoff':load('lib/onboardingHandoff.ts',{}),
  '../components/settings/AccountPrivacySheet':{AccountPrivacyRecovery:()=>null},
  '../lib/onboarding':load('lib/onboarding.ts',{}),'../lib/offlineSync':{pauseAndClearOfflineUser:async()=>{}},'../lib/healthSyncCore':{invalidateHealthSyncs(){}}});
  h.render=()=>{h.index=0;h.dirty=false;h.value=mod.AuthProvider({children:null}).value;h.effects.splice(0).forEach(f=>f());};
  h.flush=async()=>{for(let i=0;i<4;i++){await new Promise(r=>setImmediate(r));if(h.dirty)h.render();}};
- h.signIn=id=>{h.auth('SIGNED_IN',id?{user:{id}}:null);h.render();};h.render();return h;
+ h.nextRequest=async()=>{
+    for(let i=0;i<10 && !h.requests.length;i++){
+      await new Promise(r=>setImmediate(r));
+    }
+    assert.ok(h.requests.length, 'Expected a pending profile request');
+    return h.requests.shift();
+  };
+  h.signIn=id=>{h.auth('SIGNED_IN',id?{user:{id}}:null);h.render();};h.render();return h;
 }
 const complete={data:{goals:['health'],custody_pattern:'daily'},error:null};
 
 test('deletion-hidden profile never becomes fresh onboarding; unknown barrier fails closed',async()=>{
  for(const availability of [{data:false,error:null},{data:null,error:{code:'network'}}]) {
   const h=harness();h.availability=availability;h.signIn('deleting');
-  h.requests.shift()({data:null,error:null});await h.flush();
+  await h.flush();
+  assert.equal(h.requests.length,0);
+  assert.equal(h.value.accountDeletionPending,availability.data===false);
   assert.equal(h.availabilityCalls,1);assert.equal(h.value.onboardingComplete,null);
   assert.equal(h.value.onboardingLoading,false);
  }
 });
-test('genuinely new available account can still onboard; existing profile needs no extra RPC',async()=>{
- const h=harness();h.signIn('new');h.requests.shift()({data:null,error:null});await h.flush();
+test('new and existing accounts pass availability checks before onboarding',async()=>{
+ const h=harness();h.signIn('new');(await h.nextRequest())({data:null,error:null});await h.flush();
  assert.equal(h.value.onboardingComplete,false);
- h.signIn('existing');h.requests.shift()(complete);await h.flush();
- assert.equal(h.value.onboardingComplete,true);assert.equal(h.availabilityCalls,1);
+ h.signIn('existing');(await h.nextRequest())(complete);await h.flush();
+ assert.equal(h.value.onboardingComplete,true);assert.equal(h.availabilityCalls,3);
 });
 test('profile failure stays unknown instead of forcing Welcome; successful retry resolves',async()=>{
  const h=harness();h.signIn('a');assert.equal(h.value.onboardingLoading,true);
- h.requests.shift()({data:null,error:{code:'network'}});await h.flush();
+ (await h.nextRequest())({data:null,error:{code:'network'}});await h.flush();
  assert.equal(h.value.onboardingComplete,null);assert.equal(h.value.onboardingLoading,false);
- const retry=h.value.refreshOnboarding();h.requests.shift()(complete);assert.equal(await retry,true);await h.flush();
+ const retry=h.value.refreshOnboarding();(await h.nextRequest())(complete);assert.equal(await retry,true);await h.flush();
  assert.equal(h.value.onboardingComplete,true);
 });
 test('failed refresh preserves the current account verified completion',async()=>{
- const h=harness();h.signIn('a');h.requests.shift()(complete);await h.flush();
- const retry=h.value.refreshOnboarding();h.requests.shift()({data:null,error:{code:'network'}});await retry;await h.flush();
+ const h=harness();h.signIn('a');(await h.nextRequest())(complete);await h.flush();
+ const retry=h.value.refreshOnboarding();(await h.nextRequest())({data:null,error:{code:'network'}});await retry;await h.flush();
  assert.equal(h.value.onboardingComplete,true);assert.equal(h.value.onboardingLoading,false);
 });
 test('old account responses cannot override the current account, and incomplete remains incomplete',async()=>{
- const h=harness();h.signIn('a');const old=h.requests.shift();h.signIn('b');
- h.requests.shift()({data:{goals:[],custody_pattern:null},error:null});await h.flush();
+ const h=harness();h.signIn('a');const old=(await h.nextRequest());h.signIn('b');
+ (await h.nextRequest())({data:{goals:[],custody_pattern:null},error:null});await h.flush();
  old(complete);await h.flush();assert.equal(h.value.onboardingComplete,false);
  h.signIn(null);assert.equal(h.value.onboardingComplete,null);
 });
-test('newest onboarding request wins and unmount invalidates pending reads',async()=>{
- const h=harness();h.signIn('a');const old=h.requests.shift();
- const newer=h.value.refreshOnboarding();h.requests.shift()(complete);await newer;await h.flush();
- old({data:null,error:null});await h.flush();assert.equal(h.value.onboardingComplete,true);
- const pending=h.value.refreshOnboarding();h.render();h.slots.forEach(s=>s?.cleanup?.());h.dirty=false;
- h.requests.shift()(complete);await pending;assert.equal(h.dirty,false);
+test('newest onboarding request wins and unmount invalidates pending reads', async () => {
+  const h = harness();
+
+  h.signIn('a');
+  const old = await h.nextRequest();
+
+  const newer = h.value.refreshOnboarding();
+  const resolveNewer = await h.nextRequest();
+
+  resolveNewer(complete);
+  assert.equal(await newer, true);
+  await h.flush();
+
+  old({data:null,error:null});
+  await h.flush();
+  assert.equal(h.value.onboardingComplete, true);
+
+  const pending = h.value.refreshOnboarding();
+  const resolvePending = await h.nextRequest();
+
+  h.render();
+  h.slots.forEach(slot => slot?.cleanup?.());
+  h.dirty = false;
+
+  resolvePending(complete);
+
+  assert.equal(await pending, false);
+  assert.equal(h.dirty, false);
 });
+
 test('Apple Health initial sync waits for idle and cleanup cancels it; foreground sync remains',()=>{
  let effect,idle,foreground,cancelled,removed=false,syncs=0;
  const mod=load('components/AppleHealthManager.tsx',{
