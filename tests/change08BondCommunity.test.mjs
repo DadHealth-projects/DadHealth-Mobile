@@ -29,7 +29,7 @@ test('Present Dad content keeps first-use, timer, completion, and honest Focus b
     read('../dadHealth/src/app/api/notifications/dispatch/route.ts'),
   ]);
   assert.match(ui, /60 minutes\. Phone down\. Just you and them\./);
-  assert.match(ui, /className="gap-sm border-b border-border pb-lg active:opacity-75"/);
+  assert.match(ui, /rings \? 'gap-sm rounded-\[24px\] bg-lime p-\[20px\] active:opacity-85' : 'gap-sm border-b border-border pb-lg active:opacity-75'/);
   assert.doesNotMatch(ui, /rounded-button border border-lime\/25 bg-card px-md py-lg/);
   assert.match(ui, /useSafeAreaInsets/);
   assert.match(ui, /edges=\{\['left', 'right', 'bottom'\]\}/);

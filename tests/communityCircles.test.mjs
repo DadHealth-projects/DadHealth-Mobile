@@ -37,7 +37,7 @@ test('Circle feed scopes posts; Community Conversations reads global posts only'
   assert.match(feed, /CreateCommunityPost', circleId \? \{ circleId \}/);
   assert.match(community, /navigation\.navigate\('CommunityFeed', \{ circleId \}\)/);
   assert.match(circleCard, /onOpen\(id\)/);
-  assert.match(circleCard, /className="flex-col rounded-card border border-border bg-card p-md/);
+  assert.match(circleCard, /rings \? 'flex-col rounded-\[24px\] bg-surface p-\[20px\] active:opacity-75' : 'flex-col rounded-card border border-border bg-card p-md/);
   assert.match(circleCard, /Joined ✓/);
   assert.doesNotMatch(circleCard, /onToggle|Leave|Join</);
   assert.match(community, /rpc\('get_trending_circle_posts'/);
