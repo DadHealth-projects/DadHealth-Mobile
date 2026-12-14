@@ -1,3 +1,4 @@
+import PillButton from '../ui/PillButton';
 
 import React, { useEffect, useRef } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -8,14 +9,17 @@ import { colors } from '../../theme';
 import { trackEvent } from '../../lib/analytics';
 
 type MindPlanLockedCardProps = {
+  rings?: boolean;
   onUnlock: () => void;
   userId?: string;
 };
 
 export default function MindPlanLockedCard({
+  rings = false,
   onUnlock,
   userId,
 }: MindPlanLockedCardProps) {
+  const Button = rings ? PillButton : LimeButton;
   const viewed = useRef(false);
   useEffect(() => {
     if (viewed.current) return;
@@ -23,7 +27,7 @@ export default function MindPlanLockedCard({
     trackEvent('lock_viewed', { feature: 'mind_plan', source: 'mind_plan' }, userId);
   }, [userId]);
   return (
-    <View className="rounded-[16px] border border-lime/40 bg-card p-md">
+    <View className={rings ? 'rounded-[24px] bg-surface p-[20px]' : 'rounded-[16px] border border-lime/40 bg-card p-md'}>
       <View className="flex-row items-start justify-between gap-sm">
         <View className="flex-1">
           <Text className="font-heading-bold text-[10px] text-lime uppercase tracking-label">
@@ -66,7 +70,7 @@ export default function MindPlanLockedCard({
       </View>
 
       <View className="mt-md">
-        <LimeButton
+        <Button
           label="Unlock my plan →"
           accessibilityLabel="Unlock my plan"
           onPress={onUnlock}

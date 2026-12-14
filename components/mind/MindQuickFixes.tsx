@@ -1,3 +1,4 @@
+import PillButton from '../ui/PillButton';
 import { FormScrollView as ScrollView, FormKeyboardAvoidingView as KeyboardAvoidingView } from '../FormKeyboard';
 import { useMindResetSession } from '../../hooks/useMindResetSession';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -31,7 +32,7 @@ const QUICK_FIXES: Array<{ key: QuickFix; icon: keyof typeof Feather.glyphMap; t
 
 const RECORDING_OPTIONS = { ...RecordingPresets.LOW_QUALITY, directory: 'cache' as const };
 
-export default function MindQuickFixes() {
+export default function MindQuickFixes({ rings = false }: { rings?: boolean }) {
   const [selected, setSelected] = useState<TimedQuickFix | null>(null);
   const openFix = useCallback(async (key: QuickFix) => {
     if (key === 'text-mate') {
@@ -48,14 +49,14 @@ export default function MindQuickFixes() {
   }, []);
 
   return (
-    <View className="gap-sm">
+    <View className={rings ? 'gap-sm rounded-[24px] bg-surface p-[20px]' : 'gap-sm'}>
       <View className="gap-xs">
         <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Four free quick fixes</Text>
         <Text className="font-body text-muted-text text-[14px] leading-[18px]">Small ways to make room for what you need.</Text>
       </View>
       <View className="gap-sm">
         {QUICK_FIXES.map((item) => (
-          <Pressable key={item.key} onPress={() => void openFix(item.key)} accessibilityRole="button" accessibilityLabel={`${item.title}. ${item.detail}`} className="min-h-[68px] flex-row items-center gap-md rounded-button border border-border bg-card px-md py-sm active:opacity-75">
+          <Pressable key={item.key} onPress={() => void openFix(item.key)} accessibilityRole="button" accessibilityLabel={`${item.title}. ${item.detail}`} className={rings ? 'min-h-[68px] flex-row items-center gap-md border-t border-track py-[12px] active:opacity-75' : 'min-h-[68px] flex-row items-center gap-md rounded-button border border-border bg-card px-md py-sm active:opacity-75'}>
             <View className="h-[38px] w-[38px] rounded-full bg-lime items-center justify-center">
               <Feather name={item.icon} size={18} color={colors.dark} />
             </View>
@@ -67,12 +68,13 @@ export default function MindQuickFixes() {
           </Pressable>
         ))}
       </View>
-      {selected ? <QuickFixSession key={selected} kind={selected} onClose={() => setSelected(null)} /> : null}
+      {selected ? <QuickFixSession rings={rings} key={selected} kind={selected} onClose={() => setSelected(null)} /> : null}
     </View>
   );
 }
 
-function QuickFixSession({ kind, onClose }: { kind: TimedQuickFix; onClose: () => void }) {
+function QuickFixSession({ kind, onClose, rings = false }: { kind: TimedQuickFix; onClose: () => void; rings?: boolean }) {
+  const Button = rings ? PillButton : LimeButton;
   const resetSession = useMindResetSession();
   const { user } = useAuth();
   const journal = useJournalEntries(user?.id);
@@ -234,7 +236,7 @@ function QuickFixSession({ kind, onClose }: { kind: TimedQuickFix; onClose: () =
                 accessibilityRole="button"
                 accessibilityLabel={state === 'complete' ? 'Back to Mind' : 'Close quick fix'}
                 hitSlop={8}
-                className="h-[44px] w-[44px] items-center justify-center rounded-full border border-border"
+                className="h-[44px] w-[44px] items-center justify-center rounded-full border border-track bg-surface-raised"
               >
                 <Feather name={state === 'complete' ? 'arrow-left' : 'x'} size={20} color={colors.text} />
               </Pressable>
@@ -242,12 +244,12 @@ function QuickFixSession({ kind, onClose }: { kind: TimedQuickFix; onClose: () =
           </View>
           <ScrollView
             className="flex-1"
-            contentContainerClassName="flex-grow gap-lg px-lg py-lg"
+            contentContainerClassName={rings ? 'flex-grow gap-[16px] px-[20px] py-[20px]' : 'flex-grow gap-lg px-lg py-lg'}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
             showsVerticalScrollIndicator={false}
           >
-            <View className="flex-grow justify-center gap-lg">
+            <View className={rings ? 'flex-grow justify-center gap-[16px]' : 'flex-grow justify-center gap-lg'}>
                 <View className="gap-sm">
                   <Text className="font-heading text-white text-[32px] uppercase">{title}</Text>
                   {kind === 'voice' ? <Text className="font-body text-muted-text text-[14px]">Private, temporary recording. Maximum 60 seconds. Deleted when session ends.</Text> : null}
@@ -258,11 +260,11 @@ function QuickFixSession({ kind, onClose }: { kind: TimedQuickFix; onClose: () =
                   {kind === 'brain-dump' ? <Text className="font-body text-muted-text text-[14px]">Write without editing. Keep it in Journal or discard it.</Text> : null}
                 </View>
 
-                {state === 'ready' ? <LimeButton label={kind === 'voice' ? 'Start voice note' : 'Start 1-minute timer'} onPress={() => void start()} /> : null}
+                {state === 'ready' ? <Button label={kind === 'voice' ? 'Start voice note' : 'Start 1-minute timer'} onPress={() => void start()} /> : null}
                 {state === 'running' ? (
                   <View className="gap-lg">
                     <Text accessibilityLiveRegion="polite" className="font-heading text-lime text-[42px] text-center">{formatTime(secondsLeft)}</Text>
-                    {kind === 'brain-dump' ? <MultilineTextInput value={draft} onChangeText={setDraft} autoFocus placeholder="Let it out..." placeholderTextColor="rgba(255,255,255,0.6)" textAlignVertical="top" accessibilityLabel="Brain dump draft" className="min-h-[300px] rounded-button border border-border bg-card p-md font-body text-white text-[15px] leading-[22px]" /> : null}
+                    {kind === 'brain-dump' ? <MultilineTextInput value={draft} onChangeText={setDraft} autoFocus placeholder="Let it out..." placeholderTextColor="rgba(255,255,255,0.6)" textAlignVertical="top" accessibilityLabel="Brain dump draft" className="min-h-[300px] rounded-[20px] border border-track bg-surface p-md font-body text-white text-[15px] leading-[22px]" /> : null}
                     {kind === 'voice' ? <Text className="font-body text-muted-text text-center">Recording stays on this device and will be deleted when you finish.</Text> : null}
                     {kind === 'body-reset' ? <Text className="font-body text-white text-[17px] leading-[26px]">{RESET_STEPS[1].instruction}</Text> : null}
                     <Pressable onPress={() => kind === 'voice' ? void finishVoice('Recording stopped and temporary audio was deleted.') : setState('complete')} accessibilityRole="button" accessibilityLabel="Finish quick fix now" className="min-h-[44px] items-center justify-center"><Text className="font-heading-bold text-lime uppercase">Finish now</Text></Pressable>
@@ -274,11 +276,11 @@ function QuickFixSession({ kind, onClose }: { kind: TimedQuickFix; onClose: () =
                     {kind === 'brain-dump' ? (
                       <>
                         <Text className="font-body text-white text-[14px] leading-[21px]">Keep this draft in your Journal, or discard it.</Text>
-                        <MultilineTextInput value={draft} onChangeText={setDraft} placeholder="Your draft" placeholderTextColor="rgba(255,255,255,0.6)" textAlignVertical="top" accessibilityLabel="Brain dump draft to keep or discard" className="min-h-[240px] rounded-button border border-border bg-card p-md font-body text-white text-[15px] leading-[22px]" />
-                        {user ? <LimeButton label="Keep in Journal" loading={saving} disabled={!draft.trim()} onPress={() => void keepDraft()} /> : <LimeButton label="Log in to keep in Journal" onPress={onClose} />}
+                        <MultilineTextInput value={draft} onChangeText={setDraft} placeholder="Your draft" placeholderTextColor="rgba(255,255,255,0.6)" textAlignVertical="top" accessibilityLabel="Brain dump draft to keep or discard" className="min-h-[240px] rounded-[20px] border border-track bg-surface p-md font-body text-white text-[15px] leading-[22px]" />
+                        {user ? <Button label="Keep in Journal" loadingLabel="Saving…" loading={saving} disabled={!draft.trim()} onPress={() => void keepDraft()} /> : <Button label="Log in to keep in Journal" onPress={onClose} />}
                         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Discard brain dump" className="min-h-[44px] items-center justify-center"><Text className="font-heading-bold text-muted-text uppercase">Discard</Text></Pressable>
                       </>
-                    ) : <LimeButton label="Done" onPress={onClose} />}
+                    ) : <Button label="Done" onPress={onClose} />}
                   </View>
                 ) : null}
                 <InlineFormError message={error} />
