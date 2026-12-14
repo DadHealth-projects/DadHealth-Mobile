@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import LimeButton from '../LimeButton';
+import PillButton from '../ui/PillButton';
+import SectionLabel from '../ui/SectionLabel';
 import { colors } from '../../theme';
 
 /**
@@ -43,23 +44,24 @@ export default function FirstRunTour({ visible, onFinish, onShow, onDismiss }: {
     <Modal visible={visible} animationType="fade" statusBarTranslucent onRequestClose={() => onFinish(false)} onShow={onShow} onDismiss={onDismiss}>
       <SafeAreaProvider>
         <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.dark }}>
-          <View className="flex-row justify-end px-lg pt-sm">
-            <Pressable onPress={() => onFinish(false)} accessibilityRole="button" accessibilityLabel="Skip the introduction" className="min-h-[44px] justify-center">
-              <Text className="font-heading-bold text-muted-text text-[13px] uppercase">Skip</Text>
+          <View className="flex-row items-center justify-between px-[20px] pt-sm">
+            <Text className="font-heading text-white text-[24px] uppercase"><Text className="text-lime">Dad</Text> Health</Text>
+            <Pressable onPress={() => onFinish(false)} accessibilityRole="button" accessibilityLabel="Skip the introduction" className="min-h-[44px] justify-center px-xs">
+              <Text className="font-heading-bold text-subtle text-[13px] tracking-[1.5px] uppercase">Skip</Text>
             </Pressable>
           </View>
-          <ScrollView contentContainerClassName="px-lg pt-lg pb-lg gap-md">
-            <Text className="font-heading-semibold text-lime text-[13px] tracking-label uppercase">{step.eyebrow}</Text>
-            <Text accessibilityRole="header" className="font-heading text-white text-[42px] leading-[44px] uppercase">{step.title}</Text>
-            <Text className="font-body text-muted-text text-[16px] leading-[24px]">{step.body}</Text>
+          <ScrollView contentContainerClassName="flex-grow justify-center px-[20px] py-lg gap-md">
+            <SectionLabel>{step.eyebrow}</SectionLabel>
+            <Text accessibilityRole="header" className="font-heading text-white text-[44px] leading-[46px] uppercase">{step.title}</Text>
+            <Text className="font-body text-subtle text-[17px] leading-[25px]">{step.body}</Text>
           </ScrollView>
-          <View className="px-lg pb-lg pt-sm">
-            <View className="flex-row gap-xs mb-lg" accessibilityLabel={`Step ${index + 1} of ${FIRST_RUN_TOUR_STEPS.length}`}>
+          <View className="gap-lg px-[20px] pb-lg pt-sm">
+            <View className="flex-row gap-xs" accessibilityLabel={`Step ${index + 1} of ${FIRST_RUN_TOUR_STEPS.length}`}>
               {FIRST_RUN_TOUR_STEPS.map((item, i) => (
-                <View key={item.title} className={`h-[6px] flex-1 rounded-full ${i <= index ? 'bg-lime' : 'bg-border'}`} />
+                <View key={item.title} className={`h-[6px] flex-1 rounded-full ${i <= index ? 'bg-lime' : 'bg-track'}`} />
               ))}
             </View>
-            <LimeButton
+            <PillButton
               label={last ? 'Start my check-in' : 'Next'}
               onPress={() => (last ? onFinish(true) : setIndex(index + 1))}
             />

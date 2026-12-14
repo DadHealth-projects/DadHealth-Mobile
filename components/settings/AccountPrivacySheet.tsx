@@ -1,9 +1,11 @@
+import ButtonLoadingLine from '../ui/ButtonLoadingLine';
 import { FormScrollView as ScrollView, FormKeyboardAvoidingView as KeyboardAvoidingView } from '../FormKeyboard';
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, findNodeHandle, AppState, Keyboard, Platform, Linking, Modal, ScrollView as NativeScrollView, Pressable, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
-import LimeButton from '../LimeButton';
+import PillButton from '../ui/PillButton';
+import SheetHeader from '../ui/SheetHeader';
 import InlineFormError from '../InlineFormError';
 import { colors } from '../../theme';
 import { useAccountPrivacy } from '../../hooks/useAccountPrivacy';
@@ -102,7 +104,7 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
     }
   }
   const deleting = kind === 'delete';
-  const body = 'font-body text-white text-[14px] leading-[21px]';
+  const body = 'font-body text-subtle text-[15px] leading-[22px]';
   return <Modal visible={Boolean(kind)} transparent animationType="slide" onRequestClose={verificationOpen ? closeVerification : onClose}>
     <KeyboardAvoidingView
       className="flex-1 justify-end"
@@ -115,23 +117,22 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
         importantForAccessibility={verificationOpen ? "no-hide-descendants" : "auto"}
         edges={['bottom']}
         style={deleting ? { height: '85%', flexShrink: 1, minHeight: 0 } : { maxHeight: '85%', flexShrink: 1, minHeight: 0 }}
-        className="rounded-t-[28px] bg-dark px-lg pt-lg"
+        className="rounded-t-[28px] border-t border-track bg-surface px-[20px] pt-lg"
       >
-        <View className="flex-row justify-between items-center gap-md pb-md">
-          <Text className="font-heading-bold text-white text-[24px] flex-1">{deleting ? 'Delete your account?' : 'Export your data'}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"><Feather name="x" size={20} color={colors.text} /></Pressable>
+        <View className="pb-md">
+          <SheetHeader title={deleting ? 'Delete your account?' : 'Export your data'} onClose={onClose} />
         </View>
         <ScrollView
           ref={scroll}
           style={deleting ? { flex: 1, minHeight: 0 } : { flexShrink: 1, minHeight: 0 }}
-          contentContainerClassName="gap-lg pb-md"
+          contentContainerClassName="gap-md pb-md"
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         >
           <Text className={body}>{deleting
             ? 'This permanently removes your profile, check-ins, Journal, activity history, scores, plans and uploaded photos. Your community content will be removed; empty placeholders may remain to preserve other dads’ replies.\n\nDeleting your account does not cancel a paid subscription. Cancel it separately to stop future charges.\n\nThis cannot be undone.'
             : 'We’ll email a copy of your saved check-ins, Journal, activity history and other account information to:'}</Text>
-          {!deleting && (request.destination || user?.email_confirmed_at && user.email) ? <Text className={body}>{request.destination ?? user?.email}</Text> : null}
+          {!deleting && (request.destination || user?.email_confirmed_at && user.email) ? <Text selectable className="font-body-semibold text-white text-[15px] leading-[22px]">{request.destination ?? user?.email}</Text> : null}
           <Text className={body}>{deleting
             ? 'Any shared calendar you own and its events will be removed. If you are an invited parent, your association will be removed.'
             : 'This file contains personal information. Keep it somewhere safe. Photos are listed in a manifest; image files and unsynced device-only drafts are not included.'}</Text>
@@ -147,24 +148,24 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
               void Linking.openURL(provider === 'apple'
               ? 'https://apps.apple.com/account/subscriptions' : provider === 'google'
                 ? 'https://play.google.com/store/account/subscriptions' : 'https://apps.apple.com/account/subscriptions'); }}>
-            <Text className={body}>{provider === 'apple' ? 'Manage Apple subscriptions' : provider === 'google' ? 'Manage Google Play subscriptions' : 'Manage web membership'}</Text>
+            <Text className="font-body-semibold text-lime text-[15px] leading-[22px]">{provider === 'apple' ? 'Manage Apple subscriptions' : provider === 'google' ? 'Manage Google Play subscriptions' : 'Manage web membership'}</Text>
           </Pressable>)}
         <View className="gap-md pt-md pb-md">
           {(!request.status || request.status.state === 'reconfirmation_required') && !request.confirmation && user?.app_metadata.provider === 'email' ? <TextInput
             ref={passwordInput}
             onFocus={() => { passwordFocused.current = true; revealPassword(); }}
             onBlur={() => { passwordFocused.current = false; }}
-            accessibilityLabel="Current password" placeholder="Current password" placeholderTextColor={colors.text}
+            accessibilityLabel="Current password" placeholder="Current password" placeholderTextColor={colors.textSecondary}
             secureTextEntry autoCapitalize="none" autoCorrect={false} value={password} onChangeText={setPassword}
             returnKeyType="done"
             blurOnSubmit
             onSubmitEditing={() => Keyboard.dismiss()}
-            className="min-h-[48px] rounded-xl border border-border px-md font-body text-white text-[16px]" /> : null}
+            className="min-h-[52px] rounded-[16px] border border-track bg-surface-raised px-md font-body text-white text-[16px]" /> : null}
 
 {request.status || visibleRequestError || visibleIdentityError ? (
   <View className="gap-sm">
     {request.status ? (
-      <Text accessibilityLiveRegion="polite" className={body}>
+      <Text accessibilityLiveRegion="polite" className="font-body text-white text-[15px] leading-[22px]">
         {privacyStatusMessage(request.status)}
       </Text>
     ) : null}
@@ -179,22 +180,24 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
   </View>
 ) : null}
           {!deleting && request.status && ['sent_for_delivery','delivery_failed','failed','cancelled'].includes(request.status.state)
-            ? <LimeButton label="Request another export" onPress={() => void request.newExport()} /> : null}
+            ? <PillButton variant="secondary" label="Request another export" onPress={() => void request.newExport()} /> : null}
           {!request.status || request.status.state === 'reconfirmation_required' ? (
-            request.confirmation ? <LimeButton label={deleting ? 'Delete my account' : 'Email my data'} disabled={request.busy} onPress={() => void (deleting ? request.submit() : submitExport())} />
-              : <LimeButton
-  label={confirming ? 'Confirming…' : 'Confirm my identity'}
+            request.confirmation ? (deleting
+              ? <DestructiveButton label="Delete my account" loading={request.busy} disabled={request.busy} onPress={() => void request.submit()} />
+              : <PillButton label="Email my data" loadingLabel="Requesting export…" loading={request.busy} disabled={request.busy} onPress={() => void submitExport()} />)
+              : <PillButton
+  label="Confirm my identity" loadingLabel="Confirming…" loading={confirming}
   disabled={request.busy || confirming}
   onPress={() => void confirmIdentity()}
 />
           ) : null}
           {!deleting && notice?.flow === flow && notice.action === 'submit' ? <InlineFormError message={notice.message} /> : null}
           {!deleting && (
-            <View className="overflow-hidden rounded-xl border border-border">
+            <View style={{ borderCurve: 'continuous' }} className="overflow-hidden rounded-[20px] bg-surface-raised">
               {!request.confirmation && (
                 <Pressable
                   accessibilityRole="button"
-                  className="min-h-[48px] flex-row items-center gap-3 px-md py-3"
+                  className="min-h-[52px] flex-row items-center gap-3 px-md py-3 active:opacity-75"
                   ref={verifyButton}
                   onPress={() => {
                     if (!owner) return;
@@ -202,32 +205,32 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
                     setVerificationFlow(flow);
                   }}
                 >
-                  <Feather name="mail" size={18} color={colors.text} />
+                  <Feather name="mail" size={18} color={colors.lime} />
                   <Text className="flex-1 font-body text-[14px] leading-[20px] text-white">
                     Verify account email
                   </Text>
-                  <Feather name="chevron-right" size={18} color={colors.text} />
+                  <Feather name="chevron-right" size={18} color={colors.textSecondary} />
                 </Pressable>
               )}
 
               <Pressable
                 accessibilityRole="link"
-                className="min-h-[48px] flex-row items-center gap-3 px-md py-3"
+                className={`min-h-[52px] flex-row items-center gap-3 px-md py-3 active:opacity-75 ${request.confirmation ? '' : 'border-t border-track'}`}
                 onPress={() =>
                   void Linking.openURL(
                     'https://www.dadhealth.co.uk/privacy-request'
                   )
                 }
               >
-                <Feather name="help-circle" size={18} color={colors.text} />
+                <Feather name="help-circle" size={18} color={colors.lime} />
                 <Text className="flex-1 font-body text-[14px] leading-[20px] text-white">
                   Contact privacy support
                 </Text>
-                <Feather name="external-link" size={16} color={colors.text} />
+                <Feather name="external-link" size={16} color={colors.textSecondary} />
               </Pressable>
             </View>
           )}
-          <Pressable onPress={onClose} accessibilityRole="button" className="min-h-[48px] items-center justify-center"><Text className={body}>{request.status ? 'Close' : deleting ? 'Keep my account' : 'Cancel'}</Text></Pressable>
+          <Pressable onPress={onClose} accessibilityRole="button" className="min-h-[48px] items-center justify-center active:opacity-70"><Text className="font-heading-bold text-white text-[15px] tracking-[2px] uppercase">{request.status ? 'Close' : deleting ? 'Keep my account' : 'Cancel'}</Text></Pressable>
         </View>
         </ScrollView>
       </SafeAreaView>
@@ -309,13 +312,13 @@ function ExportEmailVerification({ owner, onBack }: { owner: string; onBack(): v
       if (alive.current && !request.signal.aborted) setSending(false);
     }
   }
-  const body = 'font-body text-white text-[14px] leading-[21px]';
+  const body = 'font-body text-subtle text-[15px] leading-[22px]';
 
   return <View className="absolute inset-0 bg-black/75 justify-center px-lg py-xl"
     accessibilityViewIsModal importantForAccessibility="yes" onAccessibilityEscape={onBack}>
-    <View className="rounded-[28px] bg-dark p-lg" style={{ maxHeight: '100%' }}>
+    <View className="rounded-[28px] border border-track bg-surface p-[20px]" style={{ maxHeight: '100%', borderCurve: 'continuous' }}>
       <NativeScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-md" bounces={false}>
-        <Text ref={heading} accessibilityRole="header" className="font-heading-bold text-white text-[24px]"
+        <Text ref={heading} accessibilityRole="header" className="font-heading text-white text-[28px] leading-[31px] uppercase"
           onLayout={() => {
             const node = findNodeHandle(heading.current);
             if (node) AccessibilityInfo.setAccessibilityFocus(node);
@@ -328,10 +331,10 @@ function ExportEmailVerification({ owner, onBack }: { owner: string; onBack(): v
           <Text className={body}>Open the link, then return to Dad Health.</Text>
           {checkFailed ? <Text className={body}>We couldn’t check your email verification. Return to export and confirm your identity.</Text> : null}
           {acceptedEmail ? <View accessibilityLiveRegion="polite"><Text className={body}>Check your inbox</Text><Text className={body}>{acceptedEmail}</Text></View>
-            : <LimeButton label="Send verification email" disabled={checking || !account || sending} onPress={() => void send()} />}
+            : <PillButton label="Send verification email" disabled={checking || !account || sending} onPress={() => void send()} />}
           <InlineFormError message={error?.message ?? null} />
         </>}
-        <Pressable accessibilityRole="button" onPress={onBack} className="min-h-[48px] items-center justify-center"><Text className={body}>Back to export</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={onBack} className="min-h-[48px] items-center justify-center active:opacity-70"><Text className="font-heading-bold text-white text-[15px] tracking-[2px] uppercase">Back to export</Text></Pressable>
       </NativeScrollView>
     </View>
   </View>;
@@ -441,17 +444,27 @@ export function AccountPrivacyRecovery() {
   );
   return <Modal visible={visible} transparent animationType="slide" onRequestClose={() => void closeRecovery()}>
     <View className="flex-1 justify-end bg-black/75">
-      <SafeAreaView edges={['bottom']} className="rounded-t-[28px] bg-dark p-lg gap-lg">
-        <Text className="font-heading-bold text-white text-[24px]">Account deletion</Text>
-        <Text className="font-body text-white text-[16px]">{error ? 'We couldn’t check your deletion status. It will be checked when you return to the app.' : privacyStatusMessage(status)}</Text>
+      <SafeAreaView edges={['bottom']} className="rounded-t-[28px] border-t border-track bg-surface px-[20px] pt-lg pb-md gap-md">
+        <Text accessibilityRole="header" className="font-heading text-white text-[32px] leading-[35px] uppercase">Account deletion</Text>
+        <Text className="font-body text-white text-[16px] leading-[23px]">{error ? 'We couldn’t check your deletion status. It will be checked when you return to the app.' : privacyStatusMessage(status)}</Text>
         {!status?.cleanupCompleted ? (
-          <Text className="font-body text-white text-[14px]">
+          <Text className="font-body text-subtle text-[15px] leading-[22px]">
             Contact privacy support if your request needs attention.
           </Text>
         ) : null}
         <InlineFormError message={dismissError} />
-        <LimeButton label="Close" disabled={closing} onPress={() => void closeRecovery()} />
+        <PillButton variant="secondary" label="Close" loading={closing} onPress={() => void closeRecovery()} />
       </SafeAreaView>
     </View>
   </Modal>;
+}
+
+/** Final, irreversible confirmation: danger-tinted so it never reads as the primary lime action. */
+function DestructiveButton({ label, disabled, loading = false, onPress }: { label: string; disabled?: boolean; loading?: boolean; onPress(): void }) {
+  return <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={loading ? 'Submitting request' : label}
+    accessibilityState={{ disabled: Boolean(disabled || loading), busy: loading }} style={{ opacity: disabled && !loading ? 0.55 : 1 }}
+    className="min-h-[48px] items-center justify-center rounded-full border border-danger bg-danger-tint px-lg py-[12px] active:opacity-85">
+    <Text className="text-center font-heading-bold text-danger text-[15px] tracking-[2px] uppercase">{loading ? 'Submitting request…' : label}</Text>
+    {loading ? <ButtonLoadingLine color={colors.danger} /> : null}
+  </Pressable>;
 }
