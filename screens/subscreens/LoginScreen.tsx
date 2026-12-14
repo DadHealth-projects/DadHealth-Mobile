@@ -1,3 +1,4 @@
+import ButtonLoadingLine from '../../components/ui/ButtonLoadingLine';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -8,7 +9,6 @@ import {
 
   Keyboard,
   Platform,
-  ActivityIndicator,
   ScrollView,
   KeyboardAvoidingView,
 } from 'react-native';
@@ -57,18 +57,16 @@ function AuthProviderButton({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      className="flex-row items-center justify-center gap-sm bg-muted/40 border border-border rounded-button px-lg py-md active:opacity-70 disabled:opacity-60"
+      accessibilityRole="button"
+      accessibilityState={{ disabled, busy: loading }}
+      className="flex-row items-center justify-center bg-surface border border-track rounded-[20px] active:opacity-70 disabled:opacity-60"
+      style={{ minHeight: 56, paddingHorizontal: 20, paddingVertical: 16, gap: 12 }}
     >
-      {loading ? (
-        <ActivityIndicator size="small" color={colors.text} />
-      ) : (
-        <>
-          {icon}
-          <Text className="font-heading-semibold text-white text-[14px] tracking-[0.5px] uppercase">
-            {label}
-          </Text>
-        </>
-      )}
+      {icon}
+      <Text className="font-heading-semibold text-white uppercase" style={{ flexShrink: 1, fontSize: 14, lineHeight: 20, textAlign: 'center', letterSpacing: 0.5 }}>
+        {loading ? 'Signing in…' : label}
+      </Text>
+      {loading ? <ButtonLoadingLine color="#FFFFFF" /> : null}
     </Pressable>
   );
 }
@@ -400,7 +398,7 @@ export default function LoginScreen() {
           automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
           style={{ flex: 1 }}
           showsVerticalScrollIndicator={false}
-          contentContainerClassName="grow justify-center px-lg py-xl"
+          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 24 }}
         >
           {/* Close (X) — dismisses the modal, returning to where it was opened. */}
           <View className="flex-row justify-end mb-lg">
@@ -414,24 +412,24 @@ export default function LoginScreen() {
               accessibilityRole="button"
               accessibilityLabel="Close login"
               hitSlop={8}
-              className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center"
+              className="h-[44px] w-[44px] rounded-full bg-surface-raised border border-track items-center justify-center"
             >
               <Feather name="x" size={20} color={colors.text} />
             </Pressable>
           </View>
 
           {/* Header */}
-          <View className="mb-xl">
-            <View className="flex-row items-center gap-sm mb-sm">
-              <View className="h-[18px] w-[4px] rounded-full bg-lime" />
+          <View style={{ marginBottom: 28, gap: 10 }}>
+            <View style={{ gap: 10 }}>
+              <Text className="font-heading-bold text-lime uppercase" style={{ fontSize: 13, lineHeight: 20, letterSpacing: 2 }}>Dad Health</Text>
 
-              <Text className="font-heading-semibold text-muted-text text-[13px] tracking-label uppercase">
+              <Text className="font-heading-bold text-white uppercase" style={{ fontSize: 32, lineHeight: 38 }}>
                 {isCreatingAccount ? 'Create Account' : 'Welcome Back'}
               </Text>
             </View>
 
 
-            <Text className="font-body text-muted-text text-[15px] leading-[24px] mt-md">
+            <Text className="font-body text-muted-text" style={{ fontSize: 15, lineHeight: 23 }}>
               {isCreatingAccount
                 ? 'Create your account and start your health journey.'
                 : 'Continue your health journey.'}
@@ -481,7 +479,7 @@ export default function LoginScreen() {
           {/* Name - registration only */}
           {isCreatingAccount && (
             <>
-              <Text className="font-heading-semibold text-muted-text text-[12px] tracking-label uppercase mb-sm">
+              <Text className="font-heading-semibold text-lime uppercase" style={{ fontSize: 12, lineHeight: 18, letterSpacing: 1.5, marginBottom: 10 }}>
                 Full Name
               </Text>
               <TextInput
@@ -492,13 +490,14 @@ export default function LoginScreen() {
                 autoCapitalize="words"
                 textContentType="name"
                 editable={!busy}
-                className="bg-muted/40 border border-border rounded-button px-md py-md text-white text-[16px] font-body focus:border-lime mb-md"
+                className="bg-surface border border-track rounded-[20px] text-white font-body focus:border-lime"
+              style={{ minHeight: 58, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, marginBottom: 20 }}
               />
             </>
           )}
 
           {/* Email */}
-          <Text className="font-heading-semibold text-muted-text text-[12px] tracking-label uppercase mb-sm">
+          <Text className="font-heading-semibold text-lime uppercase" style={{ fontSize: 12, lineHeight: 18, letterSpacing: 1.5, marginBottom: 10 }}>
             Email
           </Text>
 
@@ -523,7 +522,8 @@ export default function LoginScreen() {
               if (validateEmail()) passwordInputRef.current?.focus();
             }}
             editable={!busy}
-            className="bg-muted/40 border border-border rounded-button px-md py-md text-white text-[16px] font-body focus:border-lime mb-md"
+            className="bg-surface border border-track rounded-[20px] text-white font-body focus:border-lime"
+              style={{ minHeight: 58, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, marginBottom: 20 }}
           />
 
           {emailError && (
@@ -536,11 +536,11 @@ export default function LoginScreen() {
           )}
 
           {/* Password */}
-          <Text className="font-heading-semibold text-muted-text text-[12px] tracking-label uppercase mb-sm">
+          <Text className="font-heading-semibold text-lime uppercase" style={{ fontSize: 12, lineHeight: 18, letterSpacing: 1.5, marginBottom: 10 }}>
             {isCreatingAccount ? 'Create Password' : 'Password'}
           </Text>
 
-          <View className="flex-row items-center bg-muted/40 border border-border rounded-button">
+          <View className="flex-row items-center bg-surface border border-track rounded-[20px]" style={{ minHeight: 58, paddingRight: 6 }}>
             <TextInput
               ref={passwordInputRef}
               value={password}
@@ -561,14 +561,14 @@ export default function LoginScreen() {
               returnKeyType="done"
               onSubmitEditing={() => { Keyboard.dismiss(); handleSubmit(); }}
               editable={!busy}
-              className="flex-1 px-md py-md text-white text-[16px] font-body"
+              className="flex-1 text-white font-body" style={{ minWidth: 0, minHeight: 56, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16 }}
             />
             <Pressable
               onPress={() => setShowPassword(previous => !previous)}
               disabled={busy}
               accessibilityRole="button"
               accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-              className="h-[44px] w-[48px] items-center justify-center"
+              className="h-[44px] w-[44px] rounded-full bg-surface-raised items-center justify-center"
             >
               <Feather
                 name={showPassword ? 'eye-off' : 'eye'}
@@ -578,11 +578,7 @@ export default function LoginScreen() {
             </Pressable>
           </View>
 
-          {isCreatingAccount && (
-            <Text className="font-body text-muted-text text-[12px] leading-[18px] mt-sm">
-              Use at least 15 characters. A long, unique passphrase works well.
-            </Text>
-          )}
+
 
           <Pressable
             onPress={handleResendVerification}
@@ -613,13 +609,13 @@ export default function LoginScreen() {
 
           {/* Error / info */}
           {error && (
-            <Text className="font-body text-[#F87171] text-[14px] leading-[20px] mt-md">
+            <Text accessibilityLiveRegion="polite" accessibilityRole="alert" className="font-body text-[#F87171]" style={{ fontSize: 14, lineHeight: 22, marginTop: 12 }}>
               {error}
             </Text>
           )}
 
           {!error && info && (
-            <Text className="font-body text-lime text-[14px] leading-[20px] mt-md">
+            <Text accessibilityLiveRegion="polite" className="font-body text-lime" style={{ fontSize: 14, lineHeight: 22, marginTop: 12 }}>
               {info}
             </Text>
           )}
@@ -628,15 +624,15 @@ export default function LoginScreen() {
           <Pressable
             onPress={handleSubmit}
             disabled={busy}
-            className="bg-lime rounded-button px-lg py-md items-center justify-center mt-xl active:bg-lime-hover active:opacity-90 disabled:opacity-60"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: busy, busy: loading === 'in' || loading === 'signup' }}
+            className="bg-lime rounded-[20px] items-center justify-center active:bg-lime-hover active:opacity-90 disabled:opacity-60"
+              style={{ minHeight: 58, paddingHorizontal: 20, paddingVertical: 16, marginTop: 24 }}
           >
-            {(loading === 'in' || loading === 'signup') ? (
-              <ActivityIndicator size="small" color={colors.dark} />
-            ) : (
-              <Text className="font-heading-bold text-dark text-[15px] tracking-[1px] uppercase">
-                {isCreatingAccount ? 'Create Account' : 'Sign In'}
-              </Text>
-            )}
+            <Text className="font-heading-bold text-dark text-[15px] tracking-[1px] uppercase text-center">
+        {loading === 'signup' ? 'Creating account…' : loading === 'in' ? 'Signing in…' : isCreatingAccount ? 'Create Account' : 'Sign In'}
+      </Text>
+            {loading === 'in' || loading === 'signup' ? <ButtonLoadingLine color="#101010" /> : null}
           </Pressable>
 
           {/* Switch authentication mode */}

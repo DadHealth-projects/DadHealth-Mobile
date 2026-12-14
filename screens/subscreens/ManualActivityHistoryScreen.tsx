@@ -5,7 +5,7 @@ import { Feather } from '@expo/vector-icons';
 import { useNavigation, useRoute, type NavigationProp, type RouteProp } from '@react-navigation/native';
 
 import AppTopBar from '../../components/AppTopBar';
-import LimeButton from '../../components/LimeButton';
+import PillButton from '../../components/ui/PillButton';
 import ProLockedPreview from '../../components/ProLockedPreview';
 import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
 import { useAuth } from '../../contexts/AuthContext';
@@ -35,7 +35,7 @@ function ActivityTrendChart({ values, labels, locked = false }: { values: number
         return (
           <View key={`${label}-${index}`} className="flex-row items-center gap-sm" accessible={!locked} accessibilityLabel={locked ? undefined : `Week starting ${label}: ${value} manual activity points`}>
             <Text className="w-[48px] font-body text-muted-text text-[14px]">{label}</Text>
-            <View className="h-[14px] flex-1 overflow-hidden rounded-full bg-muted">
+            <View className="h-[14px] flex-1 overflow-hidden rounded-full bg-track">
               {!locked && value > 0 ? <View className="h-full rounded-full bg-lime" style={{ width: `${value / maximum * 100}%` }} /> : null}
             </View>
             <Text className="w-[48px] text-right font-body-semibold text-white text-[14px]">{locked ? '—' : `${Math.round(value)} pts`}</Text>
@@ -184,7 +184,7 @@ export default function ManualActivityHistoryScreen() {
     <SafeAreaView edges={['top']} className="flex-1 bg-dark">
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerClassName="px-lg pt-lg pb-xl gap-lg"
+        contentContainerClassName="px-[20px] pt-md pb-xl gap-[20px]"
         refreshControl={user ? (
           <RefreshControl
             refreshing={refreshing}
@@ -193,14 +193,14 @@ export default function ManualActivityHistoryScreen() {
           />
         ) : undefined}
       >
-        <AppTopBar leftAccessory={<Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-border items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
+        <AppTopBar actionVariant="rings" leftAccessory={<Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
         <View className="gap-xs">
           <Text className="font-heading text-white text-[34px] uppercase">{pillar} activity</Text>
           <Text className="font-body text-muted-text text-[14px]">Your manual logs are available on Free and Pro.</Text>
         </View>
 
         {trendsAccess === true ? (
-          <View className="gap-md border-b border-border pb-lg">
+          <View style={{ padding: 20, rowGap: 16 }} className="rounded-[24px] bg-surface">
             <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Manual activity trend · Pro</Text>
             {trendLoading && !trendLoaded ? (
               <View className="gap-md">
@@ -227,26 +227,26 @@ export default function ManualActivityHistoryScreen() {
             <ActivityTrendChart values={[]} labels={['W1', 'W2', 'W3', 'W4']} locked />
           </ProLockedPreview>
         ) : user ? (
-          <View className="gap-sm border-b border-border pb-lg">
+          <View className="gap-sm rounded-[24px] bg-surface p-[20px]">
             <SkeletonBlock width="55%" height={14} />
             <SkeletonBlock height={90} />
           </View>
         ) : (
-          <View className="gap-sm border-b border-border pb-lg">
+          <View className="gap-sm rounded-[24px] bg-surface p-[20px]">
             <Text className="font-body text-muted-text text-[14px]">Sign in to see your saved activity history and Pro trend preview.</Text>
-            <LimeButton label="Log in" onPress={() => navigation.navigate('Login')} />
+            <PillButton label="Log in" onPress={() => navigation.navigate('Login')} />
           </View>
         )}
 
         <View className="gap-md">
           <View className="flex-row items-center justify-between">
             <Text className="font-heading-bold text-white text-[16px] uppercase">Logged activities</Text>
-            <Pressable onPress={() => navigation.navigate('ManualActivityLog', { pillar })} accessibilityRole="button" className="min-h-[40px] flex-row items-center gap-xs px-sm active:opacity-70"><Feather name="plus" size={15} color={colors.lime} /><Text className="font-heading-bold text-lime text-[10px] uppercase">Log activity</Text></Pressable>
+            <Pressable onPress={() => navigation.navigate('ManualActivityLog', { pillar })} accessibilityRole="button" className="min-h-[44px] flex-row items-center gap-xs rounded-full bg-surface-raised px-md active:opacity-70"><Feather name="plus" size={15} color={colors.lime} /><Text className="font-heading-bold text-lime text-[13px] uppercase">Log activity</Text></Pressable>
           </View>
           {loading && !loaded ? (
             <View className="gap-md">
               {[0, 1, 2].map(index => (
-                <View key={index} className="gap-xs border-b border-border py-sm">
+                <View key={index} style={{ padding: 16, rowGap: 8 }} className="rounded-[24px] bg-surface">
                   <SkeletonBlock width="65%" height={16} />
                   <SkeletonBlock width="40%" height={14} />
                 </View>
@@ -257,22 +257,22 @@ export default function ManualActivityHistoryScreen() {
             <Text className="font-body text-muted-text text-[14px]">{error}</Text>
           ) : null}
           {loaded && !activities.length ? (
-            <Text className="font-body text-muted-text text-[14px]">No manual activities logged yet.</Text>
+            <View style={{ padding: 20 }} className="rounded-[24px] bg-surface"><Text className="font-body text-subtle text-[14px] text-center">No manual activities logged yet.</Text></View>
           ) : null}
           {activities.map((activity) => {
             const minimum = pillar === 'mind' ? 5 : 15;
             const underMinimum = activity.duration_minutes != null && activity.duration_minutes < minimum;
             return (
-              <View key={activity.id} className="gap-xs border-b border-border py-sm">
+              <View key={activity.id} style={{ padding: 16, rowGap: 8 }} className="rounded-[24px] bg-surface">
                 <View className="flex-row items-start justify-between gap-sm">
-                  <Text className="flex-1 font-heading-bold text-white text-[14px] uppercase">{manualActivityLabel(activity)}</Text>
+                  <Text className="flex-1 font-heading-bold text-white text-[14px] leading-[20px] uppercase">{manualActivityLabel(activity)}</Text>
                   <Text className="font-body text-muted-text text-[12px]">{activity.activity_date}</Text>
                 </View>
                 <Text className="font-body text-muted-text text-[14px]">
                   {[activity.duration_minutes != null ? `${activity.duration_minutes} min` : null, activity.intensity, activity.pillar === 'bond' ? activity.contact_day ? 'Contact day' : 'Non-contact' : null].filter(Boolean).join(' · ')}
                 </Text>
                 {underMinimum ? <Text className="font-body text-muted-text text-[14px] leading-[20px]">Saved to history · below score minimum</Text> : null}
-                {activity.notes ? <Text className="font-body text-muted-text text-[14px] leading-[18px]">{activity.notes}</Text> : null}
+                {activity.notes ? <Text className="font-body text-subtle text-[14px] leading-[21px]">{activity.notes}</Text> : null}
               </View>
             );
           })}
