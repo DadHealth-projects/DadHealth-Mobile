@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Image, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { useNavigation, type NavigationProp } from "@react-navigation/native";
+import { useNavigation, useRoute, type RouteProp, type NavigationProp } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import AppTopBar from "../../components/AppTopBar";
@@ -36,7 +36,10 @@ export default function CookTogetherScreen() {
   const { user } = useAuth();
   const { isOffline, showOfflineAction } = useNetworkStatus();
   const { refresh: refreshDashboard } = useDashboard(user?.id);
-  const recipeData = useCookTogetherRecipes(user?.id);
+  const route = useRoute<RouteProp<AppStackParamList, "CookTogether">>();
+  const weeklyOnly = route.params?.weeklyOnly === true;
+  const recipeId = route.params?.recipeId;
+  const recipeData = useCookTogetherRecipes(user?.id, weeklyOnly);
   const [active, setActive] = useState<CookTogetherRecipe | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const openingLock = useRef(false);
@@ -60,10 +63,10 @@ export default function CookTogetherScreen() {
   } | null>(null);
 
   useEffect(() => {
-    if (!completion) return;
+    if (!completion || weeklyOnly) return;
     const timer = setTimeout(() => setCompletion(null), 30_000);
     return () => clearTimeout(timer);
-  }, [completion]);
+  }, [completion, weeklyOnly]);
 
   const chooseDifficulty = (value: "all" | "easy" | "medium") => {
     recipeData.setFilters((current) => ({ ...current, difficulty: value }));
@@ -96,12 +99,216 @@ export default function CookTogetherScreen() {
     }
   };
 
+  useEffect(() => {
+    if (!weeklyOnly || !recipeId || !user?.id) return;
+    if (isOffline) {
+      setMessage("You're offline. Connect to the internet to open this recipe.");
+      return;
+    }
+    void openRecipe(recipeId);
+  }, [weeklyOnly, recipeId, user?.id, isOffline]);
+
+  const closeRecipe = () => {
+    if (weeklyOnly) {
+      navigation.goBack();
+      return;
+    }
+    setActive(null);
+  };
+
   const difficultyLabel = DIFFICULTIES.find(
     (item) => item.value === recipeData.filters.difficulty,
   )?.label;
   const timeLabel = TIMES.find(
     (item) => item.value === recipeData.filters.maxMins,
   )?.label;
+
+  const recipeDetail = (
+    <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-dark">
+          <ScrollView contentContainerClassName="px-lg py-lg gap-xl">
+            <View className="flex-row items-center justify-between">
+              <Text className="font-heading-bold text-lime text-[11px] uppercase">
+                Step by step
+              </Text>
+              <Pressable
+                onPress={closeRecipe}
+                className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center"
+              >
+                <Feather name="x" size={20} color={colors.text} />
+              </Pressable>
+            </View>
+            <View>
+              <Text className="font-heading-bold text-white uppercase" style={{ fontSize: 28, lineHeight: 35 }}>
+                {active?.title}
+              </Text>
+              <Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22, marginTop: 8 }}>
+                {active?.prep_mins} minutes · {active?.ingredients.length} ingredients · Kid friendly
+              </Text>
+            </View>
+            <View>
+              <Text className="font-heading-bold text-lime text-[11px] uppercase mb-md">
+                Ingredients
+              </Text>
+              {active?.ingredients.length ? (
+                active.ingredients.map((ingredient) => (
+                  <Text
+                    key={ingredient}
+                    className="rounded-[12px] bg-surface font-body text-white" style={{ paddingHorizontal: 14, paddingVertical: 12, marginBottom: 8, fontSize: 14, lineHeight: 22 }}
+                  >
+                    {ingredient}
+                  </Text>
+                ))
+              ) : (
+                <Text className="font-body text-muted-text">
+                  Ingredients coming soon.
+                </Text>
+              )}
+            </View>
+            <View style={{ gap: 16 }}>
+              {active?.steps.length ? (
+                active.steps.map((step, index) => (
+                  <View
+                    key={`${step.instruction}-${index}`}
+                    className="rounded-[20px] bg-surface" style={{ padding: 18, gap: 8 }}
+                  >
+                    <Text className="font-heading-bold text-lime text-[11px] uppercase">
+                      Step {index + 1}
+                    </Text>
+                    {step.title ? (
+                      <Text className="font-heading-bold text-white uppercase" style={{ fontSize: 16, lineHeight: 22 }}>
+                        {step.title}
+                      </Text>
+                    ) : null}
+                    <Text className="font-body text-white" style={{ fontSize: 14, lineHeight: 23 }}>
+                      {step.instruction}
+                    </Text>
+                    {step.kid_instruction ? (
+                      <View className="rounded-[14px] bg-lime/10 border border-lime/20" style={{ padding: 14, marginTop: 6 }}>
+                        <Text className="font-body text-white text-[14px]">
+                          <Text className="font-heading-bold text-lime uppercase">
+                            Kid job:{" "}
+                          </Text>
+                          {step.kid_instruction}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                ))
+              ) : (
+                <Text className="font-body text-muted-text">
+                  Steps coming soon.
+                </Text>
+              )}
+            </View>
+            <ScreenErrorNotice message={message} />
+            {active ? (
+              <LimeButton
+                label={
+                  recipeData.completedIds.has(active.id)
+                    ? "Cook again"
+                    : "Complete & log Bond time"
+                }
+                loading={recipeData.busyId === active.id}
+                loadingLabel="Saving…"
+                onPress={() => {
+                  const recipe = active;
+                  if (!recipe) return;
+                  if (isOffline) { showOfflineAction("cook_together"); return; }
+                  void recipeData.complete(recipe).then((result) => {
+                    setMessage(result.error);
+                    if (!result.error) {
+                      setCompletion({ title: recipe.title, activeMinutes: recipe.prep_mins });
+                      setActive(null);
+                      void refreshDashboard();
+                    }
+                  });
+                }}
+              />
+            ) : null}
+          </ScrollView>
+        </SafeAreaView>
+  );
+
+  if (weeklyOnly) {
+    if (active) return recipeDetail;
+
+    return (
+      <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-dark">
+        <ScrollView contentContainerClassName="px-lg py-lg gap-xl">
+          <View className="flex-row items-center justify-between">
+            <Text className="font-heading-bold text-lime text-[11px] uppercase">
+              This week's recipe
+            </Text>
+            <Pressable
+              onPress={closeRecipe}
+              accessibilityRole="button"
+              accessibilityLabel="Close recipe"
+              className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center"
+            >
+              <Feather name="x" size={20} color={colors.text} />
+            </Pressable>
+          </View>
+          {completion ? (
+          <View
+            accessibilityLiveRegion="polite"
+            className="flex-row items-start rounded-[24px] border border-lime/25 bg-surface" style={{ padding: 18, gap: 14 }}
+          >
+            <Feather name="check-circle" size={20} color={colors.lime} />
+            <View className="flex-1" style={{ minWidth: 0, gap: 6 }}>
+              <Text className="font-heading-bold text-lime text-[13px] uppercase">
+                Recipe complete
+              </Text>
+              <Text className="font-body text-white" style={{ fontSize: 14, lineHeight: 22, marginTop: 4 }}>
+                {completion.title} was logged as {completion.activeMinutes} minutes of Bond time.
+              </Text>
+              {recipeData.bondScore != null ? (
+                <Text className="font-heading-bold text-white text-[12px] uppercase mt-sm">
+                  Your Bond score is now {recipeData.bondScore}.
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+          <View style={{ gap: 16 }}>
+            {!completion && !active ? (
+              openingId || (recipeId && !message) ? (
+                <View style={{ gap: 24 }}>
+                  <View className="h-[32px] w-3/4 rounded-lg bg-white/5" />
+                  <View className="h-[16px] w-1/2 rounded-lg bg-white/5" />
+                  <View style={{ gap: 8 }}>
+                    <View className="h-[14px] w-1/4 rounded-lg bg-white/5" />
+                    {[0, 1, 2].map((item) => (
+                      <View
+                        key={item}
+                        className="h-[48px] rounded-[12px] bg-white/5"
+                      />
+                    ))}
+                  </View>
+                  {[0, 1].map((item) => (
+                    <View
+                      key={item}
+                      className="h-[120px] rounded-[20px] bg-white/5"
+                    />
+                  ))}
+                </View>
+              ) : (
+                <Text className="font-body text-white">
+                  {message ?? route.params?.unavailableMessage ??
+                    "No recipe is scheduled for this week."}
+                </Text>
+              )
+            ) : null}
+            {recipeId && message && !openingId && !active && !isOffline ? (
+              <LimeButton
+                label="Try again"
+                onPress={() => void openRecipe(recipeId)}
+              />
+            ) : null}
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView edges={["top"]} className="flex-1 bg-dark">
@@ -155,6 +362,7 @@ export default function CookTogetherScreen() {
             </View>
           </View>
         ) : null}
+
         <View className="flex-row" style={{ gap: 12 }}>
           <Filter
             label="Difficulty"
@@ -293,110 +501,9 @@ export default function CookTogetherScreen() {
         visible={Boolean(active)}
         animationType="slide"
         presentationStyle="pageSheet"
-        onRequestClose={() => setActive(null)}
+        onRequestClose={closeRecipe}
       >
-        <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-dark">
-          <ScrollView contentContainerClassName="px-lg py-lg gap-xl">
-            <View className="flex-row items-center justify-between">
-              <Text className="font-heading-bold text-lime text-[11px] uppercase">
-                Step by step
-              </Text>
-              <Pressable
-                onPress={() => setActive(null)}
-                className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center"
-              >
-                <Feather name="x" size={20} color={colors.text} />
-              </Pressable>
-            </View>
-            <View>
-              <Text className="font-heading-bold text-white uppercase" style={{ fontSize: 28, lineHeight: 35 }}>
-                {active?.title}
-              </Text>
-              <Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22, marginTop: 8 }}>
-                {active?.prep_mins} minutes · {active?.ingredients.length} ingredients · Kid friendly
-              </Text>
-            </View>
-            <View>
-              <Text className="font-heading-bold text-lime text-[11px] uppercase mb-md">
-                Ingredients
-              </Text>
-              {active?.ingredients.length ? (
-                active.ingredients.map((ingredient) => (
-                  <Text
-                    key={ingredient}
-                    className="rounded-[12px] bg-surface font-body text-white" style={{ paddingHorizontal: 14, paddingVertical: 12, marginBottom: 8, fontSize: 14, lineHeight: 22 }}
-                  >
-                    {ingredient}
-                  </Text>
-                ))
-              ) : (
-                <Text className="font-body text-muted-text">
-                  Ingredients coming soon.
-                </Text>
-              )}
-            </View>
-            <View style={{ gap: 16 }}>
-              {active?.steps.length ? (
-                active.steps.map((step, index) => (
-                  <View
-                    key={`${step.instruction}-${index}`}
-                    className="rounded-[20px] bg-surface" style={{ padding: 18, gap: 8 }}
-                  >
-                    <Text className="font-heading-bold text-lime text-[11px] uppercase">
-                      Step {index + 1}
-                    </Text>
-                    {step.title ? (
-                      <Text className="font-heading-bold text-white uppercase" style={{ fontSize: 16, lineHeight: 22 }}>
-                        {step.title}
-                      </Text>
-                    ) : null}
-                    <Text className="font-body text-white" style={{ fontSize: 14, lineHeight: 23 }}>
-                      {step.instruction}
-                    </Text>
-                    {step.kid_instruction ? (
-                      <View className="rounded-[14px] bg-lime/10 border border-lime/20" style={{ padding: 14, marginTop: 6 }}>
-                        <Text className="font-body text-white text-[14px]">
-                          <Text className="font-heading-bold text-lime uppercase">
-                            Kid job:{" "}
-                          </Text>
-                          {step.kid_instruction}
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                ))
-              ) : (
-                <Text className="font-body text-muted-text">
-                  Steps coming soon.
-                </Text>
-              )}
-            </View>
-            {active ? (
-              <LimeButton
-                label={
-                  recipeData.completedIds.has(active.id)
-                    ? "Cook again"
-                    : "Complete & log Bond time"
-                }
-                loading={recipeData.busyId === active.id}
-                loadingLabel="Saving…"
-                onPress={() => {
-                  const recipe = active;
-                  if (!recipe) return;
-                  if (isOffline) { showOfflineAction("cook_together"); return; }
-                  void recipeData.complete(recipe).then((result) => {
-                    setMessage(result.error);
-                    if (!result.error) {
-                      setCompletion({ title: recipe.title, activeMinutes: recipe.prep_mins });
-                      setActive(null);
-                      void refreshDashboard();
-                    }
-                  });
-                }}
-              />
-            ) : null}
-          </ScrollView>
-        </SafeAreaView>
+        {recipeDetail}
       </Modal>
     </SafeAreaView>
   );
