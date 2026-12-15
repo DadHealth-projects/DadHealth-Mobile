@@ -657,7 +657,13 @@ useEffect(() => {
         : recipeAssignmentKnown && !weeklyRecipeError && !recipeLoading
           ? 'No recipe is scheduled for this week.'
           : 'Explore recipes to cook together with your kids.',
-      onPress: () => navigation.navigate('CookTogether'),
+      onPress: () => navigation.navigate('CookTogether', {
+        weeklyOnly: true,
+        recipeId: weeklyRecipe?.id,
+        unavailableMessage: recipeLoading
+          ? "This week's recipe is still loading. Please try again shortly."
+          : weeklyRecipeError ?? "No recipe is scheduled for this week.",
+      }),
     },
     {
       key: 'bond',

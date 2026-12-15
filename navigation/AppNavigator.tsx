@@ -58,7 +58,11 @@ export type AppStackParamList = {
   TherapistDirectory: undefined;
   DadDaysSearch: undefined;
   MilestoneTracker: undefined;
-  CookTogether: undefined;
+  CookTogether: {
+    weeklyOnly: true;
+    recipeId?: string;
+    unavailableMessage?: string;
+  } | undefined;
   SharedCalendar: { token?: string; notificationOperation?: string } | undefined;
   CreateCommunityPost: { circleId?: string } | undefined;
   CommunityPostThread: { postId: string; notificationOperation?: string };
