@@ -9,6 +9,6 @@ writeFileSync(sourceUrl, encodeWav(synthesizeBell()));
 // Read back through the same strict format check used for any source file.
 const source = decodeWav(readFileSync(sourceUrl));
 if (source.length <= 0 || source.length >= RATE * 10) throw new Error('Cue must fit inside 10 seconds');
-// Native timeline: 0, 60, ... 300. The final bell plays after visual completion; the
-// remaining silence keeps the 310 s end used by playback's missed-end fallback.
+// Chimes follow guidance step transitions on the native audio timeline.
+// Retain the existing track length and playback end fallback.
 writeFileSync(new URL('mind-reset-provisional.wav', directory), encodeWav(buildTrack(processCue(source))));

@@ -3,7 +3,28 @@
 
 export const RATE = 16000;
 export const TRACK_SECONDS = 310; // playback's missed-end fallback ends the session at 310 s
-export const CUE_SECONDS = [0, 60, 120, 180, 240, 300]; // minute chimes; 300 marks completion
+// Use the same guidance logic as the mobile screen.
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+
+const guidance = {};
+vm.runInNewContext(
+  ts.transpileModule(
+    readFileSync(new URL('../lib/mindReset.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS } }
+  ).outputText,
+  { exports: guidance }
+);
+
+export const CUE_SECONDS = Array.from(
+  { length: guidance.MIND_RESET_DURATION_SECONDS },
+  (_, second) => second
+).filter(second => {
+  const step = guidance.getMindResetStepIndex(second);
+  return step !== null &&
+    step !== guidance.getMindResetStepIndex(second - 1);
+});
 
 const F0 = 392; // G4
 const PARTIALS = [ // [frequency ratio, relative amplitude, decay time constant (s)]
