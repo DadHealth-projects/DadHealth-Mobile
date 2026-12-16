@@ -112,23 +112,33 @@ test('saved sound off loads independently and storage failure is not reported as
  await store.load('a');await store.load('b');assert.equal(store.get('a'),false);assert.equal(store.get('b'),true);
  await assert.rejects(store.set('a',true));
 });
-test('original bell plays once at each minute (0-300 s) with silence elsewhere in a 310 s track',async()=>{
+test('original bell plays only at guidance transitions with silence elsewhere',async()=>{
  const bell=await import('../scripts/mindResetBell.mjs');
  const wav=readFileSync(new URL('../assets/audio/mind-reset-provisional.wav',import.meta.url));
  const source=readFileSync(new URL('../assets/audio/mind-reset-bell-source.wav',import.meta.url));
  const rate=wav.readUInt32LE(24),total=(wav.length-44)/2,length=(source.length-44)/2;
  assert.equal(rate,16000);assert.equal(total/rate,310);
  assert.ok(length/rate>=3.5 && length/rate<=4.5,'single soft bell, about four seconds');
- assert.deepEqual(bell.CUE_SECONDS,[0,60,120,180,240,300]);
- const cue=wav.subarray(44,44+length*2);
+ assert.deepEqual(bell.CUE_SECONDS,[60,108,156,204,252]);
+ const expectedTransitions=[];
+ for(let second=0;second<300;second++){
+  const step=getMindResetStepIndex(second);
+  if(step!==null && step!==getMindResetStepIndex(second-1)){
+   expectedTransitions.push(second);
+  }
+ }
+ assert.deepEqual(bell.CUE_SECONDS,expectedTransitions);
+ const firstCue=bell.CUE_SECONDS[0]*rate;
+ const cue=wav.subarray(44+firstCue*2,44+(firstCue+length)*2);
+ assert.ok(cue.some(value=>value!==0),'chime must be audible');
  const cueStarts=new Set(bell.CUE_SECONDS.map(second=>second*rate));
  for(const start of cueStarts) assert.deepEqual(wav.subarray(44+start*2,44+(start+length)*2),cue,`bell at ${start/rate}s`);
- // Everything outside the six bells is silent: no chimes between minutes and nothing after the completion bell.
+ // Everything outside the five guidance cues is silent.
  for(let i=0;i<total;i++){
   const inCue=[...cueStarts].some(start=>i>=start&&i<start+length);
   if(!inCue) assert.equal(wav.readInt16LE(44+i*2),0,`silence at ${(i/rate).toFixed(3)}s`);
  }
- assert.ok(300*rate+length<total,'completion bell finishes inside the track');
+ assert.ok(bell.CUE_SECONDS.at(-1)*rate+length<=300*rate,'all chimes finish before completion');
 });
 
 test('bell assets are reproducible from the original in-repo synthesis, with fades and clipping headroom',async()=>{
