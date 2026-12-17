@@ -44,7 +44,7 @@ test('Health Connect uses the approved aggregation and sync cadence', async () =
   // Client blocker 2 and 4: steps in 15-minute slices re-bucketed into account days; actual
   // exercise-session intervals (overlaps merged) instead of a device-day duration total.
   assert.match(integration, /aggregateGroupByDuration\(\{\s*recordType: 'Steps'[\s\S]*?timeRangeSlicer: \{ duration: 'MINUTES', length: 15 \}/);
-  assert.match(integration, /readAllRecords\(healthConnect, 'ExerciseSession'/);
+  assert.match(integration, /readAllRecords\(\s*healthConnect,\s*'ExerciseSession'/);
   assert.match(integration, /scoringWorkoutMinutes\(intervals, calendar, window\.startMs, endMs\)/);
   assert.match(integration, /return syncHealthConnect\(userId, 30\)/);
   // Routine syncs re-read 7 days; once a day the window widens to 30 for older corrections (client blocker 3).
