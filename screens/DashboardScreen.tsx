@@ -179,7 +179,7 @@ export function DashboardScreenContent({
   const notificationOperation = (route.params as {notificationOperation?:string}|undefined)?.notificationOperation;
   const { requestMoment } = useUpgradeMomentManager();
   const { data, loading, error: dashboardError, syncError, checkingIn, refresh, saveCheckIn } = useDashboard(user.id);
-  // Shares the owner/generation-keyed cache with Body and Daily Health; no native sync is started here.
+  // Shares the owner/generation-keyed health cache with Body and Daily Health.
   const dailyHealth = useDailyHealthBreakdown(user.id);
   const bottomClearance = useTabBarClearance();
   const weeklyWorkoutState = useFitnessLibrary(user.id, activeSection === 'HOME', activeSection === 'HOME' && isFocused);
@@ -688,14 +688,14 @@ useEffect(() => {
         refreshCookTogether(),
         latestReport.refresh(),
         liveStreak.refresh(),
-        dailyHealth.refresh(true),
+        dailyHealth.syncAndRefresh(),
       ]);
       await refresh();
     } finally {
       refreshInFlight.current = false;
       setRefreshing(false);
     }
-  }, [dismissToast, refresh, refreshCookTogether, refreshWeeklyWorkout, latestReport.refresh, liveStreak.refresh, dailyHealth.refresh]);
+  }, [dismissToast, refresh, refreshCookTogether, refreshWeeklyWorkout, latestReport.refresh, liveStreak.refresh, dailyHealth.syncAndRefresh]);
 
   const openPillar = useCallback((pillar: 'mind' | 'body' | 'bond') => {
     navigation.navigate('Tabs', { screen: pillar === 'mind' ? 'Mind' : pillar === 'body' ? 'Fit' : 'Bond' });
@@ -732,7 +732,7 @@ useEffect(() => {
           contentContainerClassName="px-[20px] pt-md gap-[16px]"
           contentContainerStyle={{ paddingBottom: bottomClearance }}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} tintColor={colors.lime} colors={[colors.lime]} progressBackgroundColor={colors.dark} progressViewOffset={64} />
+            <RefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} tintColor={colors.lime} />
           }
         >
           <AppTopBar showNotifications
@@ -743,7 +743,7 @@ useEffect(() => {
             onSelectSection={onSelectSection}
           />
           <GlobalErrorToastReporter message={dashboardError && !data && !isOffline ? "We couldn't bring in today's check-in, score and plan. Try again in a moment." : null} />
-          <GlobalErrorToastReporter message={syncError} />
+          <GlobalErrorToastReporter message={syncError ?? dailyHealth.syncError} />
 
           {!data ? (
             <TodayScoreRings

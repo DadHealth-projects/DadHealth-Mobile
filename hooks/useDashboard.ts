@@ -19,6 +19,7 @@ import { loadNativeSubscriptionStatus, rememberSubscriptionStatus, beginSubscrip
 import { getCurrentWeekDayKeys, toLocalDateKey } from '../lib/dashboard.utils';
 import { buildBodyWeekSeries } from '../lib/bodyActivityWeek';
 import { refreshAfterInFlight } from '../lib/refreshAfterInFlight';
+import { subscribeHealthDataChanges } from '../lib/healthDataChanges';
 import {
   clearDashboardFreshness,
   dashboardReadGeneration,
@@ -901,6 +902,11 @@ export function useDashboard(userId: string | undefined) {
       void refreshDashboardForUser(userId);
     }
   }), [userId]);
+
+  useEffect(() => subscribeHealthDataChanges(changedOwner => {
+    if (!userId || changedOwner !== userId || isOffline) return;
+    void refreshDashboardForUser(userId).catch(() => undefined);
+  }), [isOffline, userId]);
 
   // Never hand a screen another account's cached rows.
   const snapshotData = snapshot.userId === userId ? snapshot.data : null;
