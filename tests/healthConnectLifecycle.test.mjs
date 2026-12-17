@@ -77,6 +77,11 @@ function harness({ revoked = false, fails = false, partial = false, changes = []
     'react-native': { Platform: { OS: 'android' }, NativeModules: {}, TurboModuleRegistry: { get: () => ({}) } },
     'react-native-health-connect': native,
     './healthSyncCore': core,
+    './importedWorkouts': (() => {
+      const exports = {};
+      vm.runInNewContext(compile('importedWorkouts.ts'), { exports, Date });
+      return exports;
+    })(),
     './checkInCalendar': calendar,
     './healthTransport': { healthTransport: async () => ({ client, guard: core.createHealthSyncGuard('a', async () => h.session) }) },
     './supabase': { supabase: client },

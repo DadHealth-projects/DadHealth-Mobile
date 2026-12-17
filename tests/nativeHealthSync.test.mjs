@@ -89,6 +89,11 @@ function appleHarness({ steps = 'empty', workouts = [], sleep = [], timezone = '
       './healthDataChanges': { notifyHealthDataChanged() {} },
     './dashboardFreshness': { markDashboardStale: () => {} },
       './healthSyncCore': core,
+      './importedWorkouts': (() => {
+        const exports = {};
+        vm.runInNewContext(compile('lib/importedWorkouts.ts'), { exports, Date });
+        return exports;
+      })(),
       './checkInCalendar': calendar,
       './healthRefreshWindow': { nextRefreshDays: async () => 7, markRefreshCompleted: async () => {} },
       '@kingstinct/react-native-healthkit': healthKit,
@@ -180,7 +185,7 @@ test('wiring: logout/account switch invalidate syncs; hooks ignore stale results
   const hc = read('lib/healthConnect.ts');
   assert.doesNotMatch(hc, /RestingHeartRate|resting_hr/);
   assert.match(hc, /aggregateGroupByDuration\(\{\s*recordType: 'Steps'/);
-  assert.match(hc, /readAllRecords\(healthConnect, 'ExerciseSession'/);
+  assert.match(hc, /readAllRecords\(\s*healthConnect,\s*'ExerciseSession'/);
   assert.match(hc, /reconcileMetric\('active_mins', exercise, windowDays, true\)/, 'Health Connect confirms permission, so empty reads are genuine zeros');
   assert.match(hc, /await guard\.assertCurrent\(\);[\s\S]*?const \{ data, error \} = await healthClient\.rpc\('sync_native_health_daily_data'/);
   const screen = read('screens/subscreens/HealthPermissionsScreen.tsx');
