@@ -10,7 +10,7 @@ export default function AppleHealthManager() {
 
   const sync = useCallback(() => {
     if (!userId || !onboardingComplete) return;
-    void syncAppleHealthIfConnected(userId).catch(() => undefined);
+    void syncAppleHealthIfConnected(userId, { force: true }).catch(() => undefined);
   }, [onboardingComplete, userId]);
 
   useEffect(() => {

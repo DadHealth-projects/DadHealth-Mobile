@@ -10,7 +10,7 @@ export default function HealthConnectManager() {
 
   const sync = useCallback(() => {
     if (Platform.OS !== 'android' || !userId || !onboardingComplete) return;
-    void syncHealthConnectIfConnected(userId).catch(() => undefined);
+    void syncHealthConnectIfConnected(userId, { force: true }).catch(() => undefined);
   }, [onboardingComplete, userId]);
 
   useEffect(() => {
