@@ -293,10 +293,64 @@ export default function FitnessScreen({
             maxValue={4}
             height={72}
           />
-          {data && data.bodyWeekSeries.every((value) => value === 0) ? (
+          {data &&
+            data.bodyWeekSeries.every((value) => value === 0) &&
+            !fitnessSummary.importedWorkouts?.length ? (
             <Text className="font-body text-white text-[14px] leading-[20px] mt-sm">
               Your weekly activity will appear here as you complete workouts.
             </Text>
+          ) : null}
+
+          {hasUser && standalone &&
+            fitnessSummary.importedWorkouts &&
+            fitnessSummary.importedWorkouts.length > 0 ? (
+            <View className="gap-sm mt-md">
+              <Text className="font-heading-semibold text-subtle text-[13px]">
+                Imported workouts
+              </Text>
+
+              {fitnessSummary.importedWorkouts.map(workout => {
+                const started = new Date(workout.started_at);
+                const dateLabel = started.toLocaleDateString('en-GB', {
+                  timeZone: 'Europe/London',
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'short',
+                });
+                const timeLabel = started.toLocaleTimeString('en-GB', {
+                  timeZone: 'Europe/London',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                });
+                const durationLabel = workout.duration_seconds < 60
+                  ? `${workout.duration_seconds} sec`
+                  : `${Math.round(workout.duration_seconds / 60)} min`;
+
+                return (
+                  <View
+                    key={`${workout.provider}:${workout.native_record_id}`}
+                    className="rounded-[16px] bg-surface-raised px-[14px] py-[12px] gap-[4px]"
+                  >
+                    <View className="flex-row items-center justify-between gap-sm">
+                      <Text className="font-heading-semibold text-white text-[15px] flex-1">
+                        {workout.activity_type}
+                      </Text>
+                      <Text className="font-heading-semibold text-white text-[14px]">
+                        {durationLabel}
+                      </Text>
+                    </View>
+                    <Text className="font-body text-subtle text-[12px]">
+                      {dateLabel} · {timeLabel}
+                    </Text>
+                    <Text className="font-body text-subtle text-[12px]">
+                      {workout.provider === 'apple_health'
+                        ? 'Apple Health'
+                        : 'Health Connect'}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
           ) : null}
         </Section>
         </View>
