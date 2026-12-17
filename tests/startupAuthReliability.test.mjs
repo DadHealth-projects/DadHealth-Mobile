@@ -155,13 +155,13 @@ test('newest onboarding request wins and unmount invalidates pending reads', asy
 });
 
 test('Apple Health initial sync waits for idle and cleanup cancels it; foreground sync remains',()=>{
- let effect,idle,foreground,cancelled,removed=false,syncs=0;
+ let effect,idle,foreground,cancelled,removed=false,syncs=0,options=[];
  const mod=load('components/AppleHealthManager.tsx',{
  react:{useCallback:f=>f,useEffect:f=>effect=f},
  'react-native':{AppState:{addEventListener:(_e,f)=>{foreground=f;return {remove:()=>removed=true};}}},
  '../contexts/AuthContext':{useAuth:()=>({user:{id:'a'},onboardingComplete:true})},
- '../lib/appleHealth':{syncAppleHealthIfConnected:async()=>syncs++},
+ '../lib/appleHealth':{syncAppleHealthIfConnected:async(userId,opts)=>{assert.equal(userId,'a');options.push(opts);syncs++;}},
  },{requestIdleCallback:f=>{idle=f;return 7;},cancelIdleCallback:id=>cancelled=id});
  mod.default();const cleanup=effect();assert.equal(syncs,0);idle();assert.equal(syncs,1);
- foreground('active');assert.equal(syncs,2);cleanup();assert.equal(cancelled,7);assert.equal(removed,true);
+ foreground('active');assert.equal(syncs,2);assert.equal(options.length,2);assert.ok(options.every(o=>o?.force===true&&o.days===undefined));cleanup();assert.equal(cancelled,7);assert.equal(removed,true);
 });

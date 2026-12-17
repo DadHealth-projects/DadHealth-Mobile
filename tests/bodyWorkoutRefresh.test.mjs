@@ -38,13 +38,15 @@ test('Body shell keeps content mounted during refresh; first load still has skel
   assert.match(renderShell({ loading: true, preserveContentOnRefresh: true }), /initial-skeleton/);
 });
 
-test('other pillar screens keep existing behaviour until their batch is approved', () => {
-  assert.match(renderShell({ refreshing: true }), /initial-skeleton/);
+test('all pillar screens preserve content during refresh', () => {
+  assert.match(renderShell({ refreshing: true }), /retained-workout/);
+  assert.doesNotMatch(renderShell({ refreshing: true }), /initial-skeleton/);
+  assert.match(renderShell({ loading: true }), /initial-skeleton/);
 });
 
 test('optional Body summary refresh cannot replace an available dashboard', () => {
   const screen = read('screens/FitnessScreen.tsx');
-  const expression = screen.match(/<PillarScreen\s+loading=\{([^\n]+)\}/)[1];
+  const expression = screen.match(/<PillarScreen\s+(?:ringsActions\s+)?loading=\{([^\n]+)\}/)[1];
   const evaluate = (data, loading) => vm.runInNewContext(expression, { data, loading, standalone: true, summaryLoading: true });
   assert.equal(evaluate({}, false), false);
   assert.equal(evaluate({}, true), false);
