@@ -1,3 +1,9 @@
+import {
+  normaliseWorkout,
+  uniqueNativeWorkouts,
+  workoutActivityName,
+  type ImportedWorkout,
+} from './importedWorkouts';
 import { notifyHealthDataChanged } from './healthDataChanges';
 import {
   parseCheckInCalendar,
@@ -252,6 +258,7 @@ async function performHealthConnectSync(userId: string, days: number): Promise<H
   const windowDays = window.days;
   const startDate = new Date(window.startMs);
   const endDate = new Date(endMs);
+  const workoutDetails: ImportedWorkout[] = [];
   const notPermitted: ReadOutcome = { state: 'not_permitted' };
 
   let [steps, exercise, sleep] = await Promise.all([
@@ -259,7 +266,7 @@ async function performHealthConnectSync(userId: string, days: number): Promise<H
       ? readOutcome('steps', () => readScoringStepTotals(calendar, windowDays, endMs, (start, end) => queryStepSlices(healthConnect, start, end)))
       : Promise.resolve(notPermitted),
     granted.has('ExerciseSession')
-      ? readOutcome('exercise', () => queryExerciseIntervals(healthConnect, startDate, endDate).then((intervals) => scoringWorkoutMinutes(intervals, calendar, window.startMs, endMs)))
+      ? readOutcome('exercise', () => queryExerciseIntervals(healthConnect, startDate, endDate, workoutDetails).then((intervals) => scoringWorkoutMinutes(intervals, calendar, window.startMs, endMs)))
       : Promise.resolve(notPermitted),
     granted.has('SleepSession')
       ? readOutcome('sleep', () => querySleepIntervals(healthConnect, startDate, endDate).then((intervals) => scoringSleepHours(intervals.intervals, calendar, window.startMs, endMs, intervals.sessions)))
@@ -328,19 +335,40 @@ async function performHealthConnectSync(userId: string, days: number): Promise<H
   }
   if (error) throw error;
   await guard.assertCurrent();
-  markDashboardStale(userId);
-  notifyHealthDataChanged(userId);
-  if (failed || !hasSuccessfulRead || permissionsChanged) {
-    if (__DEV__) {
-      console.warn('[HealthConnect] Incomplete sync', {
-        steps: steps.state,
-        exercise: exercise.state,
-        sleep: sleep.state,
-        failed,
-        hasSuccessfulRead,
-        permissionsChanged,
-      });
+
+  try {
+    if (exercise.state === 'read' && workoutDetails.length > 0) {
+    const currentPermissions = getGrantedRecordTypes(
+      await healthConnect.getGrantedPermissions()
+    );
+    if (!currentPermissions.has('ExerciseSession')) {
+      throw new Error('health_read_incomplete');
     }
+      await guard.assertCurrent();
+
+      const records = uniqueNativeWorkouts(workoutDetails);
+
+      for (let offset = 0; offset < records.length; offset += 1000) {
+        await guard.assertCurrent();
+
+        const { error: workoutError } = await healthClient.rpc(
+          'sync_imported_workouts',
+          {
+            p_provider: 'health_connect',
+            p_connection_id: connection.id,
+            p_workouts: records.slice(offset, offset + 1000),
+          }
+        );
+
+        if (workoutError) throw workoutError;
+      }
+    }
+  } finally {
+    await guard.assertCurrent();
+    markDashboardStale(userId);
+    notifyHealthDataChanged(userId);
+  }
+  if (failed || !hasSuccessfulRead || permissionsChanged) {
     throw new Error('health_read_incomplete');
   }
   const counts = (data ?? {}) as { metrics_written?: number; sleep_written?: number; synced_at?: string | null };
@@ -379,16 +407,10 @@ async function accountCalendar(client: typeof supabase) {
   return calendar;
 }
 
-async function readOutcome(metric: string, read: () => Promise<Map<string, number>>): Promise<ReadOutcome> {
+async function readOutcome(_metric: string, read: () => Promise<Map<string, number>>): Promise<ReadOutcome> {
   try {
     return { state: 'read', values: await read() };
-  } catch (cause) {
-    if (__DEV__) {
-      console.warn('[HealthConnect] Metric read failed', {
-        metric,
-        errorType: cause instanceof Error ? cause.name : typeof cause,
-      });
-    }
+  } catch {
     return { state: 'failed' };
   }
 }
@@ -408,12 +430,39 @@ async function queryStepSlices(healthConnect: HealthConnectModule, startDate: Da
 }
 
 /** Actual exercise-session intervals; overlapping sessions from several apps count once. */
-async function queryExerciseIntervals(healthConnect: HealthConnectModule, startDate: Date, endDate: Date): Promise<Interval[]> {
-  const records = await readAllRecords(healthConnect, 'ExerciseSession', startDate, endDate);
+async function queryExerciseIntervals(
+  healthConnect: HealthConnectModule,
+  startDate: Date,
+  endDate: Date,
+  details?: ImportedWorkout[],
+): Promise<Interval[]> {
+  const records = await readAllRecords(
+    healthConnect, 'ExerciseSession', startDate, endDate
+  );
+
   return records.flatMap((record) => {
     const start = new Date(record.startTime).getTime();
     const end = new Date(record.endTime).getTime();
-    return Number.isFinite(start) && Number.isFinite(end) && end > start ? [[start, end] as Interval] : [];
+
+    if (!Number.isFinite(start) ||
+        !Number.isFinite(end) ||
+        end <= start) return [];
+
+    if (details) {
+      const detail = normaliseWorkout(
+        record.metadata?.id,
+        workoutActivityName(
+          'health_connect',
+          record.exerciseType,
+        ),
+        start,
+        end,
+        end - start,
+      );
+      if (detail) details.push(detail);
+    }
+
+    return [[start, end] as Interval];
   });
 }
 
@@ -495,6 +544,8 @@ async function readAllRecords(
   return records as Array<{
     startTime: string;
     endTime: string;
+    metadata?: { id?: string };
+    exerciseType?: number;
     stages?: Array<{ startTime: string; endTime: string; stage: number }>;
   }>;
 }

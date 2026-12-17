@@ -1,3 +1,9 @@
+import {
+  normaliseWorkout,
+  uniqueNativeWorkouts,
+  workoutActivityName,
+  type ImportedWorkout,
+} from './importedWorkouts';
 import { notifyHealthDataChanged } from './healthDataChanges';
 import {
   parseCheckInCalendar,
@@ -235,10 +241,11 @@ async function performAppleHealthSync(userId: string, days: number): Promise<App
   const windowDays = window.days;
   const startDate = new Date(window.startMs);
   const endDate = new Date(endMs);
+  const workoutDetails: ImportedWorkout[] = [];
 
   const [steps, workouts, sleep] = await Promise.all([
     readOutcome(() => readScoringStepTotals(calendar, windowDays, endMs, (start, end) => queryStepSlices(healthKit, start, end))),
-    readOutcome(() => queryWorkoutIntervals(healthKit, startDate, endDate).then((intervals) => scoringWorkoutMinutes(intervals, calendar, window.startMs, endMs))),
+    readOutcome(() => queryWorkoutIntervals(healthKit, startDate, endDate, workoutDetails).then((intervals) => scoringWorkoutMinutes(intervals, calendar, window.startMs, endMs))),
     readOutcome(() => querySleepIntervals(healthKit, startDate, endDate).then((intervals) => scoringSleepHours(intervals, calendar, window.startMs, endMs))),
   ]);
 
@@ -277,8 +284,33 @@ async function performAppleHealthSync(userId: string, days: number): Promise<App
   }
   if (error) throw error;
   await guard.assertCurrent();
-  markDashboardStale(userId);
-  notifyHealthDataChanged(userId);
+
+  try {
+    if (workouts.state === 'read' && workoutDetails.length > 0) {
+      await guard.assertCurrent();
+
+      const records = uniqueNativeWorkouts(workoutDetails);
+
+      for (let offset = 0; offset < records.length; offset += 1000) {
+        await guard.assertCurrent();
+
+        const { error: workoutError } = await healthClient.rpc(
+          'sync_imported_workouts',
+          {
+            p_provider: 'apple_health',
+            p_connection_id: connection.id,
+            p_workouts: records.slice(offset, offset + 1000),
+          }
+        );
+
+        if (workoutError) throw workoutError;
+      }
+    }
+  } finally {
+    await guard.assertCurrent();
+    markDashboardStale(userId);
+    notifyHealthDataChanged(userId);
+  }
   if (failed) throw new Error('health_read_incomplete');
   const counts = (data ?? {}) as { metrics_written?: number; sleep_written?: number; synced_at?: string | null };
   const syncedAt = counts.synced_at ?? null;
@@ -341,7 +373,12 @@ async function queryStepSlices(healthKit: HealthKitModule, startDate: Date, endD
 }
 
 /** Recorded workouts as [start, start + recorded duration]; HealthKit's duration excludes pauses. */
-async function queryWorkoutIntervals(healthKit: HealthKitModule, startDate: Date, endDate: Date): Promise<Interval[]> {
+async function queryWorkoutIntervals(
+  healthKit: HealthKitModule,
+  startDate: Date,
+  endDate: Date,
+  details?: ImportedWorkout[],
+): Promise<Interval[]> {
   const workouts = await healthKit.queryWorkoutSamples({
     limit: 0,
     ascending: true,
@@ -355,6 +392,20 @@ async function queryWorkoutIntervals(healthKit: HealthKitModule, startDate: Date
     const unit = String(workout.duration?.unit ?? 's');
     const seconds = unit === 'min' ? quantity * 60 : unit === 'hr' ? quantity * 3600 : quantity;
     const activeMs = Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1000, end - start) : end - start;
+    if (details) {
+      const detail = normaliseWorkout(
+        workout.uuid,
+        workoutActivityName(
+          'apple_health',
+          workout.workoutActivityType,
+        ),
+        start,
+        end,
+        activeMs,
+      );
+      if (detail) details.push(detail);
+    }
+
     return [[start, start + activeMs] as Interval];
   });
 }
