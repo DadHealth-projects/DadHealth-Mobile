@@ -1,5 +1,5 @@
 import React, { useCallback, useRef } from 'react';
-import { Alert, AppState, Platform, Text, View } from 'react-native';
+import { Alert, AppState, Platform, Pressable, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation, type NavigationProp } from '@react-navigation/native';
 
@@ -17,9 +17,9 @@ import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { colors } from '../../theme';
 
 const DATA_TYPES = [
-  ['activity', 'Steps', 'Daily step count'],
-  ['moon', 'Sleep', 'Recorded sleep duration'],
-  ['clock', 'Workouts', 'Recorded exercise duration'],
+  ['activity', 'Steps', 'Daily step count', 'steps_synced_at'],
+  ['moon', 'Sleep', 'Recorded sleep duration', 'sleep_synced_at'],
+  ['clock', 'Workouts', 'Recorded exercise duration', 'workouts_synced_at'],
 ] as const;
 
 export default function HealthPermissionsScreen() {
@@ -100,6 +100,29 @@ function HealthPermissionsContent() {
       actionRunning.current = false;
     }
   }, [health.sync]);
+
+  const managePermissions = useCallback(async () => {
+    if (!isAndroid) {
+      Alert.alert(
+        'Apple Health permissions',
+        'Open the Health app, tap your profile picture, then select Apps and Services > Dad Health to manage your permissions.',
+        [{ text: 'OK' }],
+      );
+      return;
+    }
+
+    try {
+      await healthConnect.openSettings();
+    } catch {
+      if (screenActive.current) {
+        Alert.alert(
+          'Health Connect permissions',
+          'Open Health Connect in your phone settings, then select App permissions > Dad Health.',
+          [{ text: 'OK' }],
+        );
+      }
+    }
+  }, [isAndroid, healthConnect.openSettings]);
 
   const disconnect = useCallback(async () => {
     if (actionRunning.current) return;
@@ -204,6 +227,28 @@ function HealthPermissionsContent() {
               />
             )}
 
+            {linked && health.capability === 'available' ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Manage permissions"
+                accessibilityHint={isAndroid
+                  ? 'Opens Health Connect settings'
+                  : 'Shows how to change Apple Health permissions'}
+                onPress={() => void managePermissions()}
+                disabled={health.saving}
+                className="min-h-[44px] flex-row items-center justify-center gap-[8px]"
+              >
+                <Text className="font-body-semibold text-lime text-[14px]">
+                  Manage permissions
+                </Text>
+                <Feather
+                  name={isAndroid ? 'external-link' : 'info'}
+                  size={14}
+                  color={colors.lime}
+                />
+              </Pressable>
+            ) : null}
+
             {!connected && health.capability !== 'available' ? (
               <Text className="font-body text-subtle text-[14px] leading-[20px]">
                 {isAndroid && health.capability === 'provider_update_required'
@@ -217,7 +262,7 @@ function HealthPermissionsContent() {
 
       <Surface>
         <SectionLabel>Health data</SectionLabel>
-        {DATA_TYPES.map(([icon, title, description], index) => (
+        {DATA_TYPES.map(([icon, title, description, timestampKey], index) => (
           <View
             key={title}
             className={`min-h-[64px] flex-row items-center gap-md py-[12px] ${index ? 'border-t border-track' : ''}`}
@@ -232,6 +277,15 @@ function HealthPermissionsContent() {
               <Text className="font-body text-subtle text-[14px] leading-[19px]">
                 {description}
               </Text>
+              {user && linked ? (
+                <Text className="font-body text-subtle text-[12px] leading-[17px]">
+                  {formatLastSync(
+                    health.integration?.[timestampKey] ?? null,
+                    'No update recorded',
+                    'Last updated: '
+                  )}
+                </Text>
+              ) : null}
             </View>
           </View>
         ))}
@@ -259,9 +313,13 @@ function HealthPermissionsContent() {
   );
 }
 
-function formatLastSync(value: string | null) {
-  if (!value) return 'Not yet synced';
+function formatLastSync(
+  value: string | null,
+  emptyLabel = 'Not yet synced',
+  prefix = ''
+) {
+  if (!value) return emptyLabel;
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return 'Not yet synced';
-  return `${date.toLocaleDateString()}, ${date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  if (!Number.isFinite(date.getTime())) return emptyLabel;
+  return `${prefix}${date.toLocaleDateString()}, ${date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 }
