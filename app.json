@@ -39,7 +39,9 @@
         "android.permission.USE_FINGERPRINT",
         "android.permission.health.READ_STEPS",
         "android.permission.health.READ_EXERCISE",
-        "android.permission.health.READ_SLEEP"
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_WEIGHT",
+        "android.permission.health.WRITE_WEIGHT"
       ]
     },
     "web": {
@@ -64,8 +66,8 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Dad Health reads your steps, workouts and sleep to update your Body and Progress data.",
-          "NSHealthUpdateUsageDescription": "Dad Health does not write data to Apple Health.",
+          "NSHealthShareUsageDescription": "Dad Health reads your steps, workouts, sleep and weight to update your Body and Progress data.",
+          "NSHealthUpdateUsageDescription": "Dad Health saves weight you log in the app to Apple Health and updates or removes those entries when you edit or delete them.",
           "background": false
         }
       ],
