@@ -38,13 +38,19 @@ import {
 import {
   createWeightLog,
   deleteWeightLog,
-  parseWeightKg,
   readLatestWeight,
   updateWeightLog,
   weightTimestampForDate,
   type WeightLog,
 } from '../../lib/weightLogs';
 import { supabase } from '../../lib/supabase';
+import { readWeightUnit } from '../../lib/weightPreferences';
+import {
+  formatWeight,
+  parseWeightInput,
+  weightInputFields,
+  type WeightUnit,
+} from '../../lib/weightUnits';
 import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { colors } from '../../theme';
 
@@ -79,6 +85,8 @@ function WeightForm({ userId }: { userId?: string }) {
     useState<WeightLog | null>(null);
   const [date, setDate] = useState('');
   const [weightText, setWeightText] = useState('');
+  const [poundsText, setPoundsText] = useState('');
+  const [unit, setUnit] = useState<WeightUnit | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -107,10 +115,11 @@ function WeightForm({ userId }: { userId?: string }) {
 
     void (async () => {
       try {
-        const [calendarResult, measurement] =
+        const [calendarResult, measurement, preference] =
           await Promise.all([
             supabase.rpc('get_scoring_calendar'),
             readLatestWeight(userId),
+            readWeightUnit(userId),
           ]);
 
         if (calendarResult.error) {
@@ -129,6 +138,7 @@ function WeightForm({ userId }: { userId?: string }) {
         if (!active) return;
 
         setCalendar(parsed);
+        setUnit(current => current ?? preference);
         setLatest(measurement);
         setNeedsReload(false);
         setDate(current => current || today);
@@ -152,7 +162,7 @@ function WeightForm({ userId }: { userId?: string }) {
     ? checkInDate(calendar, new Date(editing.logged_at))
     : null;
 
-  const ready = !!userId && !!calendar && !!today
+  const ready = !!userId && !!calendar && !!today && !!unit
     && !loading && !saving && !isOffline && !needsReload;
 
   const startEdit = () => {
@@ -165,8 +175,13 @@ function WeightForm({ userId }: { userId?: string }) {
 
     if (!entryDate) return;
 
+    if (!unit) return;
+
+    const fields = weightInputFields(latest.weight_kg, unit);
+
     setEditing(latest);
-    setWeightText(String(latest.weight_kg));
+    setWeightText(fields.weight);
+    setPoundsText(fields.pounds);
     setDate(entryDate);
     setPickerOpen(false);
     setError(null);
@@ -177,6 +192,7 @@ function WeightForm({ userId }: { userId?: string }) {
 
     setEditing(null);
     setWeightText('');
+    setPoundsText('');
     setDate(today ?? '');
     setPickerOpen(false);
     setError(null);
@@ -213,10 +229,24 @@ function WeightForm({ userId }: { userId?: string }) {
   const submit = async () => {
     if (!userId || !ready || !calendar || writeLock.current) return;
 
-    const weightKg = parseWeightKg(weightText);
+    if (!unit) return;
+
+    const originalFields = editing
+      ? weightInputFields(editing.weight_kg, unit)
+      : null;
+
+    const unchanged = originalFields !== null
+      && originalFields.weight === weightText
+      && originalFields.pounds === poundsText;
+
+    const weightKg = editing && unchanged
+      ? editing.weight_kg
+      : parseWeightInput(weightText, poundsText, unit);
 
     if (weightKg === null) {
-      setError('Enter a valid weight greater than zero.');
+      setError(unit === 'st'
+        ? 'Enter whole stones and pounds between 0 and 13.9, with a total greater than zero.'
+        : 'Enter a valid weight greater than zero.');
       return;
     }
 
@@ -348,7 +378,7 @@ function WeightForm({ userId }: { userId?: string }) {
               <SectionLabel>Latest weight</SectionLabel>
 
               <Text className="font-heading text-white text-[28px]">
-                {latest.weight_kg} kg
+                {unit ? formatWeight(latest.weight_kg, unit) : ''}
               </Text>
 
               <Text className="font-body text-subtle text-[14px]">
@@ -385,22 +415,44 @@ function WeightForm({ userId }: { userId?: string }) {
             </Surface>
           ) : null}
 
-          {calendar && today && date ? (
+          {calendar && today && date && unit ? (
             <Surface className="gap-lg">
               <View className="gap-sm">
-                <SectionLabel>Weight (kg)</SectionLabel>
+                <SectionLabel>
+                  {unit === 'st' ? 'Stone (st)' : `Weight (${unit})`}
+                </SectionLabel>
 
                 <TextInput
                   value={weightText}
                   editable={!fieldsDisabled}
                   onChangeText={setWeightText}
-                  keyboardType="decimal-pad"
-                  placeholder="e.g. 80.5"
+                  keyboardType={unit === 'st' ? 'number-pad' : 'decimal-pad'}
+                  placeholder={unit === 'st'
+                    ? 'e.g. 12'
+                    : unit === 'lb' ? 'e.g. 176.4' : 'e.g. 80.5'}
                   placeholderTextColor={colors.textDisabled}
-                  accessibilityLabel="Weight in kilograms"
+                  accessibilityLabel={unit === 'st'
+                    ? 'Stone'
+                    : unit === 'lb' ? 'Weight in pounds' : 'Weight in kilograms'}
                   className={`${fieldClass} font-heading text-white text-[24px]`}
                 />
               </View>
+
+              {unit === 'st' ? (
+                <View className="gap-sm">
+                  <SectionLabel>Pounds (lb)</SectionLabel>
+                  <TextInput
+                    value={poundsText}
+                    editable={!fieldsDisabled}
+                    onChangeText={setPoundsText}
+                    keyboardType="decimal-pad"
+                    placeholder="e.g. 8.4"
+                    placeholderTextColor={colors.textDisabled}
+                    accessibilityLabel="Additional pounds"
+                    className={`${fieldClass} font-heading text-white text-[24px]`}
+                  />
+                </View>
+              ) : null}
 
               <View className="gap-sm">
                 <SectionLabel>Date</SectionLabel>
@@ -459,6 +511,7 @@ function WeightForm({ userId }: { userId?: string }) {
                 if (editing) {
                   setEditing(null);
                   setWeightText('');
+                  setPoundsText('');
                   setDate(today ?? '');
                 }
                 setPickerOpen(false);
@@ -473,7 +526,8 @@ function WeightForm({ userId }: { userId?: string }) {
               : editing ? 'Save changes' : 'Save weight'}
             loadingLabel="Saving…"
             loading={saving}
-            disabled={!ready || !weightText.trim() || !date}
+            disabled={!ready || !weightText.trim() || !date
+              || (unit === 'st' && !poundsText.trim())}
             onPress={() => void submit()}
           />
 

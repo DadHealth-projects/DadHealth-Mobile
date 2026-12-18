@@ -32,6 +32,7 @@ import NotificationSettingsScreen from '../screens/subscreens/NotificationSettin
 import PrivacySecurityScreen from '../screens/subscreens/PrivacySecurityScreen';
 import TermsPrivacyScreen from '../screens/subscreens/TermsPrivacyScreen';
 import HealthPermissionsScreen from '../screens/subscreens/HealthPermissionsScreen';
+import WeightUnitScreen from '../screens/subscreens/WeightUnitScreen';
 import ProSubscriptionScreen from '../screens/subscreens/ProSubscriptionScreen';
 import WeeklyChallengeScreen from '../screens/subscreens/WeeklyChallengeScreen';
 import ManualActivityLogScreen from '../screens/subscreens/ManualActivityLogScreen';
@@ -74,6 +75,7 @@ export type AppStackParamList = {
   PrivacySecurity: undefined;
   TermsPrivacy: undefined;
   HealthPermissions: undefined;
+  WeightUnit: undefined;
   ProSubscription: { source: string; context?: string; feature?: string; notificationOperation?: string } | undefined;
   WeeklyChallenge: { challengeId: string };
   ManualActivityLog: { pillar: ManualActivityPillar };
@@ -223,6 +225,11 @@ export default function AppNavigator({
         <Stack.Screen
           name="HealthPermissions"
           component={HealthPermissionsScreen}
+          options={{ presentation: 'card', animation: 'slide_from_right', gestureEnabled: true }}
+        />
+      <Stack.Screen
+          name="WeightUnit"
+          component={WeightUnitScreen}
           options={{ presentation: 'card', animation: 'slide_from_right', gestureEnabled: true }}
         />
         <Stack.Screen
