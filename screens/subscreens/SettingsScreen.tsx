@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
-import { useNavigation, type NavigationProp } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, type NavigationProp } from '@react-navigation/native';
 
 import ListRow from '../../components/ui/ListRow';
 import SectionLabel from '../../components/ui/SectionLabel';
@@ -11,10 +11,35 @@ import { useAuth } from '../../contexts/AuthContext';
 import type { AppStackParamList } from '../../navigation/AppNavigator';
 import AccountPrivacySheet from '../../components/settings/AccountPrivacySheet';
 import type { PrivacyKind } from '../../lib/accountPrivacy';
+import { readWeightUnit } from '../../lib/weightPreferences';
+import type { WeightUnit } from '../../lib/weightUnits';
 
 export default function SettingsScreen() {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const { session, signOut } = useAuth();
+  const userId = session?.user.id;
+  const [preference, setPreference] = useState<{
+    owner: string;
+    unit: WeightUnit;
+  } | null>(null);
+
+  const weightUnit = preference?.owner === userId
+    ? preference?.unit : null;
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+
+    if (userId) {
+      void readWeightUnit(userId)
+        .then(unit => {
+          if (active) setPreference({ owner: userId, unit });
+        })
+        .catch(() => {});
+    }
+
+    return () => { active = false; };
+  }, [userId]));
+
   const [privacyKind, setPrivacyKind] = useState<PrivacyKind | null>(null);
 
   const confirmSignOut = useCallback(() => {
@@ -35,6 +60,15 @@ export default function SettingsScreen() {
         <ListRow divided icon="slash" title="Blocked accounts" onPress={() => navigation.navigate('BlockedAccounts')} />
         <ListRow divided icon="lock" title="Privacy & security" onPress={() => navigation.navigate('PrivacySecurity')} />
         <ListRow divided icon="heart" title="Health permissions" onPress={() => navigation.navigate('HealthPermissions')} />
+        {session ? (
+          <ListRow
+            divided
+            icon="sliders"
+            title="Weight unit"
+            value={weightUnit ?? undefined}
+            onPress={() => navigation.navigate('WeightUnit')}
+          />
+        ) : null}
         <ListRow divided icon="moon" title="Appearance" value="Future" disabled />
         <ListRow divided icon="file-text" title="Terms & privacy" onPress={() => navigation.navigate('TermsPrivacy')} />
       </Surface>
