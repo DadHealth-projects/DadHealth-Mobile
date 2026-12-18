@@ -134,6 +134,35 @@ export async function getHealthConnectAuthorization(): Promise<HealthConnectAuth
   return 'request_required';
 }
 
+export async function requestHealthConnectWeightAccess(userId: string) {
+  const { guard } = await healthTransport(userId);
+  const healthConnect = await initializeAvailableHealthConnect();
+
+  await guard.assertCurrent();
+
+  await healthConnect.requestPermission([
+    { accessType: 'read', recordType: 'Weight' },
+    { accessType: 'write', recordType: 'Weight' },
+  ]);
+
+  await guard.assertCurrent();
+
+  const granted = await healthConnect.getGrantedPermissions();
+
+  await guard.assertCurrent();
+
+  return {
+    read: granted.some(
+      permission => permission.recordType === 'Weight'
+        && permission.accessType === 'read',
+    ),
+    write: granted.some(
+      permission => permission.recordType === 'Weight'
+        && permission.accessType === 'write',
+    ),
+  };
+}
+
 export async function getHealthConnectIntegration(userId: string): Promise<HealthConnectIntegration | null> {
   if (Platform.OS !== 'android') return null;
   const { data, error } = await supabase

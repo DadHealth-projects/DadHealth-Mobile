@@ -118,6 +118,36 @@ export async function getAppleHealthAuthorization(): Promise<AppleHealthAuthoriz
   return 'unknown';
 }
 
+export async function requestAppleWeightAccess(userId: string) {
+  const healthKit = loadHealthKit();
+  if (!healthKit || !healthKit.isHealthDataAvailable()) {
+    throw new AppleHealthError('unavailable', 'Apple Health is unavailable.');
+  }
+
+  const { guard } = await healthTransport(userId);
+  await guard.assertCurrent();
+
+  const completed = await healthKit.requestAuthorization({
+    toRead: ['HKQuantityTypeIdentifierBodyMass'],
+    toShare: ['HKQuantityTypeIdentifierBodyMass'],
+  });
+
+  await guard.assertCurrent();
+
+  if (!completed) {
+    throw new AppleHealthError(
+      'permission_denied',
+      'Weight authorization was not completed.',
+    );
+  }
+
+  return {
+    write: healthKit.authorizationStatusFor(
+      'HKQuantityTypeIdentifierBodyMass',
+    ) === healthKit.AuthorizationStatus.sharingAuthorized,
+  };
+}
+
 export async function getAppleHealthIntegration(userId: string): Promise<AppleHealthIntegration | null> {
   const { data, error } = await supabase
     .from('user_integrations')
