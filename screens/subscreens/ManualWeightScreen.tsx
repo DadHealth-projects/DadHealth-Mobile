@@ -1,0 +1,492 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  Platform,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { Feather } from '@expo/vector-icons';
+import * as Crypto from 'expo-crypto';
+import {
+  useNavigation,
+  type NavigationProp,
+} from '@react-navigation/native';
+
+import InlineFormError from '../../components/InlineFormError';
+import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
+import Notice from '../../components/ui/Notice';
+import PillButton from '../../components/ui/PillButton';
+import SectionLabel from '../../components/ui/SectionLabel';
+import StackHeader from '../../components/ui/StackHeader';
+import StackScreen from '../../components/ui/StackScreen';
+import Surface from '../../components/ui/Surface';
+import { useAuth } from '../../contexts/AuthContext';
+import { useNetworkStatus } from '../../contexts/NetworkContext';
+import {
+  checkInDate,
+  parseCheckInCalendar,
+  type CheckInCalendar,
+} from '../../lib/checkInCalendar';
+import {
+  dateKeyToPickerDate,
+  pickerDateToKey,
+  shiftDateKey,
+} from '../../lib/manualActivities';
+import {
+  createWeightLog,
+  deleteWeightLog,
+  parseWeightKg,
+  readLatestWeight,
+  updateWeightLog,
+  weightTimestampForDate,
+  type WeightLog,
+} from '../../lib/weightLogs';
+import { supabase } from '../../lib/supabase';
+import type { AppStackParamList } from '../../navigation/AppNavigator';
+import { colors } from '../../theme';
+
+type PendingCreate = {
+  id: string;
+  weightKg: number;
+  date: string;
+  loggedAt: string;
+};
+
+export default function ManualWeightScreen() {
+  const { user } = useAuth();
+
+  return (
+    <WeightForm
+      key={user?.id ?? 'guest'}
+      userId={user?.id}
+    />
+  );
+}
+
+function WeightForm({ userId }: { userId?: string }) {
+  const navigation =
+    useNavigation<NavigationProp<AppStackParamList>>();
+  const { isOffline } = useNetworkStatus();
+
+  const [calendar, setCalendar] =
+    useState<CheckInCalendar | null>(null);
+  const [latest, setLatest] =
+    useState<WeightLog | null>(null);
+  const [editing, setEditing] =
+    useState<WeightLog | null>(null);
+  const [date, setDate] = useState('');
+  const [weightText, setWeightText] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [needsReload, setNeedsReload] = useState(false);
+
+  const mounted = useRef(false);
+  const writeLock = useRef(false);
+  const pendingCreate = useRef<PendingCreate | null>(null);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    if (!userId || isOffline) {
+      setLoading(false);
+      return () => { active = false; };
+    }
+
+    setLoading(true);
+
+    void (async () => {
+      try {
+        const [calendarResult, measurement] =
+          await Promise.all([
+            supabase.rpc('get_scoring_calendar'),
+            readLatestWeight(userId),
+          ]);
+
+        if (calendarResult.error) {
+          throw calendarResult.error;
+        }
+
+        const parsed = parseCheckInCalendar(
+          calendarResult.data
+        );
+        const today = checkInDate(parsed);
+
+        if (!parsed || !today) {
+          throw new Error('calendar_unavailable');
+        }
+
+        if (!active) return;
+
+        setCalendar(parsed);
+        setLatest(measurement);
+        setNeedsReload(false);
+        setDate(current => current || today);
+        setError(null);
+      } catch {
+        if (active) {
+          setNeedsReload(true);
+          setError('Could not load your weight. Please try again.');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+
+    return () => { active = false; };
+  }, [userId, isOffline, retry]);
+
+  const today = checkInDate(calendar);
+  const earliest = today ? shiftDateKey(today, -7) : '';
+  const originalDate = editing
+    ? checkInDate(calendar, new Date(editing.logged_at))
+    : null;
+
+  const ready = !!userId && !!calendar && !!today
+    && !loading && !saving && !isOffline && !needsReload;
+
+  const startEdit = () => {
+    if (!ready || latest?.source !== 'manual'
+        || pendingCreate.current) return;
+
+    const entryDate = checkInDate(
+      calendar, new Date(latest.logged_at)
+    );
+
+    if (!entryDate) return;
+
+    setEditing(latest);
+    setWeightText(String(latest.weight_kg));
+    setDate(entryDate);
+    setPickerOpen(false);
+    setError(null);
+  };
+
+  const cancelEdit = () => {
+    if (writeLock.current) return;
+
+    setEditing(null);
+    setWeightText('');
+    setDate(today ?? '');
+    setPickerOpen(false);
+    setError(null);
+  };
+
+  const handleWriteError = (cause: unknown) => {
+    const code = (cause as { code?: string } | null)?.code;
+
+    if (cause instanceof Error
+        && cause.message === 'weight_account_changed') {
+      setNeedsReload(true);
+      setError('Your account has changed. Reopen weight logging.');
+      return;
+    }
+
+    if (pendingCreate.current && code === '22023') {
+      pendingCreate.current = null;
+      setError('This weight entry could not be saved. Check the weight and date.');
+      return;
+    }
+
+    if (code === '40001' || code === '22023') {
+      setNeedsReload(true);
+      setError(
+        'Your entry could not be saved. Reload your latest weight before continuing.'
+      );
+    } else {
+      setError(
+        'Could not confirm the change. Check your connection and try again.'
+      );
+    }
+  };
+
+  const submit = async () => {
+    if (!userId || !ready || !calendar || writeLock.current) return;
+
+    const weightKg = parseWeightKg(weightText);
+
+    if (weightKg === null) {
+      setError('Enter a valid weight greater than zero.');
+      return;
+    }
+
+    writeLock.current = true;
+    setSaving(true);
+    setError(null);
+
+    try {
+      if (editing) {
+        const loggedAt = date === originalDate
+          ? editing.logged_at
+          : weightTimestampForDate(calendar, date);
+
+        await updateWeightLog(
+          userId, editing.id, editing.revision, weightKg, loggedAt
+        );
+      } else {
+        if (!pendingCreate.current) {
+          pendingCreate.current = {
+            id: Crypto.randomUUID(),
+            weightKg,
+            date,
+            loggedAt: weightTimestampForDate(calendar, date),
+          };
+        }
+
+        const request = pendingCreate.current;
+
+        await createWeightLog(
+          userId, request.id, request.weightKg, request.loggedAt
+        );
+
+        pendingCreate.current = null;
+      }
+
+      if (mounted.current) navigation.goBack();
+    } catch (cause) {
+      if (mounted.current) handleWriteError(cause);
+    } finally {
+      writeLock.current = false;
+      if (mounted.current) setSaving(false);
+    }
+  };
+
+  const remove = async (entry: WeightLog) => {
+    if (!mounted.current || !userId || !ready || writeLock.current
+        || entry.source !== 'manual'
+        || pendingCreate.current) return;
+
+    writeLock.current = true;
+    setSaving(true);
+    setError(null);
+
+    try {
+      await deleteWeightLog(userId, entry.id, entry.revision);
+
+      if (mounted.current) navigation.goBack();
+    } catch (cause) {
+      if (mounted.current) handleWriteError(cause);
+    } finally {
+      writeLock.current = false;
+      if (mounted.current) setSaving(false);
+    }
+  };
+
+  const confirmDelete = () => {
+    if (!ready || latest?.source !== 'manual'
+        || pendingCreate.current) return;
+
+    const entry = latest;
+
+    Alert.alert(
+      'Delete weight?',
+      'This will remove your latest manual weight entry.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => void remove(entry),
+        },
+      ]
+    );
+  };
+
+  const sourceLabel = latest?.source === 'apple_health'
+    ? 'Apple Health'
+    : latest?.source === 'health_connect'
+      ? 'Health Connect'
+      : 'Manually entered';
+
+  const fieldClass =
+    'min-h-[52px] rounded-[16px] border border-track bg-surface-raised px-md';
+
+  const pending = pendingCreate.current !== null;
+  const fieldsDisabled = !ready || pending;
+
+  return (
+    <StackScreen
+      form
+      header={
+        <StackHeader
+          title={editing ? 'Edit weight' : 'Log weight'}
+          subtitle="Record your weight to follow your progress."
+          onBack={() => {
+            if (!writeLock.current) navigation.goBack();
+          }}
+        />
+      }
+    >
+      {!userId ? (
+        <PillButton
+          label="Log in to save weight"
+          onPress={() => navigation.navigate('Login')}
+        />
+      ) : (
+        <>
+          {isOffline ? (
+            <Notice
+              icon="wifi-off"
+              message="Connect to the internet to save your weight."
+            />
+          ) : null}
+
+          {loading && !calendar ? (
+            <SkeletonBlock height={140} radius={16} />
+          ) : latest && !editing ? (
+            <Surface className="gap-md">
+              <SectionLabel>Latest weight</SectionLabel>
+
+              <Text className="font-heading text-white text-[28px]">
+                {latest.weight_kg} kg
+              </Text>
+
+              <Text className="font-body text-subtle text-[14px]">
+                {checkInDate(
+                  calendar, new Date(latest.logged_at)
+                ) ?? ''}
+                {' · '}{sourceLabel}
+              </Text>
+
+              {latest.source === 'manual' ? (
+                <>
+                  <PillButton
+                    variant="secondary"
+                    label="Edit latest weight"
+                    disabled={!ready || pending}
+                    onPress={startEdit}
+                  />
+
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={!ready || pending}
+                    onPress={confirmDelete}
+                  >
+                    <Text className="font-body text-subtle text-center py-sm">
+                      Delete latest weight
+                    </Text>
+                  </Pressable>
+                </>
+              ) : (
+                <Text className="font-body text-subtle text-[14px]">
+                  Imported measurements are read-only.
+                </Text>
+              )}
+            </Surface>
+          ) : null}
+
+          {calendar && today && date ? (
+            <Surface className="gap-lg">
+              <View className="gap-sm">
+                <SectionLabel>Weight (kg)</SectionLabel>
+
+                <TextInput
+                  value={weightText}
+                  editable={!fieldsDisabled}
+                  onChangeText={setWeightText}
+                  keyboardType="decimal-pad"
+                  placeholder="e.g. 80.5"
+                  placeholderTextColor={colors.textDisabled}
+                  accessibilityLabel="Weight in kilograms"
+                  className={`${fieldClass} font-heading text-white text-[24px]`}
+                />
+              </View>
+
+              <View className="gap-sm">
+                <SectionLabel>Date</SectionLabel>
+
+                <Pressable
+                  disabled={fieldsDisabled}
+                  onPress={() => setPickerOpen(value => !value)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Weight date ${date}`}
+                  className={`${fieldClass} flex-row items-center justify-between`}
+                >
+                  <Text className="font-body-semibold text-white text-[16px]">
+                    {date}{date === today ? ' · Today' : ''}
+                  </Text>
+                  <Feather
+                    name="calendar"
+                    size={18}
+                    color={colors.lime}
+                  />
+                </Pressable>
+
+                {pickerOpen && !fieldsDisabled ? (
+                  <DateTimePicker
+                    value={dateKeyToPickerDate(
+                      date < earliest ? earliest : date
+                    )}
+                    mode="date"
+                    display={Platform.OS === 'ios'
+                      ? 'spinner' : 'default'}
+                    themeVariant="dark"
+                    minimumDate={dateKeyToPickerDate(earliest)}
+                    maximumDate={dateKeyToPickerDate(today)}
+                    onChange={(_, selected) => {
+                      if (Platform.OS !== 'ios') {
+                        setPickerOpen(false);
+                      }
+                      if (selected) {
+                        setDate(pickerDateToKey(selected));
+                      }
+                    }}
+                  />
+                ) : null}
+              </View>
+            </Surface>
+          ) : null}
+
+          <InlineFormError message={error} />
+
+          {!loading && !isOffline
+            && (!calendar || needsReload) ? (
+            <PillButton
+              variant="secondary"
+              label="Reload weight"
+              disabled={saving}
+              onPress={() => {
+                if (editing) {
+                  setEditing(null);
+                  setWeightText('');
+                  setDate(today ?? '');
+                }
+                setPickerOpen(false);
+                setRetry(value => value + 1);
+              }}
+            />
+          ) : null}
+
+          <PillButton
+            label={pending
+              ? 'Retry save'
+              : editing ? 'Save changes' : 'Save weight'}
+            loadingLabel="Saving…"
+            loading={saving}
+            disabled={!ready || !weightText.trim() || !date}
+            onPress={() => void submit()}
+          />
+
+          {editing ? (
+            <PillButton
+              variant="secondary"
+              label="Cancel editing"
+              disabled={saving}
+              onPress={cancelEdit}
+            />
+          ) : null}
+        </>
+      )}
+    </StackScreen>
+  );
+}
