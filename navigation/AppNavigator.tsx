@@ -36,6 +36,7 @@ import ProSubscriptionScreen from '../screens/subscreens/ProSubscriptionScreen';
 import WeeklyChallengeScreen from '../screens/subscreens/WeeklyChallengeScreen';
 import ManualActivityLogScreen from '../screens/subscreens/ManualActivityLogScreen';
 import ManualStepsScreen from '../screens/subscreens/ManualStepsScreen';
+import ManualWeightScreen from '../screens/subscreens/ManualWeightScreen';
 import ManualActivityHistoryScreen from '../screens/subscreens/ManualActivityHistoryScreen';
 import type { ManualActivityPillar } from '../lib/manualActivities';
 import { colors } from '../theme';
@@ -78,6 +79,7 @@ export type AppStackParamList = {
   ManualActivityLog: { pillar: ManualActivityPillar };
   DailyHealthData: undefined;
   ManualSteps: undefined;
+  ManualWeight: undefined;
   ManualActivityHistory: { pillar: ManualActivityPillar };
 };
 
@@ -243,6 +245,11 @@ export default function AppNavigator({
       <Stack.Screen
         name="ManualSteps"
         component={ManualStepsScreen}
+        options={{ presentation: 'card', animation: 'slide_from_right', gestureEnabled: true }}
+      />
+      <Stack.Screen
+        name="ManualWeight"
+        component={ManualWeightScreen}
         options={{ presentation: 'card', animation: 'slide_from_right', gestureEnabled: true }}
       />
       <Stack.Screen
