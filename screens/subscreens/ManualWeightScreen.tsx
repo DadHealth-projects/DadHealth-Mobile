@@ -202,9 +202,10 @@ function WeightForm({ userId }: { userId?: string }) {
     const code = (cause as { code?: string } | null)?.code;
 
     if (cause instanceof Error
-        && cause.message === 'weight_account_changed') {
+        && (cause.message === 'weight_account_changed'
+          || cause.message === 'health_sync_stale')) {
       setNeedsReload(true);
-      setError('Your account has changed. Reopen weight logging.');
+      setError('Your session has changed. Reopen weight logging.');
       return;
     }
 

@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { healthTransport } from './healthTransport';
 import { checkInDate, type CheckInCalendar } from './checkInCalendar';
 import { shiftDateKey } from './manualActivities';
 
@@ -35,25 +36,15 @@ export async function readLatestWeight(
   return data ?? null;
 }
 
-async function requireWeightAccount(userId: string): Promise<void> {
-  const { data, error } = await supabase.auth.getSession();
-
-  if (error) throw error;
-
-  if (data.session?.user.id !== userId) {
-    throw new Error('weight_account_changed');
-  }
-}
-
 export async function createWeightLog(
   userId: string,
   id: string,
   weightKg: number,
   loggedAt: string,
 ): Promise<WeightLog> {
-  await requireWeightAccount(userId);
+  const { client, guard } = await healthTransport(userId);
 
-  const { data, error } = await supabase.rpc(
+  const { data, error } = await client.rpc(
     'create_weight_log',
     {
       p_id: id,
@@ -63,6 +54,7 @@ export async function createWeightLog(
   );
 
   if (error) throw error;
+  await guard.assertCurrent();
   const entry = Array.isArray(data) ? data[0] : data;
 
   if (!entry || entry.id !== id || entry.user_id !== userId
@@ -80,9 +72,9 @@ export async function updateWeightLog(
   weightKg: number,
   loggedAt: string,
 ): Promise<WeightLog> {
-  await requireWeightAccount(userId);
+  const { client, guard } = await healthTransport(userId);
 
-  const { data, error } = await supabase.rpc(
+  const { data, error } = await client.rpc(
     'update_weight_log',
     {
       p_id: id,
@@ -93,6 +85,7 @@ export async function updateWeightLog(
   );
 
   if (error) throw error;
+  await guard.assertCurrent();
   const entry = Array.isArray(data) ? data[0] : data;
 
   if (!entry || entry.id !== id || entry.user_id !== userId
@@ -108,9 +101,9 @@ export async function deleteWeightLog(
   id: string,
   revision: number,
 ): Promise<void> {
-  await requireWeightAccount(userId);
+  const { client, guard } = await healthTransport(userId);
 
-  const { data, error } = await supabase.rpc(
+  const { data, error } = await client.rpc(
     'delete_weight_log',
     {
       p_id: id,
@@ -119,6 +112,7 @@ export async function deleteWeightLog(
   );
 
   if (error) throw error;
+  await guard.assertCurrent();
   if (data !== true) {
     throw new Error('weight_delete_unconfirmed');
   }
