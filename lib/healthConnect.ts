@@ -57,6 +57,9 @@ export type HealthConnectIntegration = {
   device_name: string | null;
   connected_at: string | null;
   last_sync_at: string | null;
+  steps_synced_at: string | null;
+  sleep_synced_at: string | null;
+  workouts_synced_at: string | null;
 };
 
 export type HealthConnectSyncResult = {
@@ -135,7 +138,7 @@ export async function getHealthConnectIntegration(userId: string): Promise<Healt
   if (Platform.OS !== 'android') return null;
   const { data, error } = await supabase
     .from('user_integrations')
-    .select('id,provider,device_name,connected_at,last_sync_at')
+    .select('id,provider,device_name,connected_at,last_sync_at,steps_synced_at,sleep_synced_at,workouts_synced_at')
     .eq('user_id', userId)
     .eq('provider', HEALTH_CONNECT_PROVIDER)
     .maybeSingle();

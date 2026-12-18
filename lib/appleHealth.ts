@@ -48,6 +48,9 @@ export type AppleHealthIntegration = {
   device_name: string | null;
   connected_at: string | null;
   last_sync_at: string | null;
+  steps_synced_at: string | null;
+  sleep_synced_at: string | null;
+  workouts_synced_at: string | null;
 };
 
 export type AppleHealthSyncResult = {
@@ -118,7 +121,7 @@ export async function getAppleHealthAuthorization(): Promise<AppleHealthAuthoriz
 export async function getAppleHealthIntegration(userId: string): Promise<AppleHealthIntegration | null> {
   const { data, error } = await supabase
     .from('user_integrations')
-    .select('id,provider,device_name,connected_at,last_sync_at')
+    .select('id,provider,device_name,connected_at,last_sync_at,steps_synced_at,sleep_synced_at,workouts_synced_at')
     .eq('user_id', userId)
     .eq('provider', APPLE_HEALTH_PROVIDER)
     .maybeSingle();
