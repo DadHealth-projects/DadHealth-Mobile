@@ -165,7 +165,6 @@ export type DashboardData = {
 
   // ── Fitness (web dashboardPreview/FitnessScreen.tsx) ──
   monthWorkouts: number;
-  weightDisplay: string | null;
   activeTodayMin: number;
   /** 7 values 0–4, one per day (web bucket thresholds: 40/25/10/0 minutes). */
   bodyWeekSeries: number[];
@@ -357,7 +356,6 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
     milestonesResult,
     dadDatesResult,
     savedDadDatesResult,
-    weightResult,
     todayWorkoutsResult,
     bodyWeekResult,
     bodyManualWeekResult,
@@ -392,7 +390,6 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
       .eq('source', 'admin')
       .is('user_id', null).order('id', { ascending: true }).limit(3),
     fetchSavedDadDates(userId),
-    supabase.from('body_metrics').select('value').eq('user_id', userId).eq('metric_type', 'weight').order('recorded_at', { ascending: false }).limit(2),
     supabase.from('workout_sessions').select('duration_minutes').eq('user_id', userId).gte('performed_at', todayStart.toISOString()).lte('performed_at', todayEnd.toISOString()),
     supabase.from('workout_sessions').select('exercise_name,performed_at,duration_minutes').eq('user_id', userId).gte('performed_at', bodyWeekStart.toISOString()).lt('performed_at', bodyWeekEnd.toISOString()),
     supabase.from('activity_logs').select('activity_date,activity_type,other_activity_text,duration_minutes').eq('user_id', userId).eq('pillar', 'body').gte('activity_date', weekStart).lt('activity_date', toLocalDateKey(bodyWeekEnd)),
@@ -435,15 +432,6 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
     : remindersFrom(remindersResult.data);
 
   // Fitness ──────────────────────────────────────────────────────────────────
-  const weightRows = (weightResult.data ?? []) as Array<{ value: number }>;
-  const latestWeight = weightRows[0]?.value;
-  const previousWeight = weightRows[1]?.value;
-  const weightDisplay = previousWeight != null && latestWeight != null
-    ? `${previousWeight}→${latestWeight}kg`
-    : latestWeight != null
-      ? `${latestWeight}kg`
-      : null;
-
   const activeTodayMin = ((todayWorkoutsResult.data ?? []) as Array<{ duration_minutes: number | null }>)
     .reduce((sum, row) => sum + (row.duration_minutes ?? 0), 0);
 
@@ -584,7 +572,6 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
     trialActive: subscriptionStatus ? subscriptionStatus.status === 'trialing' : null,
 
     monthWorkouts,
-    weightDisplay,
     activeTodayMin,
     bodyWeekSeries,
     featuredWorkoutTitle,

@@ -1,4 +1,5 @@
 import DailyHealthDataScreen from '../screens/subscreens/DailyHealthDataScreen';
+import ImportedWorkoutsScreen from '../screens/subscreens/ImportedWorkoutsScreen';
 import BlockedAccountsScreen from '../screens/subscreens/BlockedAccountsScreen';
 import NotificationsScreen from '../screens/subscreens/NotificationsScreen';
 import React from 'react';
@@ -80,6 +81,7 @@ export type AppStackParamList = {
   WeeklyChallenge: { challengeId: string };
   ManualActivityLog: { pillar: ManualActivityPillar };
   DailyHealthData: undefined;
+  ImportedWorkouts: undefined;
   ManualSteps: undefined;
   ManualWeight: undefined;
   ManualActivityHistory: { pillar: ManualActivityPillar };
@@ -248,6 +250,8 @@ export default function AppNavigator({
         component={BottomTabNavigator}
       />
       <Stack.Screen name="DailyHealthData" component={DailyHealthDataScreen}
+        options={{ presentation: 'card', animation: 'slide_from_right', gestureEnabled: true }} />
+      <Stack.Screen name="ImportedWorkouts" component={ImportedWorkoutsScreen}
         options={{ presentation: 'card', animation: 'slide_from_right', gestureEnabled: true }} />
       <Stack.Screen
         name="ManualSteps"
