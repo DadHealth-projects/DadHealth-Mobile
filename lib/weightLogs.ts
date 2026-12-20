@@ -17,6 +17,30 @@ export type WeightLog = {
   revision: number;
 };
 
+export const WEIGHT_TREND_LIMIT = 100;
+
+export async function readRecentWeights(
+  userId: string,
+  since?: string,
+): Promise<WeightLog[]> {
+  const query = supabase
+    .from('weight_logs')
+    .select('id,user_id,weight_kg,logged_at,source,revision')
+    .eq('user_id', userId)
+    .is('deleted_at', null);
+
+  if (since) query.gte('logged_at', since).lte('logged_at', new Date().toISOString());
+  const { data, error } = await query
+    .order('logged_at', { ascending: false })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(since ? WEIGHT_TREND_LIMIT + 1 : 2);
+
+  if (error) throw error;
+
+  return data ?? [];
+}
+
 export async function readLatestWeight(
   userId: string,
 ): Promise<WeightLog | null> {

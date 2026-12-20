@@ -95,3 +95,21 @@ export function parseWeightInput(
 
   return Number.isFinite(kg) && kg > 0 ? kg : null;
 }
+
+export function formatWeightChange(
+  latestKg: number,
+  previousKg: number,
+  unit: WeightUnit,
+): string {
+  const displayUnit = unit === 'st' ? 'lb' : unit;
+  const latest = Math.round(weightFromKg(latestKg, displayUnit) * 10);
+  const previous = Math.round(weightFromKg(previousKg, displayUnit) * 10);
+  const difference = latest - previous;
+
+  if (difference === 0) return 'No change';
+
+  const direction = difference > 0 ? '↑' : '↓';
+  const magnitude = (Math.abs(difference) / 10).toFixed(1);
+
+  return `${direction} ${magnitude} ${displayUnit}`;
+}
