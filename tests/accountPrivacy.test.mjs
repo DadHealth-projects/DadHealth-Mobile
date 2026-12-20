@@ -137,7 +137,7 @@ test('bounded operation polling resumes after foreground and stops after dismiss
 // Stateful component harness: runs real handlers/effects with mocked native/Auth I/O.
 function privacyUi(card = false) {
  const h={owner,kind:'export',verified:false,sends:0,reads:0,keyboard:0,closed:0,focus:[],listeners:[],timers:new Map(),clock:0,
- request:{status:null,error:'background failure',busy:false,confirmation:null,destination:null,prepare:async()=>undefined,submit:async()=>undefined,newExport:async()=>{}},
+ request:{status:null,error:'background failure',busy:false,confirmation:null,destination:null,prepare:async()=>undefined,submit:async()=>undefined},
  user:{id:owner,email:'owner@example.invalid',app_metadata:{provider:'email'}},authAnswer:null,sendAnswer:null};
  let slots=[],effects=[],cursor=0,pending=[],dirty=false,tree,props;
  const same=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>Object.is(v,b[i]));
@@ -221,8 +221,8 @@ test('export action errors expire per attempt; background reads and submission e
   h.button('Confirm my identity').props.onPress();await h.settle();assert.match(h.text(),/Identity fixture error/);h.advance(5000);assert.doesNotMatch(h.text(),/Identity fixture error/);
   h.request.error='later background error';h.render();assert.doesNotMatch(h.text(),/later background error/);
  }
- h.request.confirmation='confirmed';h.request.submit=async()=> 'Submission fixture error';h.render();h.button('Email my data').props.onPress();await h.settle();assert.match(h.text(),/Submission fixture error/);
- h.request.status={state:'queued'};h.advance(5000);assert.doesNotMatch(h.text(),/Submission fixture error/);assert.match(h.text(),/queued/);h.unmount();
+ h.request.confirmation='confirmed';h.request.submit=async()=> 'Submission fixture error';h.render();h.button('Request my data').props.onPress();await h.settle();assert.match(h.text(),/Submission fixture error/);
+ h.request.status={state:'queued'};h.advance(5000);assert.doesNotMatch(h.text(),/Submission fixture error/);assert.match(h.text(),/Request received/);assert.ok(h.button('Done'));h.unmount();
 });
 
 test('late identity result cannot update reopened export or another owner; deletion retains durable errors',async()=>{
@@ -261,8 +261,8 @@ test('password reauthentication is followed by current session token selection, 
  assert.equal(h.calls[0].init.headers.Authorization,'Bearer fresh-private-token');assert.doesNotMatch(JSON.stringify(h.logs),/NEVER_PRINT_PASSWORD|fresh-private-token|private@example/);
 });
 // Real hook, controlled React lifecycle and network/storage fixtures.
-function exportHook() {
- const h={owner,values:new Map(),calls:[],latest:null,postError:null},slots=[],effects=[],listeners=[];let cursor=0;
+function exportHook(values = new Map()) {
+ const h={owner,values,calls:[],latest:null,postError:null},slots=[],effects=[],listeners=[];let cursor=0;
  const same=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]);
  const react={useRef:v=>{const i=cursor++;return slots[i]??(slots[i]={current:v});},
  useState:v=>{const i=cursor++;if(!(i in slots))slots[i]=v;return [slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next;}];},
@@ -272,8 +272,11 @@ function exportHook() {
  const deps={'../FormKeyboard':{FormScrollView:'ScrollView',FormKeyboardAvoidingView:'KeyboardAvoidingView'},react,'react-native':{AppState:{currentState:'active',addEventListener:(_,fn)=>{listeners.push(fn);return {remove(){}};}}},
  'expo-secure-store':{getItemAsync:async k=>h.values.get(k)??null,setItemAsync:async(k,v)=>h.values.set(k,v),deleteItemAsync:async k=>h.values.delete(k)},
  '../lib/accountPrivacy':{...api,newPrivacyOperation:async()=>({...fresh,owner:h.owner}),privacyRequest:async(who,path,_signal,body)=>{
- h.calls.push({who,path,body});if(path==='privacy-verification')return {confirmation:'fixture',destination:'fixture@example.invalid'};
+ h.calls.push({who,path,body});
+ if(path==='privacy-verification'&&h.prepareError)throw new api.PrivacyRequestError(h.prepareError);
+ if(path==='privacy-verification')return {confirmation:'fixture',destination:'fixture@example.invalid'};
  if(path==='export'&&body){
+ if(h.post)return h.post(body);
  if(h.postError)throw new api.PrivacyRequestError(h.postError);
  if(h.acceptPost){
   h.latest={...h.sent(),id:body.operationId,state:'queued'};
@@ -282,33 +285,74 @@ function exportHook() {
  throw Error('lost response');
  }
  if(path==='export')return typeof h.latest==='function'?await h.latest():{status:h.latest};
- if(path.startsWith('operations/')){if(h.latest?.id===path.slice(11))return h.latest;throw new api.PrivacyRequestError('operation_not_found');}
+ if(path.startsWith('operations/')){if(h.lookup)return h.lookup();if(h.latest?.id===path.slice(11))return h.latest;throw new api.PrivacyRequestError('operation_not_found');}
  }}};
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../hooks/useAccountPrivacy.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,AbortController,setInterval:()=>1,clearInterval(){},require:id=>deps[id]});
  h.render=()=>{cursor=0;h.hook=exports.useAccountPrivacy(h.owner,'export');while(effects.length)effects.shift()();return h.hook;};
  h.settle=async()=>{await new Promise(r=>setImmediate(r));h.render();await new Promise(r=>setImmediate(r));h.render();};
  h.sent=()=>({...status(),kind:'export',accountRemoved:false,state:'sent_for_delivery'});h.render();return h;
 }
-test('missing export receipt recovers sent status from authenticated server without resending',async()=>{
- const h=exportHook();h.latest=h.sent();await h.settle();assert.equal(h.hook.status.state,'sent_for_delivery');
+for (const lost of [false,true]) test('export render sequence with ' + (lost ? 'lost response' : 'accepted POST'),async()=>{
+ const h=exportHook(), ui=privacyUi();
+ const frame=()=>{
+  ui.request=h.render();ui.render();
+  assert.equal(ui.nodes().filter(n=>n.type==='Modal' && n.props.visible).length,1);
+  if(ui.button('Done'))return 'ack';
+  const button=ui.button('Request my data');
+  return !button?'identity':button.props.loading?button.props.loadingLabel:'ready';
+ };
+ await h.settle();assert.equal(frame(),'identity');assert.ok(h.calls.every(c=>!c.body));
+ ui.button('Confirm my identity').props.onPress();await ui.settle();await h.settle();
+ assert.equal(frame(),'ready');
+ let release,lookup;
+ h.post=body=>new Promise((resolve,reject)=>{
+  h.latest={...h.sent(),id:body.operationId,state:'queued'};
+  release=()=>lost?reject(Error('lost')):resolve(h.latest);
+ });
+ h.lookup=()=>new Promise(resolve=>lookup=()=>resolve(h.latest));
+ const press=ui.button('Request my data').props.onPress;press();press();
+ assert.equal(frame(),'Requesting data…');
+ release();await h.settle();
+ if(lost){
+  assert.equal(frame(),'Requesting data…');
+  lookup();await h.settle();
+ }
+ assert.equal(frame(),'ack');
+ assert.match(ui.text(),/Request received/);
+ assert.doesNotMatch(ui.text(),/Confirm my identity|Request my data|Export your data/);
+ ui.button('Done').props.onPress();assert.equal(ui.closed,1);
+ assert.equal(h.calls.filter(c=>c.path==='export'&&c.body).length,1);
+ assert.ok(h.calls.every(c=>!c.body||['privacy-verification','export'].includes(c.path)));
+ ui.unmount();
+});
+
+const receiptKey=`dadhealth.privacy.${owner}.export`;
+test('authenticated historical receipt stays internal and opens identity without a POST',async()=>{
+ const h=exportHook();h.latest=h.sent();await h.settle();assert.equal(h.hook.status,null);
+ const ui=privacyUi();ui.request=h.hook;ui.render();
+ assert.ok(ui.button('Confirm my identity'));assert.doesNotMatch(ui.text(),/Check your email|Request received|Request another|sent_for_delivery/);
+ ui.unmount();
  assert.equal(JSON.parse(h.values.get(`dadhealth.privacy.${owner}.export`)).id,id);assert.ok(h.calls.every(c=>!c.body));
 });
 test('new export preserves receipt; export limit restores sent export without polling rejected ID',async()=>{
- const h=exportHook();h.latest=h.sent();await h.settle();await h.hook.newExport();h.render();
- assert.equal(JSON.parse(h.values.get(`dadhealth.privacy.${owner}.export.previous`)).id,id);
- await h.hook.prepare();h.render();h.postError='export_limit';h.calls=[];const message=await h.hook.submit();await h.settle();
- assert.match(message,/last 24 hours/);assert.equal(h.hook.status.id,id);assert.equal(h.hook.busy,false);
+ const receipt={...op,kind:'export'};
+ const h=exportHook(new Map([[receiptKey,JSON.stringify(receipt)]]));h.latest=h.sent();await h.settle();
+ assert.equal(h.calls.length,1);
+ await h.hook.refresh();await h.settle();
+ assert.deepEqual(JSON.parse(h.values.get(receiptKey)),receipt);
+ await h.hook.prepare();h.render();
+ assert.deepEqual(JSON.parse(h.values.get(receiptKey+'.previous')),receipt);
+ h.postError='export_limit';h.calls=[];const message=await h.hook.submit();await h.settle();
+ assert.match(message,/last 24 hours/);assert.equal(h.hook.status,null);assert.equal(h.hook.busy,false);
+ assert.deepEqual(JSON.parse(h.values.get(receiptKey)),receipt);
+ await h.hook.refresh();await h.settle();assert.equal(h.hook.status,null);
  assert.ok(!h.calls.some(c=>c.path.startsWith('operations/')));assert.equal(h.calls.filter(c=>c.body).length,1);
 });
 test('repeat export blocks old status recovery until new submission is accepted',async()=>{
  const h=exportHook();h.latest=h.sent();await h.settle();
- assert.equal(h.hook.status.state,'sent_for_delivery');
-
- await h.hook.newExport();h.render();
- h.calls=[];
- await h.hook.refresh();await h.settle();
  assert.equal(h.hook.status,null);
- assert.equal(h.calls.length,0);
+ assert.equal(JSON.parse(h.values.get(receiptKey)).id,id);
+ assert.equal(h.calls.filter(c=>c.body).length,0);
 
  await h.hook.prepare();h.render();
  assert.equal(h.hook.confirmation,'fixture');
@@ -333,13 +377,78 @@ test('repeat export blocks old status recovery until new submission is accepted'
  assert.equal(h.hook.status.state,'sent_for_delivery');
 });
 test('lost older receipt and rejected candidate recover latest export after reopening',async()=>{
- const h=exportHook();await h.settle();await h.hook.prepare();h.render();h.latest=h.sent();await h.hook.refresh();await h.settle();
- assert.equal(h.hook.status.id,id);assert.ok(h.calls.some(c=>c.path.startsWith('operations/')));assert.ok(h.calls.some(c=>c.path==='export'&&!c.body));
+ const h=exportHook();await h.settle();await h.hook.prepare();h.render();
+ h.postError='export_limit';h.latest=()=>{throw Error('offline');};await h.hook.submit();await h.settle();
+ assert.equal(h.values.has(receiptKey),false);
+ const reopened=exportHook(h.values);reopened.latest=reopened.sent();await reopened.settle();
+ assert.equal(reopened.hook.status,null);assert.equal(JSON.parse(h.values.get(receiptKey)).id,id);
+ assert.deepEqual(reopened.calls.map(c=>[c.path,!!c.body]),[['export',false]]);
+});
+
+test('a stale receipt cannot hide another device’s active export or its eventual result',async()=>{
+ const h=exportHook(new Map([[receiptKey,JSON.stringify({...op,kind:'export'})]]));
+ h.latest={...h.sent(),id:'05000000-0000-4000-8000-000000000088',state:'processing'};
+ await h.settle();assert.equal(h.hook.status.id,h.latest.id);assert.equal(h.hook.status.state,'processing');
+ h.latest.state='sent_for_delivery';await h.hook.refresh();await h.settle();
+ assert.equal(h.hook.status.state,'sent_for_delivery');
+ const ui=privacyUi();ui.request=h.hook;ui.render();assert.ok(ui.button('Done'));assert.match(ui.text(),/sent for delivery/);
+ assert.doesNotMatch(ui.text(),/has been emailed|Confirm my identity/);ui.unmount();
+ assert.ok(h.calls.every(c=>!c.body));
+ const reopened=exportHook(h.values);reopened.latest=h.latest;await reopened.settle();assert.equal(reopened.hook.status,null);
+});
+
+test('failed verification releases discovery and rate limit recovers a concurrent active request',async()=>{
+ const h=exportHook();await h.settle();h.prepareError='verified_email_required';
+ assert.match(await h.hook.prepare(),/verify your account email/);h.render();
+ h.latest={...h.sent(),state:'queued'};await h.hook.refresh();await h.settle();
+ assert.equal(h.hook.status.state,'queued');assert.equal(h.hook.confirmation,null);
+ const race=exportHook();await race.settle();await race.hook.prepare();race.render();
+ race.postError='export_limit';race.latest=h.latest;await race.hook.submit();await race.settle();
+ assert.equal(race.hook.status.id,id);assert.equal(race.hook.status.state,'queued');
+ assert.ok(!race.calls.some(c=>c.path.startsWith('operations/')));
+});
+
+test('unverified POST and failed lookup show no acknowledgement and do not resubmit',async()=>{
+ const h=exportHook();await h.settle();await h.hook.prepare();h.render();
+ h.post=()=>h.sent(); // Wrong operation ID.
+ assert.match(await h.hook.submit(),/couldn’t confirm/);await h.settle();
+ assert.equal(h.hook.status,null);assert.equal(h.hook.confirmation,null);assert.equal(h.hook.busy,false);
+ assert.equal(h.calls.filter(c=>c.path==='export'&&c.body).length,1);
 });
 test('delayed latest export cannot overwrite another account or expose its status',async()=>{
  const h=exportHook();let resolve;h.latest=()=>new Promise(r=>resolve=r);await new Promise(r=>setImmediate(r));
  h.owner='other';h.latest=null;h.render();resolve({status:h.sent()});await h.settle();assert.equal(h.hook.status,null);
  assert.equal(h.values.has('dadhealth.privacy.other.export'),false);
+});
+test('an uncertain POST remains recoverable after the first status read fails',async()=>{
+ const h=exportHook();await h.settle();await h.hook.prepare();h.render();
+ h.lookup=()=>{throw Error('offline');};
+ assert.match(await h.hook.submit(),/couldn’t confirm/);await h.settle();
+ assert.equal(h.hook.status,null);
+ const submitted=h.calls.find(c=>c.path==='export'&&c.body).body;
+ h.lookup=null;h.latest={...h.sent(),id:submitted.operationId};
+ await h.hook.refresh();await h.settle();
+ assert.equal(h.hook.status.state,'sent_for_delivery');
+ assert.equal(h.calls.filter(c=>c.path==='export'&&c.body).length,1);
+});
+test('a late accepted POST cannot acknowledge another owner or write their receipt',async()=>{
+ const h=exportHook();await h.settle();await h.hook.prepare();h.render();
+ let release;
+ h.post=body=>new Promise(resolve=>release=()=>resolve({...h.sent(),id:body.operationId,state:'queued'}));
+ const pending=h.hook.submit();h.owner='other';h.render();release();await pending;await h.settle();
+ assert.equal(h.hook.status,null);assert.equal(h.hook.confirmation,null);assert.equal(h.hook.destination,null);
+ assert.equal(h.values.has('dadhealth.privacy.other.export'),false);
+});
+test('reconfirmation requires the original capability and never fabricates a replacement',async()=>{
+ const h=exportHook();h.latest={...h.sent(),state:'reconfirmation_required'};await h.settle();
+ assert.match(await h.hook.prepare(),/device.*privacy support/);
+ assert.ok(h.calls.every(c=>!c.body));
+ const saved=exportHook(new Map([[receiptKey,JSON.stringify({...op,kind:'export'})]]));
+ saved.latest=h.latest;await saved.settle();await saved.hook.prepare();saved.render();
+ saved.acceptPost=true;await saved.hook.submit();await saved.settle();
+ const body=saved.calls.find(c=>c.path==='export'&&c.body).body;
+ assert.equal(body.operationId,id);assert.equal(body.recovery,op.recovery);
+ assert.equal(saved.hook.status.state,'queued');
 });
 test('failed recovery never invents sent status or automatically resubmits',async()=>{
  const h=exportHook();await h.settle();await h.hook.prepare();h.render();h.postError='export_limit';h.latest=()=>{throw Error('offline');};
@@ -381,4 +490,25 @@ test('failed export retains its existing support message',()=>{
   });
   assert.doesNotMatch(message,/deletion request/);
   assert.match(message,/contact support/);
+});
+
+
+test('previous failed export is explained without treating it as a fresh request or new success',async()=>{
+ for(const state of ['failed','delivery_failed']){
+  const h=exportHook();h.latest={...h.sent(),state};await h.settle();
+  assert.equal(h.hook.status,null);assert.equal(h.hook.lastFailedExport.state,state);
+  const ui=privacyUi();ui.request=h.hook;ui.render();
+  assert.match(ui.text(),state==='failed'?/Your previous export could not be completed/:/Your previous export could not be delivered/);
+  assert.ok(ui.button('Confirm my identity'));assert.doesNotMatch(ui.text(),/Check your email|Request received/);
+  assert.ok(h.calls.every(c=>!c.body));ui.unmount();
+  h.owner='other';h.latest=null;h.render();await h.settle();assert.equal(h.hook.lastFailedExport??null,null);
+ }
+});
+test('tracked export failure shows a terminal status and support, not a pending or sent confirmation',async()=>{
+ const h=exportHook();h.latest={...h.sent(),state:'queued'};await h.settle();
+ h.latest={...h.latest,state:'delivery_failed'};await h.hook.refresh();await h.settle();
+ const ui=privacyUi();ui.request=h.hook;ui.render();
+ assert.match(ui.text(),/Export not completed/);assert.ok(ui.link('Contact privacy support'));assert.ok(ui.button('Done'));
+ assert.doesNotMatch(ui.text(),/Check your email|Request received|We’re preparing your data/);
+ ui.unmount();
 });
