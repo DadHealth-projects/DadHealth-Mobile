@@ -77,6 +77,16 @@ function harness({ revoked = false, fails = false, partial = false, changes = []
     'react-native': { Platform: { OS: 'android' }, NativeModules: {}, TurboModuleRegistry: { get: () => ({}) } },
     'react-native-health-connect': native,
     './healthSyncCore': core,
+    './healthConnectWeight': {
+      syncHealthConnectWeights: async () => ({
+        imported: 0,
+        exported: 0,
+        importFailed: false,
+        exportConflict: false,
+        writePermission: false,
+        pending: false,
+      }),
+    },
     './importedWorkouts': (() => {
       const exports = {};
       vm.runInNewContext(compile('importedWorkouts.ts'), { exports, Date });

@@ -5,7 +5,7 @@ import test from 'node:test';
 const root = new URL('../', import.meta.url);
 const source = (path) => readFile(new URL(path, root), 'utf8');
 
-test('Health Connect is pinned and requests only the approved read permissions', async () => {
+test('Health Connect is pinned and requests only the approved health permissions', async () => {
   const [packageJson, appConfig, integration] = await Promise.all([
     source('package.json'),
     source('app.json'),
@@ -21,6 +21,8 @@ test('Health Connect is pinned and requests only the approved read permissions',
     'android.permission.health.READ_STEPS',
     'android.permission.health.READ_EXERCISE',
     'android.permission.health.READ_SLEEP',
+    'android.permission.health.READ_WEIGHT',
+    'android.permission.health.WRITE_WEIGHT',
   ];
   const healthPermissions = appData.expo.android.permissions.filter((permission) =>
     permission.startsWith('android.permission.health.'),
@@ -30,7 +32,10 @@ test('Health Connect is pinned and requests only the approved read permissions',
   for (const recordType of ['Steps', 'ExerciseSession', 'SleepSession']) {
     assert.ok(integration.includes(`recordType: '${recordType}'`), `Missing ${recordType}`);
   }
-  for (const forbidden of ['RestingHeartRate', 'Weight', 'ActiveCaloriesBurned', 'ExerciseRoute', 'BackgroundAccessPermission', 'ReadHealthDataHistory']) {
+  assert.match(integration, /accessType: 'read',\s*recordType: 'Weight'/);
+  assert.match(integration, /accessType: 'write',\s*recordType: 'Weight'/);
+
+  for (const forbidden of ['RestingHeartRate', 'ActiveCaloriesBurned', 'ExerciseRoute', 'BackgroundAccessPermission', 'ReadHealthDataHistory']) {
     assert.equal(integration.includes(`recordType: '${forbidden}'`), false, `Unexpected ${forbidden} access`);
   }
 });
