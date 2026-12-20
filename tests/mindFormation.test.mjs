@@ -4,12 +4,12 @@ import test from 'node:test';
 
 const root = new URL('../', import.meta.url);
 
-test('Mind puts approved actions before scores, logging and education', async () => {
+test('Mind puts scores before actions, logging and education', async () => {
   const source = await readFile(new URL('screens/MindScreen.tsx', root), 'utf8');
 
-  const feeling = source.indexOf('How are you feeling');
-  const description = source.indexOf('Opening up about feelings', feeling);
-  const mindReset = source.indexOf('title="Mind Reset"');
+  const heading = source.indexOf('<DashboardSectionHeading title="Mind"');
+  const description = source.indexOf('Opening up about feelings', heading);
+  const mindReset = source.indexOf('5-minute Mind Reset');
   const quickFixes = source.indexOf('<MindQuickFixes');
   const mindPlan = source.indexOf('<MindPlanLockedCard');
   const journal = source.indexOf('title="Journal"');
@@ -20,10 +20,10 @@ test('Mind puts approved actions before scores, logging and education', async ()
   const manual = source.indexOf('<ManualActivitySection');
   const statistics = source.indexOf('<StatTile value="1 in 8"');
 
-  assert.ok(feeling >= 0);
-  assert.ok(feeling < description);
-  assert.ok(description < journal);
-  assert.ok(journal < mindReset);
+  const checkIn = source.indexOf("Today's check-in");
+  for (const pos of [heading, description, checkIn, mindReset, journal, mindPlan, quickFixes, therapist, community, mood, correlation, manual, statistics]) assert.ok(pos >= 0);
+  assert.ok(heading < description && description < checkIn && checkIn < mindReset);
+  assert.ok(mindReset < journal && journal < mindPlan);
   assert.ok(mindReset < mindPlan);
   assert.ok(mindPlan < quickFixes);
   assert.ok(quickFixes < therapist);
@@ -37,8 +37,8 @@ test('Mind puts approved actions before scores, logging and education', async ()
 test('Mind keeps the existing action routes', async () => {
   const source = await readFile(new URL('screens/MindScreen.tsx', root), 'utf8');
 
-  assert.match(source, /eyebrow="5 minutes"[\s\S]*?title="Mind Reset"[\s\S]*?navigate\('BreathingSession'\)/);
-  assert.match(source, /<MindQuickFixes rings=\{Boolean\(dashboardSection\)\} \/>/);
+  assert.match(source, /5-minute Mind Reset[\s\S]*?navigate\('BreathingSession'\)/);
+  assert.ok(source.includes('<MindQuickFixes rings />'));
   assert.match(source, /eyebrow="Private journal"[\s\S]*?navigate\('Journal'\)/);
   assert.match(source, /eyebrow="Talk to someone"[\s\S]*?navigate\('TherapistDirectory'\)/);
   assert.match(source, /eyebrow="I just need to talk"[\s\S]*?navigate\('Tabs', \{ screen: 'Squad' \}\)/);

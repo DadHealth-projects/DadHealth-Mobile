@@ -87,13 +87,19 @@ test('native paywall leads with annual value and restrained personalisation copy
   assert.match(screen, /Unlock the\\nfull experience/);
   assert.match(screen, /Go further with personalised plans/);
   assert.match(screen, /suffix: 'per year'/);
-  assert.doesNotMatch(screen, /Price unavailable|Loading price/);
+  assert.match(screen, /!price && loading \? <SkeletonBlock/);
+  assert.match(screen, /price \? `\$\{price\}[^\n]+: 'Price unavailable'/);
+  assert.doesNotMatch(screen, /Loading price/);
   assert.match(screen, /7-day free trial for eligible new subscribers\. Cancel anytime\./);
-  assert.ok(screen.indexOf('title="Annual"') < screen.indexOf('title="Monthly"'));
+  const annual = screen.indexOf('title="Annual"'), monthly = screen.indexOf('title="Monthly"');
+  assert.ok(annual >= 0 && monthly >= 0);
+  assert.ok(annual < monthly);
   assert.match(screen, /const THIS_WEEK_FEATURES = \[/);
   const featureBlock = /const THIS_WEEK_FEATURES = \[([\s\S]*?)\] as const;/.exec(screen)?.[1] ?? '';
   assert.equal((featureBlock.match(/^  '/gm) ?? []).length, 3);
-  assert.ok(screen.indexOf('THIS_WEEK_FEATURES.map') < screen.indexOf('title="Annual"'));
+  const features = screen.indexOf('...THIS_WEEK_FEATURES,');
+  assert.match(screen, /\.\.\.THIS_WEEK_FEATURES,\s*\]\)\]\.map\(\(feature\)/);
+  assert.ok(features >= 0 && features < annual);
   assert.doesNotMatch(screen, /ScreenHero/);
   // Moment 1 lives under the score on Today and pulls its copy from one place.
   assert.match(prompt, /PRO_MOMENTS\.score/);

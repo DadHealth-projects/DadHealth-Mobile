@@ -65,14 +65,16 @@ test('dashboard hook applies the window only to focus/resume and keeps explicit 
   assert.match(hook, /if \(Object\.values\(result\.failedReads\)\.some\(Boolean\)\) markDashboardStale\(userId\);\s*else recordCompleteDashboardRead\(userId, todayKey\(\), Date\.now\(\), freshnessGeneration\);/);
   assert.match(hook, /inFlightByUser\.clear\(\);\s*clearDashboardFreshness\(\);/);
   assert.match(hook, /if \(event\.status === 'synced'\) markDashboardStale\(userId\);/);
-  const refreshBody = hook.slice(hook.indexOf('const refresh = useCallback'), hook.indexOf('const saveCheckIn'));
+  const refreshStart = hook.indexOf('const refresh = useCallback'), saveStart = hook.indexOf('const saveCheckIn');
+  assert.ok(refreshStart >= 0 && saveStart > refreshStart);
+  const refreshBody = hook.slice(refreshStart, saveStart);
   assert.doesNotMatch(refreshBody, /refreshDashboardIfIdle|isDashboardFresh/, 'pull-to-refresh stays immediate');
 });
 
 test('writes that feed dashboard data mark it stale after server confirmation', async () => {
   const sites = {
-    'lib/appleHealth.ts': /if \(error\) throw error;\s*await guard\.assertCurrent\(\);\s*markDashboardStale\(userId\);/,
-    'lib/healthConnect.ts': /if \(error\) throw error;\s*await guard\.assertCurrent\(\);\s*markDashboardStale\(userId\);/,
+    'lib/appleHealth.ts': /if \(workoutError\) throw workoutError;[\s\S]{0,100}finally \{\s*await guard\.assertCurrent\(\);\s*markDashboardStale\(userId\);/,
+    'lib/healthConnect.ts': /if \(workoutError\) throw workoutError;[\s\S]{0,100}finally \{\s*await guard\.assertCurrent\(\);\s*markDashboardStale\(userId\);/,
     'lib/communityPostActions.ts': /if \(error \|\| data !== true\) return 'We could not delete this post\.';\s*markDashboardStale\(userId\);/,
     'hooks/useCookTogetherRecipes.ts': /if \(completeError\) return[^\n]*\n\s*markDashboardStale\(userId\);/,
     'hooks/usePresentDadMode.ts': /if \(result\.error\) throw result\.error;[\s\S]{0,80}markDashboardStale\(userId\);/,
@@ -112,9 +114,13 @@ test('a write clears the retry backoff so saved changes are re-read on the next 
 
 test('dashboard wiring: attempts recorded, only automatic reloads throttled, entitlement budget under the dashboard limit', async () => {
   const hook = await source('hooks/useDashboard.ts');
-  const load = hook.slice(hook.indexOf('function loadDashboard('), hook.indexOf('function markDashboardEntitlementUnknown'));
+  const loadStart = hook.indexOf('function loadDashboard('), loadEnd = hook.indexOf('function markDashboardEntitlementUnknown');
+  assert.ok(loadStart >= 0 && loadEnd > loadStart);
+  const load = hook.slice(loadStart, loadEnd);
   assert.match(load, /if \(existingRequest\) return existingRequest;[\s\S]*recordDashboardAttempt\(userId, todayKey\(\), Date\.now\(\)\);/, 'joins in-flight before recording a new attempt');
-  const idle = hook.slice(hook.indexOf('export function refreshDashboardIfIdle'), hook.indexOf('export function useDashboard'));
+  const idleStart = hook.indexOf('export function refreshDashboardIfIdle'), idleEnd = hook.indexOf('export function useDashboard');
+  assert.ok(idleStart >= 0 && idleEnd > idleStart);
+  const idle = hook.slice(idleStart, idleEnd);
   assert.match(idle, /const inFlight = inFlightByUser\.get\(userId\);\s*if \(inFlight\) return inFlight;/);
   assert.match(idle, /isAutomaticReloadThrottled\(\{ userId, day: todayKey\(\), now: Date\.now\(\) \}\)\) return Promise\.resolve\(\);\s*return loadDashboard\(userId\);/);
   const explicit = hook.slice(hook.indexOf('export function refreshDashboardForUser'), hook.indexOf('/**', hook.indexOf('export function refreshDashboardForUser')));

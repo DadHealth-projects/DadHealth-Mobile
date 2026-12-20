@@ -80,18 +80,19 @@ test('after the baseline, trends and warnings return and the baseline message go
   assert.ok(nodes(tree).some((n) => n.props?.style?.backgroundColor === 'rgba(184, 74, 66, 0.2)'));
 });
 
-test('a genuine zero is shown; a missing score is "—", never a fabricated 0', () => {
+test('a genuine zero is shown; a missing score is labelled, never a fabricated 0', () => {
   const zero = texts(DadScoreCard({ score: 0, baselineBuilding: true, missingScore: '—', items: items([0, 0, 0]) }));
   assert.ok(zero.includes('0')); assert.ok(zero.includes('0%'));
   const missing = DadScoreCard({ score: null, baselineBuilding: true, missingScore: '—', items: items([null, null, null]) });
   const shown = texts(missing);
-  assert.ok(shown.includes('—')); assert.ok(!shown.includes('0') && !shown.includes('0%'));
+  assert.ok(shown.includes('Not scored yet') && shown.filter(t => t === 'No score').length === 3); assert.ok(!shown.includes('0') && !shown.includes('0%'));
   assert.deepEqual(ringValues, NO_RINGS);
 });
 
 test('loading placeholder and score errors stay distinct from day-one scores', () => {
   const loading = texts(DadScoreCard({ score: null, missingScore: '—', missingItemValue: '—', items: items([null, null, null]) }));
-  assert.ok(loading.filter((t) => t === '—').length >= 4);
+  assert.ok(loading.includes('Not scored yet'));
+  assert.equal(loading.filter(t => t === 'No score').length, 3);
   assert.ok(!loading.includes('Building first 7 day trend'));
   const failed = DadScoreCard({ score: 34, scoreUnavailable: true, baselineBuilding: false, missingScore: '—', items: items([40, 22, 40], [3, 1, 0]) });
   const shown = texts(failed);
@@ -166,21 +167,31 @@ test('saved activities refresh canonical scores only after the save is confirmed
   const failure = workout.indexOf("setMessage('We could not log this session. Please try again.');");
   const refresh = workout.indexOf('void refreshDashboardForUser(userId);');
   const completion = workout.indexOf("supabase.from('workout_completions').insert");
+  assert.ok([failure, refresh, completion].every(index => index >= 0));
   assert.ok(failure > 0 && refresh > failure && refresh < completion, 'workout refresh follows a confirmed session save');
   assert.equal(workout.split('refreshDashboardForUser(').length - 1, 1);
 
   const manual = read('screens/subscreens/ManualActivityLogScreen.tsx');
-  assert.ok(manual.indexOf('await refreshDashboardForUser(user.id);') < manual.indexOf('navigation.goBack();', manual.indexOf('await refreshDashboardForUser(user.id);') - 400));
+  const saved = manual.indexOf('await refreshDashboardForUser(user.id);');
+  const back = manual.indexOf('navigation.goBack();', saved);
+  assert.ok(saved >= 0 && back >= 0);
+  assert.ok(saved < back);
   assert.match(manual, /notifyManualActivityChanged\(\);\s+await refreshDashboardForUser\(user\.id\);\s+navigation\.goBack\(\);/);
 
   const hook = read('hooks/useDashboard.ts');
-  const listener = hook.slice(hook.indexOf('useEffect(() => subscribeOfflineSync((event) => {'), hook.indexOf('}), [userId]);', hook.indexOf('useEffect(() => subscribeOfflineSync((event) => {')));
+  const start = hook.indexOf('useEffect(() => subscribeOfflineSync((event) => {');
+  const end = hook.indexOf('}), [userId]);', start);
+  assert.ok(start >= 0 && end > start);
+  const listener = hook.slice(start, end);
   assert.match(listener, /if \(!userId \|\| event\.userId !== userId\) return;/);
   assert.match(listener, /if \(event\.kind === 'daily_checkin'\) \{[\s\S]*?event\.status === 'synced'[\s\S]*?refreshDashboardForUser\(userId\);[\s\S]*?return;\s*\}/);
   assert.match(listener, /if \(\(event\.kind === 'journal_create' \|\| event\.kind === 'mind_reset_complete'\) && event\.status === 'synced'\) \{\s*void refreshDashboardForUser\(userId\);/);
   // A failed journal sync never shows the check-in sync error.
   assert.equal(listener.split('Your saved check-in could not be synced.').length - 1, 1);
-  assert.ok(listener.indexOf('Your saved check-in could not be synced.') < listener.indexOf("event.kind === 'journal_create'"));
+  const message = listener.indexOf('Your saved check-in could not be synced.');
+  const journal = listener.indexOf("event.kind === 'journal_create'");
+  assert.ok(message >= 0 && journal >= 0);
+  assert.ok(message < journal);
 
   const presentDad = read('components/bond/PresentDadMode.tsx');
   assert.match(presentDad, /if \(result\.status === 'completed'\) onScoreRefresh\(\);/);
@@ -300,7 +311,8 @@ test('compact Score details layout keeps day-one, trend and warning rules', () =
   assert.ok(texts(later).includes('↑ 3 pts')); assert.ok(texts(later).includes('↓ 2 pts'));
   assert.ok(nodes(later).some((n) => n.props?.style?.backgroundColor === 'rgba(184, 74, 66, 0.2)'));
   const missing = texts(DadScoreCard({ score: null, items: items([null, null, null]), layout: 'compact' }));
-  assert.ok(missing.filter((t) => t === '—').length >= 4); assert.ok(!missing.includes('0'));
+  assert.ok(missing.includes('Not scored yet')); assert.ok(!missing.includes('0'));
+  assert.equal(missing.filter(t => t === 'No score').length, 3);
 });
 
 
@@ -367,7 +379,8 @@ test('All three pillar screens receive canonical score model metadata', () => {
     'screens/BondScreen.tsx',
   ]) {
     assert.ok(
-      read(filename).includes('scoreModelVersion={data?.scoreModelVersion}'),
+      /<DashboardSectionHeading[^>]*data=\{data\}/.test(read(filename)) &&
+        read('components/dashboard/DashboardSectionHeading.tsx').includes('scoreModelVersion={data?.scoreModelVersion}'),
       filename
     );
   }

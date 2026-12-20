@@ -8,7 +8,7 @@ const read = p => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const compile = source => ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React } }).outputText;
 /** The real onboarding hand-off state (added in dc4a932); no owner is set unless a test sets one. */
 function loadOnboardingHandoff() { const exports={}; vm.runInNewContext(compile(read('lib/onboardingHandoff.ts')),{exports}); return exports; }
-const request = { id:'weeklyReport', screen:'today', feature:'weekly_report', userId:'a', isPro:false, trialActive:false, loading:false, featureAccess:false, hasCompletedAction:true };
+const request = { id:'weeklyReport', screen:'today', feature:'weekly_report', userId:'a', isPro:false, trialActive:false, loading:false, featureAccess:false, hasCompletedAction:true, proactiveEligible:true };
 
 test('explicit prompts reopen without consuming or bypassing automatic caps', () => {
   const m=createUpgradeMomentSession();
@@ -33,6 +33,11 @@ function providerHarness(handoff = loadOnboardingHandoff()) {
   useEffect:(fn,deps)=>{const i=cursor++;if(!same(effects[i]?.deps,deps))queued.push(()=>{effects[i]?.cleanup?.();effects[i]={deps,cleanup:fn()};});}};
  const navigationRef={isReady:()=>h.ready,getCurrentRoute:()=>({name:h.route??'Tabs'}),dispatch:a=>h.actions.push(a)};
  const mocks={react,'@react-navigation/native':{StackActions:{push:(name,params)=>({name,params})}},'../components/ProPromptModal':{default:'Prompt'},'../lib/proMoments':{PRO_MOMENTS:{weeklyReport:{body:'Weekly report'}}},'../lib/upgradeMomentManager':{createUpgradeMomentSession},'../lib/analytics':{trackEvent:(...a)=>h.events.push(a)},'./AuthContext':{useAuth:()=>({user:h.owner?{id:h.owner}:null})},'../lib/onboardingHandoff':handoff};
+  const query={select:()=>query,eq:()=>query,order:()=>query,limit:()=>query,maybeSingle:async()=>({data:{date:'2026-01-01'}})};
+  mocks['../lib/supabase']={supabase:{from:()=>query,rpc:async()=>({data:{timezone:'UTC'}})}};
+  mocks['../lib/checkInCalendar']={parseCheckInCalendar:data=>data,checkInDate:()=> '2026-01-04'};
+  mocks['react-native']={AppState:{addEventListener:()=>({remove(){}})}};
+  h.settle=async()=>{await new Promise(resolve=>setImmediate(resolve));h.render();};
  const exports={};vm.runInNewContext(compile(read('contexts/UpgradeMomentContext.tsx')),{exports,require:n=>{assert.ok(n in mocks,n);return mocks[n];}});
  h.render=()=>{cursor=0;queued=[];const tree=exports.UpgradeMomentProvider({children:null,navigationRef});h.request=tree.props.value.requestMoment;h.modal=tree.children[1];queued.forEach(fn=>fn());};
  h.unmount=()=>effects.forEach(e=>e?.cleanup?.());h.render();h.render();return h;
@@ -40,11 +45,11 @@ function providerHarness(handoff = loadOnboardingHandoff()) {
 test('prompt waits for native dismissal, navigates once with metadata and reopens',()=>{
  const h=providerHarness();assert.equal(h.request({...request,trigger:'explicit'}),true);h.render();h.modal.props.onUpgrade();h.modal.props.onUpgrade();assert.equal(h.actions.length,0);h.render();assert.equal(h.modal.props.visible,false);h.modal.props.onDismissed();h.modal.props.onDismissed();assert.equal(h.actions.length,1);assert.equal(h.actions[0].params.feature,'weekly_report');h.render();assert.equal(h.request({...request,trigger:'explicit'}),true);h.unmount();
 });
-test('account change cancels old callbacks and resets only that account session',()=>{
- const h=providerHarness();h.request(request);h.render();h.modal.props.onUpgrade();h.render();const old=h.modal.props.onDismissed,oldRequest=h.request;
- h.owner='b';h.render();h.render();old();assert.equal(h.actions.length,0);assert.equal(oldRequest(request),false);assert.equal(h.request({...request,userId:'a'}),false);assert.equal(h.request({...request,userId:'b'}),true);h.render();h.modal.props.onDismiss();h.render();h.modal.props.onDismissed();h.render();assert.equal(h.request({...request,userId:'b'}),false);h.unmount();
+test('account change cancels old callbacks and resets only that account session',async()=>{
+ const h=providerHarness();await h.settle();assert.equal(h.request(request),true);h.render();h.modal.props.onUpgrade();h.render();const old=h.modal.props.onDismissed,oldRequest=h.request;
+ h.owner='b';h.render();await h.settle();old();assert.equal(h.actions.length,0);assert.equal(oldRequest(request),false);assert.equal(h.request({...request,userId:'a'}),false);assert.equal(h.request({...request,userId:'b'}),true);h.render();h.modal.props.onDismiss();h.render();h.modal.props.onDismissed();h.render();assert.equal(h.request({...request,userId:'b'}),false);h.unmount();
 });
-test('unmounted prompt cannot navigate from a late dismissal',()=>{const h=providerHarness();h.request(request);h.render();h.modal.props.onUpgrade();h.render();const finish=h.modal.props.onDismissed;h.unmount();finish();assert.equal(h.actions.length,0);});
+test('unmounted prompt cannot navigate from a late dismissal',async()=>{const h=providerHarness();await h.settle();assert.equal(h.request(request),true);h.render();h.modal.props.onUpgrade();h.render();const finish=h.modal.props.onDismissed;h.unmount();finish();assert.equal(h.actions.length,0);});
 function navigationHarness(handoff = loadOnboardingHandoff()) {
  const h={handoff,events:[],actions:[],state:{key:'stack-a',index:0,routes:[{key:'origin',name:'Tabs'}]},listeners:new Set(),auth:new Set()};
  const nav={getParent:()=>undefined,getState:()=>h.state,addListener:(_,fn)=>{h.listeners.add(fn);return()=>h.listeners.delete(fn);},dispatch:a=>h.actions.push(a)};
@@ -183,11 +188,14 @@ test('entry inventory preserves source IDs and explicit feature mappings',()=>{
 
 test('Dad Days permits three free searches and gates the fourth attempt',()=>{
  const source=read('screens/subscreens/DadDaysSearchScreen.tsx');
- const formula=source.slice(source.indexOf('  const remaining ='), source.indexOf('  // The usage counter'));
+ const start=source.indexOf('  const remaining ='), end=source.indexOf('  // The usage counter');
+ assert.ok(start>=0 && end>=0 && end>start);
+ const formula=source.slice(start,end);
  for(let searchesUsed=0;searchesUsed<=3;searchesUsed++) {
-  assert.equal(vm.runInNewContext(formula+'; limitReached', {FREE_LIMIT:3,searchesUsed,accessReady:true,isPro:false}),searchesUsed===3);
+  assert.equal(vm.runInNewContext(formula+'; limitReached', {allowanceVisible:true,dadDaysAccess:false,FREE_LIMIT:3,searchesUsed,accessReady:true,isPro:false}),searchesUsed===3);
  }
- assert.equal(vm.runInNewContext(formula+'; limitReached', {FREE_LIMIT:3,searchesUsed:3,accessReady:true,isPro:true}),false);
+ assert.equal(vm.runInNewContext(formula+'; limitReached', {allowanceVisible:true,dadDaysAccess:true,FREE_LIMIT:3,searchesUsed:3,accessReady:true,isPro:true}),false);
+ assert.equal(vm.runInNewContext(formula+'; limitReached',{allowanceVisible:false,dadDaysAccess:false,FREE_LIMIT:3,searchesUsed:3,accessReady:true,isPro:false}),false);
  assert.doesNotMatch(source, /<ProUpgradeSection/);
  assert.match(source, /if \(limitReached\) \{\s*requestMoment\(\{ id: 'dadDaysCounter'/);
 });

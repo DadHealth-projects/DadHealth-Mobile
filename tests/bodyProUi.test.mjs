@@ -15,11 +15,12 @@ test('Free Body cards lock AI generation; confirmed Pro and Trial retain feature
   assert.doesNotMatch(screen, /Unlimited|3 free \/ month/);
 });
 
-test('locked Body cards use a shared Pro badge and static local preview art', () => {
-  assert.match(card, /ProBadge/);
-  assert.match(card, /Image/);
-  assert.match(card, /accessibilityLabel=\{previewLabel\}/);
-  assert.match(card, /border-lime\/40/);
+test('locked Body cards delegate accessible headings and lock indicators to BodyActionCard', async () => {
+  const source = await readFile(new URL('../components/body/BodyActionCard.tsx', import.meta.url), 'utf8');
+  assert.match(card, /<BodyActionCard[\s\S]*?\blocked\b[\s\S]*?onPress=\{onUnlock\}/);
+  assert.match(source, /accessibilityLabel=\{onPress \? \[eyebrow, title, description, actionLabel\]/);
+  assert.match(source, /locked \? \(\s*<Feather name="lock"/);
+  assert.match(source, /border-lime\/20/);
   assert.match(screen, /body-ai-workout-blurred-preview\.png/);
   assert.match(screen, /body-meal-planner-blurred-preview\.png/);
 });

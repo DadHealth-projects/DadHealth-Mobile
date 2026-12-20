@@ -77,12 +77,17 @@ test('Moment 2 keeps free recommendation and Build My Plan Pro row', async () =>
 
   assert.ok(advice.includes("\"You're feeling stressed today.\""));
   assert.ok(advice.includes('stressLevel >= 4'));
-  assert.ok(followUp.indexOf('advice.primary.recommendation') < followUp.indexOf('Build my plan'));
+  const recommendation = followUp.indexOf('advice.primary.recommendation');
+  const action = followUp.indexOf('onAction(advice.primary.action.action)');
+  const plan = followUp.indexOf('title="Build my plan"');
+  const openPlan = followUp.indexOf('onPress={onPlan}');
+  assert.ok([recommendation, action, plan, openPlan].every(index => index >= 0));
+  assert.ok(recommendation < action);
   // Rings stage 1: the free recommendation is a secondary pill; Build my plan is a shared list row.
   assert.ok(followUp.includes('<PillButton'));
   assert.ok(followUp.includes('variant="secondary"'));
   assert.ok(followUp.includes('<ListRow'));
-  assert.ok(followUp.indexOf('onAction(action.action)') < followUp.indexOf('onPlan'));
+  assert.ok(action < plan && plan < openPlan);
   assert.ok(followUp.includes("planAccess === false ? 'Build my plan with Dad Health Pro' : 'Build my plan'"));
   assert.ok(followUp.includes('planAccess === false ? <ProBadge /> : null'));
   // Subtitle copy changed in fa529f1; Rings stage 1 shows it as the row detail.
@@ -122,15 +127,17 @@ test('Moment 5 follows Body progress context and keeps the canonical score row f
     source('components/dashboard/PillarScoreRow.tsx'),
   ]);
 
-  const bodyScoreStart = body.indexOf('<PillarScoreRow');
-  const bodyScoreEnd = body.indexOf('/>', bodyScoreStart) + 2;
-  const bodyScoreRow = body.slice(bodyScoreStart, bodyScoreEnd);
-  assert.ok(bodyScoreRow.includes('pillar="Body"'));
-  assert.ok(bodyScoreRow.includes('score={data?.bodyScore ?? null}'));
-  assert.ok(bodyScoreRow.includes('trend={data?.bodyWeekChange ?? null}'));
+  const bodyScoreRow = await source('components/dashboard/DashboardSectionHeading.tsx');
+  assert.match(body, /<DashboardSectionHeading title="Body"[^>]*data=\{data\} highlight="body"/);
+  assert.ok(bodyScoreRow.includes('body_score: data?.bodyScore ?? null'));
+  assert.ok(bodyScoreRow.includes('trend: data?.bodyWeekChange'));
   assert.ok(bodyScoreRow.includes('scoreUnavailable={Boolean(data?.scoreError)}'));
   assert.ok(bodyScoreRow.includes('baselineBuilding={Boolean(data && !data.scoreError && !data.baselineAvailable)}'));
-  assert.ok(body.indexOf('<StatCard value={stats[3].value}') < body.indexOf('moment={PRO_MOMENTS.progressTrends}'));
+  assert.doesNotMatch(bodyScoreRow, /useEntitlement|trendsAccess/);
+  const stats = body.indexOf('Activity overview');
+  const moment = body.indexOf('moment={PRO_MOMENTS.progressTrends}');
+  assert.ok(stats >= 0 && moment >= 0);
+  assert.ok(stats < moment);
   assert.ok(body.includes('fitnessSummary.monthWorkouts > 0'));
   assert.ok(body.includes('trendsAccess === false'));
   assert.equal(body.includes('<GlobalErrorToastReporter message={fitnessLibrary.proError} />'), false);
@@ -320,8 +327,11 @@ test('locks show a preview and never lead with the lock icon', async () => {
   ]);
 
   // "Do not make the lock icon the first thing on any screen."
-  assert.ok(section.indexOf('{moment.eyebrow}') < section.indexOf('name="lock"'));
-  assert.ok(preview.indexOf('{children}') < preview.indexOf('name="lock"'));
+  for (const [component, content, badge] of [[section, '{moment.eyebrow}', '<ProBadge'], [preview, '{children}', 'name="lock"']]) {
+    const start = component.indexOf(content), end = component.indexOf(badge);
+    assert.ok(start >= 0 && end >= 0);
+    assert.ok(start < end);
+  }
   // "Never block a feature without showing a preview of what is behind the lock."
   assert.ok(preview.includes('{children}'));
   assert.ok(preview.includes('pointerEvents="none"'));
@@ -340,7 +350,9 @@ test('the paywall is the only place Pro is sold', async () => {
   assert.ok(navigator.includes("initialRouteName = 'Tabs'"));
   // Headline copy was updated with the Pro membership screen in 3dbaf93.
   assert.ok(paywall.includes("title={'Unlock the\\nfull experience'}"));
-  assert.ok(paywall.indexOf('title="Annual"') < paywall.indexOf('title="Monthly"'));
+  const annual = paywall.indexOf('title="Annual"'), monthly = paywall.indexOf('title="Monthly"');
+  assert.ok(annual >= 0 && monthly >= 0);
+  assert.ok(annual < monthly);
   assert.ok(paywall.includes('Start my 7-day free trial'));
   assert.ok(paywall.includes('Go further with personalised plans, advanced tools and more.'));
 });

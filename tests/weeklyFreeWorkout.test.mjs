@@ -39,12 +39,16 @@ test('Today and Body select same assigned workout; Today opens its exact ID', ()
   assert.match(today, /screen: 'Fit',\s*params: \{ openWorkoutLibrary: true \}/);
 });
 
-test('Today refresh reloads assignment and separates loading, unavailable, offline and failure', () => {
+test('Today refresh reloads assignment and only reports an empty week when confirmed', () => {
   assert.match(today, /refreshWeeklyWorkout\(\)/);
   assert.match(today, /workoutLoading/);
   assert.match(today, /workoutError/);
   assert.match(today, /assignmentKnown/);
-  assert.match(today, /Connect to the internet to check this week/);
+  assert.match(today, /assignmentKnown && !workoutError\s*\? 'No workout scheduled this week/);
+  assert.match(library, /!isOffline && enabled && focusRefreshEnabled\) refreshAutomatically\('focus'\)/);
+  assert.match(library, /if \(result\.assignmentKnown\) \{\s*setWeeklyWorkout\(result.weeklyWorkout\)/);
+  assert.match(body, /fitnessLibrary\.isOffline\s*\? 'This week’s workout is not available offline yet\.'/);
+  assert.match(body, /!fitnessLibrary\.isOffline && !libraryEmptyKnown[\s\S]*?refreshLibrary\(\)/);
 });
 
 test('Active Workout never substitutes an arbitrary library entry', () => {

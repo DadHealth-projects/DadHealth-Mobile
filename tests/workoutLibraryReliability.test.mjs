@@ -59,12 +59,16 @@ function modal(fitnessLibrary, access, loading = false) {
   const state = { fitnessLibrary, workoutLibraryAccess: access, weeklyWorkoutAccess: true, hasUser: true, loading };
   state.availableWorkouts = vm.runInNewContext(expression, state);
   const definitions = source.slice(source.indexOf('  const libraryProblem ='), source.indexOf('  const selectedWorkout ='));
-  const start = source.indexOf('<ScrollView contentContainerStyle={{ paddingHorizontal: 24');
+  const modalAnchor = source.indexOf('accessibilityLabel="Close Workout Library"');
+  assert.ok(modalAnchor >= 0, 'Workout library modal missing');
+  const start = source.indexOf('<ScrollView', modalAnchor);
+  assert.ok(start >= 0, 'Workout library ScrollView missing');
+  assert.ok(source.indexOf('</ScrollView>', start) >= 0, 'Workout library closing tag missing');
   const jsx = source.slice(start, source.indexOf('</ScrollView>', start) + '</ScrollView>'.length);
   const exports = {}, actions = [];
   vm.runInNewContext(compile(`${definitions}\nexport function render() { return (${jsx}); }`), {
     ...state, exports, React: { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) },
-    ScrollView: 'ScrollView', View: 'View', Text: 'Text', TagPill: 'TagPill', InlineFormError: 'Error', LimeButton: 'Button', Pressable: 'Pressable',
+    Feather: 'Feather', colors: { dark: '#000000' }, ScrollView: 'ScrollView', View: 'View', Text: 'Text', TagPill: 'TagPill', InlineFormError: 'Error', LimeButton: 'Button', Pressable: 'Pressable',
     checkEntitlement: () => actions.push('access'), refreshLibrary: () => actions.push('library'),
     selectedWorkout: null, setSelectedWorkoutId() {}, setWorkoutLibraryOpen() {}, navigation: { navigate() {} },
     EQUIPMENT_LABEL: { none: 'None' }, FOCUS_LABEL: { full_body: 'Full body' },
@@ -186,7 +190,7 @@ test('refresh preserves Free workouts and weekly assignment through a failed rea
 test('workout refresh does not replace content with checking copy; last logged sits in heading row', () => {
   const body = read('screens/FitnessScreen.tsx'), today = read('screens/DashboardScreen.tsx');
   assert.doesNotMatch(body + today, /Checking this week.{1,3}s workout/);
-  const heading = body.slice(body.indexOf('<SectionHeader title="Body this week"'), body.indexOf('<MiniBarChart'));
+  const heading = body.slice(body.indexOf('<SectionHeader title="This week"'), body.indexOf('<MiniBarChart'));
   assert.match(heading, /Last logged/);
   assert.equal((body.match(/Last logged/g) ?? []).length, 1);
 });

@@ -55,9 +55,10 @@ test('Expo web never initializes the native OneSignal bridge', async () => {
   const router = await readFile(new URL('lib/pushNotifications.ts', root), 'utf8');
 
   assert.match(router, /Platform\.OS === 'web'/);
-  assert.ok(
-    router.indexOf("Platform.OS === 'web'") < router.indexOf("TurboModuleRegistry.get('OneSignal')"),
-  );
+  const web = router.indexOf("Platform.OS === 'web'");
+  const native = router.indexOf("TurboModuleRegistry.get('OneSignal')");
+  assert.ok(web >= 0 && native >= 0);
+  assert.ok(web < native);
 });
 
 function createPushCallRecorder() {
@@ -138,7 +139,7 @@ test('OneSignal manager uses the tested lifecycle helper and keeps initializatio
   assert.match(manager, /createOneSignalAuthLifecycle\(loginPushUser, logoutPushUser\)/);
   assert.match(manager, /initializePushNotifications\(\)/);
   assert.doesNotMatch(auth, /logoutPushUser/);
-  assert.match(auth, /await supabase\.auth\.signOut\(\)/);
+  assert.ok(auth.includes("await supabase.auth.signOut({ scope: 'local' })"));
 });
 
 test('Present Dad completion is requested through the server RPC, not a direct row update', async () => {

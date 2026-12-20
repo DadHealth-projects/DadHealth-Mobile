@@ -19,9 +19,9 @@ test('canonical score query exposes server baseline status to all score views', 
   assert.match(hook, /baselineAvailable: scoresResult\.data\?\.baseline_available === true/);
   assert.match(today, /baselineBuilding=\{!data\.scoreError && !data\.baselineAvailable\}/);
   assert.match(scoreDetail, /baselineBuilding=\{baselineBuilding\}/);
-  assert.match(mind, /baselineBuilding=\{Boolean\(data && !data\.scoreError && !data\.baselineAvailable\)\}/);
-  assert.match(body, /baselineBuilding=\{Boolean\(data && !data\.scoreError && !data\.baselineAvailable\)\}/);
-  assert.match(bond, /baselineBuilding=\{Boolean\(data && !data\.scoreError && !data\.baselineAvailable\)\}/);
+  for (const screen of [mind, body, bond]) assert.match(screen, /<DashboardSectionHeading[^>]*data=\{data\}/);
+  const heading = await source('components/dashboard/DashboardSectionHeading.tsx');
+  assert.ok(heading.includes('baselineBuilding={Boolean(data && !data.scoreError && !data.baselineAvailable)}'));
 });
 
 // Client-approved 2026-11-23: valid scores show from day one; only week-on-week
@@ -40,10 +40,10 @@ test('baseline state shows valid scores from day one and hides only trends', asy
     assert.doesNotMatch(component, /baselineBuilding \? <Text[^>]*>·<\/Text>/, 'no placeholder dot replaces a valid score');
     assert.doesNotMatch(component, /score \?\? 0/, 'a missing score is never displayed as 0');
   }
-  assert.match(card, /scoreUnavailable \? '—' : score \?\? missingScore/);
+  assert.ok(card.includes("scoreUnavailable ? 'Unavailable' : score ?? 'Not scored yet'"));
   // Rings sizes clamp to the window instead of the old fixed 108/120 card sizes.
-  assert.match(card, /ringSize = Math\.round\(Math\.min\(200, Math\.max\(140, width \* 0\.42\)\)\)/);
-  assert.match(card, /compactSize = Math\.round\(Math\.min\(132, Math\.max\(104, width \* 0\.3\)\)\)/);
+  assert.ok(card.includes('ringSize = Math.round(Math.min(244, Math.max(164, width * 0.54)))'));
+  assert.ok(card.includes('compactSize = Math.round(Math.min(156, Math.max(124, width * 0.35)))'));
   assert.match(card, /adjustsFontSizeToFit/);
   assert.match(card, /!baselineBuilding && !scoreUnavailable && item\.value !== null\s+&& \(item\.trend != null \|\| item\.showNeutralTrend\)/);
   assert.match(card, /!baselineBuilding && !scoreUnavailable && item\.warning/);

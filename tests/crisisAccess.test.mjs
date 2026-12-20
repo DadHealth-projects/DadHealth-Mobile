@@ -40,16 +40,18 @@ test('Mind has one accessible 48pt urgent-help link with a separate call action'
   assert.doesNotMatch(mind, /CrisisSupportRow|CrisisSupportCard|Crisis Support|Linking\.openURL/);
 });
 
-test('Mind support uses existing Samaritans contact and mockup has no legacy crisis card', async () => {
-  const [config, helper, mockup] = await Promise.all([
+test('Mind uses the support sheet and existing Samaritans contact without a legacy crisis card', async () => {
+  const [config, helper, mind] = await Promise.all([
     readFile(new URL('lib/homeContent.ts', root), 'utf8'),
     readFile(new URL('lib/crisisSupport.ts', root), 'utf8'),
-    readFile(new URL('mockups/DadHealth_AppStore_Screenshots (1).html', root), 'utf8'),
+    readFile(new URL('screens/MindScreen.tsx', root), 'utf8'),
   ]);
 
   assert.match(config, /crisis: \{ label: 'CRISIS SUPPORT .* tel: '116123' \}/);
   assert.match(helper, /name: 'Samaritans'.*phone: '116123'/);
   assert.match(helper, /await Linking.openURL\(crisisActionUrl\(action\)\)/);
   assert.match(helper, /open the phone app/);
-  assert.doesNotMatch(mockup, /Crisis support|Samaritans.*CALM.*Mind/);
+  assert.match(mind, /<CrisisSupportSheet onClose=/);
+  assert.match(mind, /onPress=\{showCrisisSupportDetails\}[\s\S]*accessibilityLabel="Need urgent help\?"/);
+  assert.doesNotMatch(mind, /<CrisisCard|Samaritans.*CALM.*Mind/);
 });

@@ -197,11 +197,12 @@ test('hook clears synchronously on account/access change, fetches despite unknow
 function journalHarness() {
  const h=harness();const user={id:'a'},route={params:{}},alerts=[],saved=[];
  const native={Alert:{alert:(...args)=>alerts.push(args)},KeyboardAvoidingView:'Keyboard',Platform:{OS:'ios'},Pressable:'Pressable',ScrollView:'Scroll',Text:'Text',View:'View'};
- const mocks={react:h.react,'react-native':native,'react-native-safe-area-context':{SafeAreaView:'Safe'},'@expo/vector-icons':{Feather:'Icon'},
+ const mocks={'../../components/FormKeyboard':{FormScrollView:'Scroll',FormKeyboardAvoidingView:'Keyboard'},react:h.react,'react-native':native,'react-native-safe-area-context':{SafeAreaView:'Safe'},'@expo/vector-icons':{Feather:'Icon'},
  '@react-navigation/native':{useRoute:()=>route,useNavigation:()=>({navigate(){},goBack(){},setParams(p){Object.assign(route.params,p);}})},
  '../../contexts/AuthContext':{useAuth:()=>({user})},'../../contexts/NotificationInboxContext':{useNotificationPresentation(){}},
  '../../hooks/useDashboard':{useDashboard:()=>({data:{moodLogs:[]}})},'../../hooks/useJournalEntries':{useJournalEntries:()=>({entries:[],createEntry:(...args)=>saved.push(args)})},
  '../../lib/mindExperienceContent':{localDateKey:()=>'',selectMindJournalPrompts:()=>['One','Two','Three']},'../../theme':{colors:{}}};
+  mocks['../../components/ui/PillButton']={__esModule:true,default:'PillButton'};
  for(const name of ['AppTopBar','GlobalErrorToastReporter','InlineFormError','LimeButton','MultilineTextInput'])mocks['../../components/'+name]={__esModule:true,default:name};
  const Wrapper=load('screens/subscreens/JournalScreen.tsx',mocks).default;
  const Inner=Wrapper().type;

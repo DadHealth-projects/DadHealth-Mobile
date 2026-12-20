@@ -73,12 +73,12 @@ test('Quick Fixes use timed local sessions, normal Journal save, native message 
   assert.match(config, /"enableBackgroundRecording": false/);
 });
 
-test('Mind order keeps crisis, Journal, Reset, Plan, free Quick Fixes and support', async () => {
+test('Mind order keeps Reset, crisis, Journal, Plan, free Quick Fixes and support', async () => {
   const source = await read('screens/MindScreen.tsx');
   const positions = [
+    source.indexOf('5-minute Mind Reset'),
     source.indexOf('Need urgent help?'),
     source.indexOf('title="Journal"'),
-    source.indexOf('title="Mind Reset"'),
     source.indexOf('<MindPlanLockedCard'),
     source.indexOf('<MindQuickFixes'),
     source.indexOf('title="Find a therapist"'),

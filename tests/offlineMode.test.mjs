@@ -22,12 +22,13 @@ test('offline foundation detects connectivity and runs a user-scoped foreground 
   assert.ok(pkg.includes('@react-native-community/netinfo'));
   assert.ok(app.includes('<NetworkProvider>'));
   assert.ok(app.includes('<OfflineSyncManager />'));
-  assert.ok((await source('navigation/BottomTabNavigator.tsx')).includes('<GlobalConnectivityToast inTabBar />'));
-  assert.ok((await source('navigation/AppNavigator.tsx')).includes("state.routes[state.index].name !== 'Tabs' ? <GlobalConnectivityToast /> : null"));
+  assert.equal((await source('contexts/RootNavigator.tsx')).split('<GlobalConnectivityToast />').length, 2);
+  for (const path of ['navigation/BottomTabNavigator.tsx', 'navigation/AppNavigator.tsx'])
+    assert.ok(!(await source(path)).includes('<GlobalConnectivityToast'));
   assert.equal(app.includes('<GlobalConnectivityToast />'), false);
   assert.ok(network.includes('NetInfo.addEventListener'));
   assert.ok(network.includes('isInternetReachable === false'));
-  assert.ok(toast.includes("You're offline. Some features may be unavailable."));
+  assert.ok(toast.includes("You're offline."));
   assert.ok(network.includes('Back online — syncing changes…'));
   assert.ok(network.includes('All caught up'));
   assert.ok(network.includes('setTimeout'));
@@ -60,7 +61,10 @@ test('private caches and queued writes are namespaced and cleared before Supabas
   assert.ok(sync.includes('activeUserId = null'));
   assert.ok(sync.includes('if (running) await running'));
   assert.ok(sync.includes('await clearPrivateOfflineData(userId)'));
-  assert.ok(auth.indexOf('await pauseAndClearOfflineUser(signedOutUserId)') < auth.indexOf('await supabase.auth.signOut()'));
+  const clear = auth.indexOf('await pauseAndClearOfflineUser(signedOutUserId)');
+  const signOut = auth.indexOf("await supabase.auth.signOut({ scope: 'local' })");
+  assert.ok(clear >= 0 && signOut >= 0);
+  assert.ok(clear < signOut);
   assert.ok(auth.includes('pauseAndClearOfflineUser(previousUserId)'));
 });
 
@@ -167,10 +171,10 @@ test('feature errors remain inline and stale feature failures are hidden while o
   assert.ok(reporter.includes('<InlineFormError message={isOffline ? null : message} />'));
   assert.ok(screenNotice.includes('<InlineFormError message={isOffline ? null : message} />'));
   assert.equal(topBar.includes('text-red'), false);
-  // 9d68148: the toast is muted while the library sheet is open, because the sheet shows the error itself.
-  assert.ok(fitness.includes('<GlobalErrorToastReporter message={workoutLibraryOpen ? null : fitnessLibrary.error} />'));
+  assert.ok(fitness.includes('libraryProblem && !fitnessLibrary.isOffline ? ('));
+  assert.match(fitness, /\{libraryProblem\}<\/Text>\s*<LimeButton label="Try again" onPress=\{\(\) => void refreshLibrary\(\)\}/);
   assert.equal(fitness.includes('text-red'), false);
-  assert.ok(therapist.includes('<ScreenErrorNotice message={bookingError ?? directory.error} />'));
+  assert.ok(therapist.includes('<ScreenErrorNotice message={bookingError ?? (directory.therapists.length === 0 ? directory.error : null)} />'));
   assert.equal(therapist.includes('text-red'), false);
   assert.equal(aiWorkout.includes('GlobalErrorToastReporter'), false);
   assert.ok(aiWorkout.includes('accessCheckAttempted ? entitlement.verificationMessage : null'));
@@ -194,7 +198,9 @@ test('feature screens keep their normal layout without offline retry screens or 
 
   for (let index = 0; index < files.length; index += 1) {
     const file = files[index];
-    assert.equal(/label=["'](?:Try again|Retry[^"']*)["']/i.test(file), false, `Retry control remains in ${paths[index]}`);
+    const onlineRecipeRetry = /recipeId && message && !openingId && !active && !isOffline \? \(\s*<LimeButton\s*label="Try again"\s*onPress=\{\(\) => void openRecipe\(recipeId\)\}/;
+    if (paths[index].endsWith('/CookTogetherScreen.tsx')) assert.match(file, onlineRecipeRetry);
+    assert.doesNotMatch(file.replace(onlineRecipeRetry, ''), /label=["'](?:Try again|Retry[^"']*)["']/i, paths[index]);
     assert.equal(file.includes('OfflineUnavailableState'), false, `Offline replacement state remains in ${paths[index]}`);
   }
 
@@ -202,7 +208,7 @@ test('feature screens keep their normal layout without offline retry screens or 
   // Community sections report their own inline notice and hide only the failed section; no retry cards.
   for (const name of ['liveSessionsError', 'trendingError', 'trendingCircleError']) {
     assert.ok(files[0].includes(`<ScreenErrorNotice message={${name}} />`), name);
-    assert.ok(files[0].includes(`${name} ? null :`), name);
+    assert.match(files[0], new RegExp(name + '[^\\n]{0,90}\\? null :'));
   }
   // caaf941: with no post at all there is no layout to keep, so the thread shows a truthful error;
   // offline is checked first and never shows the failure text.
@@ -240,7 +246,10 @@ test('cached data renders before background refresh and dashboard requests stay 
   assert.ok(dashboard.includes('const inFlightByUser = new Map<string, Promise<void>>()'));
   assert.ok(dashboard.includes('const existingRequest = inFlightByUser.get(userId)'));
   assert.ok(dashboard.includes('if (existingRequest) return existingRequest'));
-  assert.ok(dashboard.indexOf('if (!hasCurrentData) await hydrateDashboardCache(userId, false, identityVersion);') < dashboard.indexOf('await runFetch(userId, identityVersion);'));
+  const hydrate = dashboard.indexOf('if (!hasCurrentData) await hydrateDashboardCache(userId, false, identityVersion);');
+  const fetch = dashboard.indexOf('await runFetch(userId, identityVersion);');
+  assert.ok(hydrate >= 0 && fetch >= 0);
+  assert.ok(hydrate < fetch);
   assert.ok(community.includes('if (!silent) setLoading(false)'));
   assert.match(journal, /cached = await loadCached\(request\);\s*if \(!valid\(\)\) return;\s*setLoading\(false\);/); // f6205a2 added a stale-request guard
 });

@@ -7,7 +7,15 @@ const root = new URL('../', import.meta.url);
 async function source(path) {
   return readFile(new URL(path, root), 'utf8');
 }
-
+function assertOrder(source, ...elements) {
+  let previous = -1;
+  for (const element of elements) {
+    const position = source.indexOf(element);
+    assert.notEqual(position, -1, element);
+    assert.ok(position > previous, element);
+    previous = position;
+  }
+}
 test('Today keeps its approved score rings and check-in surfaces', async () => {
   const [today, score, checkIn] = await Promise.all([
     source('screens/DashboardScreen.tsx'),
@@ -27,10 +35,9 @@ test('Today keeps its approved score rings and check-in surfaces', async () => {
   assert.equal(today.includes('scoreLabel="of 100" flat'), false);
 });
 
-test('Body uses divider-led sections instead of tall dark cards', async () => {
-  const [body, stats, account] = await Promise.all([
+test('Body shows the weekly series before activity tiles and retains flat sections', async () => {
+  const [body, account] = await Promise.all([
     source('screens/FitnessScreen.tsx'),
-    source('components/dashboard/StatCard.tsx'),
     source('components/AccountSheet.tsx'),
   ]);
 
@@ -38,18 +45,18 @@ test('Body uses divider-led sections instead of tall dark cards', async () => {
   assert.ok(body.includes('function FlatSection'));
   assert.ok(body.includes('border-b border-border pb-lg'));
   assert.equal(body.includes('border-y border-border py-lg'), false);
-  assert.ok(body.includes('<StatCard value={stats[0].value} label={stats[0].label} />'));
-  assert.ok(stats.includes('rounded-card border border-lime/20 bg-card p-md'));
+  assert.ok(body.includes('row.map(stat =>'));
+  assert.ok(body.includes('min-h-[96px] items-center justify-center rounded-[16px] bg-surface-raised'));
   assert.equal(body.includes('<Card'), false);
-  assert.ok(body.includes("headline={'Body\\nand nutrition'}"));
+  assert.ok(body.includes('title={workoutName}'));
   assert.ok(body.includes('<DashboardSectionHeading title="Body"'));
   assert.ok(body.includes('const Section = standalone ? FlatSection : Surface;'));
   assert.ok(account.includes("title: 'Body', section: 'FITNESS'"));
-  assert.ok(body.indexOf('<SectionHeader title="Body this week"') < body.indexOf('<StatCard value={stats[0].value}'));
+  assertOrder(body, 'actionLabel="Start workout"', '<SectionHeader title="This week"', '<MiniBarChart', 'values={data?.bodyWeekSeries', 'Activity overview', '{stat.value}');
   assert.equal(body.includes('workoutSummary'), false);
   assert.ok(body.includes('Your weekly activity will appear here as you complete workouts.'));
   // 6b06a48 replaced the "Active workout" heading with the "Start workout" action.
-  assert.ok(body.indexOf('<SectionHeader title="Body this week"') < body.indexOf('<LimeButton label="Start workout →"'));
+  assert.ok(body.includes('onPress={selectedWorkout ? (hasUser ? openActiveWorkout : requireAuth) : undefined}'));
 });
 
 test('Mind places facts and sleep below the feeling description without duplicating sections', async () => {
@@ -59,28 +66,25 @@ test('Mind places facts and sleep below the feeling description without duplicat
   assert.match(mind, /summary=\{moodSummary\}[\s\S]{0,40}flat/);
   assert.ok(mind.includes("featured ? 'border border-lime/25 bg-lime/5' : 'border border-border bg-card'")); // f6205a2
   assert.ok(mind.includes('gap-md border-b border-border pb-md'));
-  assert.ok(mind.indexOf('title="Mind Reset"') < mind.indexOf('<PillarScoreRow'));
-  assert.ok(mind.indexOf('<PillarScoreRow') < mind.indexOf('<ManualActivitySection'));
-  assert.ok(mind.indexOf('<StatTile value="1 in 8"') > mind.indexOf('<ManualActivitySection'));
+  assertOrder(mind, '<DashboardSectionHeading title="Mind"', '5-minute Mind Reset', '<MoodWeekCard', '{sleepInsights.pattern}', '<ManualActivitySection', '<StatTile value="1 in 8"');
   assert.equal((mind.match(/<SectionHeader title="Mind facts"/g) ?? []).length, 1);
   // f7aa6af folded the separate sleep section into the mood summary; sleep still appears exactly once.
   assert.equal((mind.match(/\{sleepInsights\.pattern\}/g) ?? []).length, 1);
   assert.equal(mind.includes('<SectionHeader title="Sleep quality this week"'), false);
 });
 
-test('Bond keeps its existing green score and compact action cards', async () => {
+test('Bond highlights its score and offers compact action cards', async () => {
   const bond = await source('screens/BondScreen.tsx');
 
-  assert.ok(bond.includes('<BondScoreCard'));
-  assert.ok(bond.includes('border border-lime/25 bg-lime/5'));
-  assert.ok(bond.includes('rounded-button border border-lime/25 bg-card px-md py-md'));
+  assert.match(bond, /<DashboardSectionHeading title="Bond"[^>]*highlight="bond"/);
+  assert.equal((bond.match(/<BodyActionCard/g) ?? []).length, 4);
+  assert.ok(bond.includes('actionLabel="Open co-parenting calendar"'));
   assert.equal(bond.includes('\n          flat'), false);
 });
 
-test('Community keeps its compact circle tiles and recent-post row', async () => {
+test('Community keeps circle tiles and the conversations entry point', async () => {
   const community = await source('screens/CommunityScreen.tsx');
 
-  assert.ok(community.includes('<CircleCard'));
-  assert.ok(community.includes('<CircleCard'));
-  assert.ok(community.includes('min-h-[96px] flex-row items-center gap-md rounded-card border border-border bg-card p-md')); // d0547e5
+  assertOrder(community, '<CircleCard', 'accessibilityLabel="Open Community Conversations"');
+  assert.ok(community.includes("onOpen={(circleId) => navigation.navigate('CommunityFeed', { circleId })}"));
 });

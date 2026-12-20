@@ -23,7 +23,7 @@ test('Today and Mind still open same Mind Reset and Today retains five-minute co
     readFile(new URL('lib/weeklyReport.ts', root), 'utf8'),
   ]);
   assert.match(today, /Take a five-minute reset/);
-  assert.match(mind, /title="Mind Reset"[\s\S]*?navigate\('BreathingSession'\)/);
+  assert.match(mind, /5-minute Mind Reset[\s\S]*?navigate\('BreathingSession'\)/);
   for (const source of [today, recommendation, report, mind]) {
     assert.doesNotMatch(source, /two-minute (reset|Mind reset|4-4-4 breathing reset)/i);
   }

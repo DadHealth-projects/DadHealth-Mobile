@@ -13,7 +13,9 @@ async function source(path) {
 
 test('Today follows the approved score-led hierarchy', async () => {
   const screen = await source('screens/DashboardScreen.tsx');
-  const signedIn = screen.slice(screen.indexOf('          {data ? ('));
+  const signedInStart = screen.indexOf('          {data ? (');
+  assert.ok(signedInStart >= 0);
+  const signedIn = screen.slice(signedInStart);
   // Rings stage 1 (mockup 01): greeting, rings, health snapshot, then the one focus;
   // the remaining features follow, with report, challenge and tools grouped under "This week".
   const ordered = [
@@ -102,11 +104,15 @@ test('daily check-in uses approved Mind, Body, Bond wording with optional Sleep'
   assert.ok(modal.includes('inputAccessoryViewID={Platform.OS === \'ios\' ? SLEEP_INPUT_ACCESSORY_ID : undefined}'));
   assert.ok(modal.includes('<InputAccessoryView nativeID={SLEEP_INPUT_ACCESSORY_ID}>'));
   assert.ok(modal.includes('onSubmitEditing={() => Keyboard.dismiss()}'));
-  assert.ok(modal.indexOf('</ScrollView>') > modal.indexOf('label="Continue"'));
+  const scrollEnd = modal.indexOf('</ScrollView>');
+  const next = modal.indexOf('label="Continue"');
+  const skip = modal.indexOf('accessibilityLabel="Skip for now"');
+  assert.ok(scrollEnd >= 0 && next >= 0 && skip >= 0);
+  assert.ok(next < scrollEnd);
   assert.equal(modal.includes('automaticallyAdjustKeyboardInsets'), false);
   assert.equal(modal.includes('presentationStyle="fullScreen"'), false);
   assert.equal(modal.includes('>Dad Health</Text>'), false);
-  assert.ok(modal.indexOf('accessibilityLabel="Skip for now"') < modal.indexOf('</ScrollView>'));
+  assert.ok(skip < scrollEnd);
   assert.equal(modal.includes('<Feather name="x"'), false);
   assert.ok(modal.includes("setStage(stage === 'mind' ? 'body' : 'bond')"));
   assert.ok(modal.includes("setStage('mind')"));
@@ -320,7 +326,8 @@ test('Today uses the assigned Cook Together recipe for Free and Pro users', asyn
   assert.ok(screen.includes("key: 'bond'"));
   assert.ok(screen.includes('title: weeklyRecipe?.title ?? \'Cook Together\''));
   assert.ok(screen.includes('refreshCookTogether()'));
-  assert.ok(screen.includes("navigation.navigate('CookTogether')"));
+  assert.match(screen, /navigation\.navigate\('CookTogether', \{\s*weeklyOnly: true,\s*recipeId: weeklyRecipe\?\.id,\s*unavailableMessage: recipeLoading/);
+  assert.ok(screen.includes('weeklyRecipeError ?? "No recipe is scheduled for this week."'));
   assert.ok(cookHook.includes(".from('free_weekly_recipe_assignments').select('week_start,recipe_id').maybeSingle()"));
   assert.ok(cookHook.includes('await fetchWeeklyRecipe(assignedId)'));
   assert.ok(screen.includes('useCookTogetherRecipes(user.id, true)'));
@@ -366,7 +373,7 @@ test('Today uses Rings surfaces and warns only for real critical pillar scores',
   assert.ok(screen.includes("warning: allPillarsCritical && weakest === 'bond'"));
   assert.ok(theme.includes("warningTint: 'rgba(184, 74, 66, 0.2)'"));
   assert.ok(score.includes('const showWarning = !baselineBuilding && !scoreUnavailable && item.warning'));
-  assert.ok(score.includes('backgroundColor: showWarning ? colors.warningTint : colors.surface'));
+  assert.match(score, /backgroundColor: showWarning\s*\? colors.warningTint\s*: highlight === pillar\s*\? colors.oliveTint\s*: colors.surface/);
   assert.equal(score.includes('highlighted'), false);
   assert.equal(focus.includes("import Card from '../Card'"), false);
   assert.equal(streak.includes("import Card from '../Card'"), false);
@@ -374,6 +381,8 @@ test('Today uses Rings surfaces and warns only for real critical pillar scores',
   // Rings stage 1 replaces the divider-led sections with the mockups' flat Rings surfaces.
   assert.ok(focus.includes('<Surface variant="focus"'));
   assert.ok(streak.includes('<Surface className="gap-md">'));
-  assert.ok(screen.indexOf('<SectionLabel>This week</SectionLabel>') < screen.indexOf('<ChallengeCard'));
+  const week = screen.indexOf('<SectionLabel>This week</SectionLabel>'), challengeCard = screen.indexOf('<ChallengeCard');
+  assert.ok(week >= 0 && challengeCard >= 0);
+  assert.ok(week < challengeCard);
   assert.ok(screen.includes("title: 'Make time to connect'"));
 });

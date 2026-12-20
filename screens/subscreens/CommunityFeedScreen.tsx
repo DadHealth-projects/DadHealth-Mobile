@@ -183,6 +183,7 @@ export default function CommunityFeedScreen() {
   };
 
   const onFeedScroll = (event: { nativeEvent: { layoutMeasurement: { height: number }; contentOffset: { y: number }; contentSize: { height: number } } }) => {
+    if (feed.paginationError) return;
     if (circleId && (circleJoined !== true || activeCircleTab !== 'discussion')) return;
     const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
     if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 480) void feed.loadMore();
@@ -253,14 +254,21 @@ export default function CommunityFeedScreen() {
               </View> : null
           }
         </View> : <View style={{ marginTop: 20, gap: 16 }}>
-            {feed.loading || refreshing ? [0, 1, 2].map((item) => <View key={item} className="h-[170px] rounded-[24px] bg-surface" />)
-              : feed.isOffline && feed.posts.length === 0 ? <Text className="font-body text-muted-text text-[14px]">You’re offline. Circle posts need an internet connection.</Text>
-                : feed.posts.length === 0 ? (
-                  feed.error ? null : <Text className="font-body text-muted-text text-[14px]">No posts yet. Be the first to share.</Text>
-                )
+            {feed.posts.length === 0 ? (
+              feed.loading || refreshing ? [0, 1, 2].map((item) => <View key={item} className="h-[170px] rounded-[24px] bg-surface" />)
+                : feed.isOffline ? <Text className="font-body text-muted-text text-[14px]">You’re offline. Circle posts need an internet connection.</Text>
+                : feed.error ? null : <Text className="font-body text-muted-text text-[14px]">No posts yet. Be the first to share.</Text>
+            )
                   : feed.posts.map((post) => <InteractiveFeedPost key={post.id} post={post} showCircleName={!circleId} liked={feed.likedIds.has(post.id)} saved={feed.savedIds.has(post.id)} owner={Boolean(user?.id && (post.user_id === user.id || feed.anonymousOwnedIds.has(post.id)))} busy={feed.busyId === post.id || feed.likeBusyIds.has(post.id)} onLike={() => runUpdate(() => feed.toggleLike(post.id))} onSave={() => runUpdate(() => feed.toggleSave(post.id))} onThread={() => openThread(post.id)} onDelete={() => runUpdate(() => feed.deletePost(post.id))} />)}
-          {(!circleId || activeCircleTab === 'discussion') && (circleId ? circleJoined === true : true) && feed.hasMore && feed.loadingMore ? <View className="items-center justify-center rounded-[16px] bg-surface" style={{ minHeight: 48, marginTop: 8, padding: 12 }}>
-            {feed.loadingMore ? <ActivityIndicator color={colors.lime} size="small" /> : null}
+          {(!circleId || (activeCircleTab === 'discussion' && circleJoined === true)) && feed.hasMore && !feed.isOffline && (feed.loadingMore || feed.paginationError) ? <View className="items-center justify-center rounded-[16px] bg-surface" style={{ minHeight: 48, marginTop: 8, padding: 12 }}>
+            {feed.loadingMore ? <ActivityIndicator color={colors.lime} size="small" /> : (
+              <>
+                <ScreenErrorNotice message={feed.paginationError} />
+                <Pressable onPress={() => void feed.loadMore()} accessibilityRole="button" className="min-h-[44px] justify-center">
+                  <Text className="font-heading-bold text-lime text-[11px] uppercase">Retry</Text>
+                </Pressable>
+              </>
+            )}
           </View> : null}
         </View>}
       </ScrollView>

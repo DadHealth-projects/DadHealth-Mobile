@@ -63,9 +63,11 @@ test('missing and zero scores draw the track only; V4 reaches a full ring at 95 
   assert.equal(full.length, 1); assert.equal(full[0].props.strokeDashoffset, 0);
 });
 
-test('highlight dims the other pillars without changing their progress', () => {
+test('highlight keeps canonical ring colours without changing their progress', () => {
   const drawn = arcs(ScoreRings({ size: 160, values: { mind: 60, body: 60, bond: 60 }, highlight: 'mind' }));
-  assert.deepEqual(drawn.map((arc) => arc.props.stroke), ['#C8F55A', '#6B6B6B', '#6B6B6B']);
+  assert.deepEqual(drawn.map(arc => arc.props.stroke), ['#C8F55A', '#FFFFFF', '#8FA66A']);
+  const plain = arcs(ScoreRings({ size: 160, values: { mind: 60, body: 60, bond: 60 } }));
+  assert.deepEqual(drawn.map(a => a.props.strokeDashoffset), plain.map(a => a.props.strokeDashoffset));
 });
 
 let ringValues = null;
@@ -99,12 +101,13 @@ test('after the baseline, point trends and the warning return', () => {
   assert.ok(warned(tree));
 });
 
-test('a genuine zero is shown; missing scores are "—" with empty rings, never a fabricated 0', () => {
+test('a genuine zero is shown; missing scores are labelled with empty rings, never a fabricated 0', () => {
   const zero = texts(TodayScoreRings({ score: 0, baselineBuilding: true, items: items([0, 0, 0]) }));
   assert.ok(zero.includes('0')); assert.ok(zero.includes('0%'));
   const missing = TodayScoreRings({ score: null, baselineBuilding: true, missingScore: '—', items: items([null, null, null]) });
   const shown = texts(missing);
-  assert.ok(shown.filter((t) => t === '—').length >= 4);
+  assert.ok(shown.includes('Not scored yet'));
+  assert.equal(shown.filter(t => t === 'No score').length, 3);
   assert.ok(!shown.includes('0') && !shown.includes('0%'));
   assert.ok(!shown.some((t) => /^of /.test(t)), 'no "of N" beside a missing score');
   assert.deepEqual({ ...ringValues }, { mind: null, body: null, bond: null });
@@ -166,7 +169,7 @@ const HealthSnapshotCard = load('components/dashboard/HealthSnapshotCard.tsx', {
     sourceLabel: (source) => ({ apple_health: 'Apple Health', health_connect: 'Health Connect' })[source] ?? 'Recorded data',
     // Mirrors the real shared formatter (components/DailyHealthBreakdown.tsx formatSleepDuration).
     formatSleepDuration: (hours) => {
-      if (hours == null) return '—';
+      if (hours == null) return 'Not recorded';
       let whole = Math.floor(hours); let minutes = Math.round((hours - whole) * 60);
       if (minutes === 60) { whole += 1; minutes = 0; }
       return `${whole}h ${minutes}m`;
@@ -189,13 +192,13 @@ test('health snapshot labels the real source and shows only the account-local da
 test('health snapshot never shows fabricated zeros for missing data and surfaces read failures', () => {
   const none = texts(HealthSnapshotCard({ rows: [row({ activity_date: '2026-12-12' })], todayDate: '2026-12-13', error: null, onSeeAll() {} }));
   assert.ok(none.includes("Today's activity"));
-  assert.equal(none.filter((t) => t === '—').length, 3);
+  assert.equal(none.filter((t) => t === 'Not recorded').length, 3);
   assert.ok(!none.some((t) => /^0/.test(t)));
   const unknownDay = texts(HealthSnapshotCard({ rows: [row()], todayDate: null, error: 'Could not update your daily health data. Please try again.', onSeeAll() {} }));
-  assert.equal(unknownDay.filter((t) => t === '—').length, 3);
+  assert.equal(unknownDay.filter((t) => t === 'Not recorded').length, 3);
   assert.ok(unknownDay.includes('Could not update your daily health data. Please try again.'));
   const partial = texts(HealthSnapshotCard({ rows: [row({ sleep_hours: null, steps: null })], todayDate: '2026-12-13', error: null, onSeeAll() {} }));
-  assert.equal(partial.filter((t) => t === '—').length, 2);
+  assert.equal(partial.filter((t) => t === 'Not recorded').length, 2);
 });
 
 test('connectivity placement preserves full offline-action and genuine online-error messages', () => {
@@ -203,24 +206,25 @@ test('connectivity placement preserves full offline-action and genuine online-er
   const Toast = load('components/GlobalConnectivityToast.tsx', {
     react: reactMock, 'react-native': { Text: 'Text', View: 'View' },
     '@expo/vector-icons': { Feather: 'Feather' },
-    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 34 }) },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 44, bottom: 34 }) },
     '../contexts/NetworkContext': { useNetworkStatus: () => status }, '../theme': theme,
   }).default;
   assert.equal(Toast({ inTabBar: true }), null);
   status = { isOffline: true, toast: null };
-  assert.ok(texts(Toast({ inTabBar: true })).includes("You're offline. Some features may be unavailable."));
+  assert.ok(texts(Toast({ inTabBar: true })).includes("You're offline."));
   const action = 'This action needs a connection. Your saved activities are still available.';
   status.toast = { tone: 'neutral', message: action };
   const tab = Toast({ inTabBar: true });
   assert.ok(texts(tab).includes(action));
-  assert.equal(tab.props.style.flex, 1);
+  assert.equal(tab.props.style.top, 52);
   assert.equal(nodes(tab).find(n => n.type === 'Text').props.numberOfLines, undefined);
   status = { isOffline: false, toast: { tone: 'error', message: 'Could not save. Please try again.' } };
   const pushed = Toast({});
   assert.ok(texts(pushed).includes(status.toast.message));
   assert.ok(!texts(pushed).some(text => text.includes("You're offline")));
-  assert.equal(pushed.props.style.paddingBottom, 34);
-  assert.equal(pushed.props.style.position, undefined, 'footer reserves space rather than covering content');
+  assert.equal(pushed.props.style.top, 52);
+  assert.equal(pushed.props.style.position, 'absolute');
+  assert.equal(pushed.props.pointerEvents, 'none');
 });
 
 test('scroll clearance grows with a wrapped tab notice and includes device safe area', () => {

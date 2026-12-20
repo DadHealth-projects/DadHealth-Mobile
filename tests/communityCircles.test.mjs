@@ -37,7 +37,7 @@ test('Circle feed scopes posts; Community Conversations reads global posts only'
   assert.match(feed, /CreateCommunityPost', circleId \? \{ circleId \}/);
   assert.match(community, /navigation\.navigate\('CommunityFeed', \{ circleId \}\)/);
   assert.match(circleCard, /onOpen\(id\)/);
-  assert.match(circleCard, /rings \? 'flex-col rounded-\[24px\] bg-surface p-\[20px\] active:opacity-75' : 'flex-col rounded-card border border-border bg-card p-md/);
+  assert.ok(circleCard.includes('flex-col rounded-[24px] bg-surface border border-track active:opacity-75'));
   assert.match(circleCard, /Joined ✓/);
   assert.doesNotMatch(circleCard, /onToggle|Leave|Join</);
   assert.match(community, /rpc\('get_trending_circle_posts'/);
@@ -46,7 +46,7 @@ test('Circle feed scopes posts; Community Conversations reads global posts only'
   assert.match(community, /communityTagLabel\(post\.tag\)/);
   assert.match(card, /post\.circle_name \?/);
   assert.match(card, /post\.tag \?/);
-  assert.match(card, /flex-row items-center gap-xs/);
+  assert.ok(card.includes('className="flex-row items-center" style={{ minHeight: 44, gap: 6,'));
   assert.match(thread, /post\.circle_name \?/);
   assert.match(thread, /post\.tag \?/);
   assert.match(thread, /post\.circle_name \?/);
@@ -86,13 +86,14 @@ test('Community home follows approved order, keeps global posts, and removes Rec
     source('navigation/AppNavigator.tsx'),
     source('screens/MindScreen.tsx'),
   ]);
-  const labelStart = community.indexOf('Dad Health Community');
-  const headlineStart = community.indexOf('Community Feed');
+  const labelStart = community.indexOf('<DashboardSectionHeading title="Community"');
+  const headlineStart = community.indexOf('subtitle="Find dads going through the same chapter as you."');
   const onlineCountStart = community.indexOf('onlinePresence.status ===');
   const circleStart = community.indexOf('<SectionHeader title="Your Dad Circles"');
   const trendStart = community.indexOf('<SectionHeader title="Trending in Dad Circles"');
   const topicsStart = community.indexOf('<SectionHeader title="Trending topics"');
   const liveStart = community.indexOf('<SectionHeader title="Live sessions"');
+  assert.ok([labelStart, headlineStart, onlineCountStart, circleStart, trendStart, topicsStart, liveStart].every(i => i >= 0));
   assert.ok(labelStart >= 0 && headlineStart > labelStart && onlineCountStart > headlineStart);
   assert.ok(circleStart > onlineCountStart);
   assert.ok(liveStart > circleStart && trendStart > liveStart && topicsStart > trendStart);

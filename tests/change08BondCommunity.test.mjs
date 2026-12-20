@@ -14,8 +14,10 @@ test('Bond exposes the six approved tools including restored calendar and milest
   // Client-approved restoration: 11 December 2026.
   assert.match(source, /navigate\('SharedCalendar'\)/);
   assert.match(source, /navigate\('MilestoneTracker'\)/);
-  assert.match(source, /accessibilityLabel="Open co-parenting calendar"/);
-  assert.match(source, /accessibilityLabel="Open milestone tracker"/);
+  assert.match(source, /actionLabel="Open co-parenting calendar"/);
+  assert.match(source, /actionLabel="Open milestone tracker"/);
+  const action = await read('components/body/BodyActionCard.tsx');
+  assert.ok(action.includes('accessibilityLabel={onPress ? [eyebrow, title, description, actionLabel]'));
   for (const removed of ['Dad date ideas', 'Conversation starters', 'familyActivityPlans']) {
     assert.equal(source.toLowerCase().includes(removed.toLowerCase()), false, `${removed} should not appear in BondScreen`);
   }
@@ -42,12 +44,14 @@ test('Present Dad content keeps first-use, timer, completion, and honest Focus b
   assert.match(ui, /intro_seen_at/);
   const openStart = ui.indexOf('const open = useCallback');
   const openEnd = ui.indexOf('\n  }, [mode.refresh', openStart);
+  assert.ok(openStart >= 0 && openEnd > openStart);
   const openHandler = ui.slice(openStart, openEnd);
   // An explicit review (open(true)) shows the intro again even after it was seen.
   assert.match(openHandler, /if \(preference\.data\?\.intro_seen_at && !review\)/);
   assert.doesNotMatch(openHandler, /upsert\(/, 'showing or closing the intro must not persist it');
   const startStart = ui.indexOf('const start = useCallback');
   const startEnd = ui.indexOf('\n  }, [mode.start', startStart);
+  assert.ok(startStart >= 0 && startEnd > startStart);
   const startHandler = ui.slice(startStart, startEnd);
   assert.match(startHandler, /const session = await mode\.start\(\);[\s\S]*?if \(session\)[\s\S]*?await persistIntroSeen\(\);[\s\S]*?setPhase\('timer'\)/);
   assert.match(ui, /45 minutes|<= 45/);
@@ -78,26 +82,28 @@ test('Present Dad content keeps first-use, timer, completion, and honest Focus b
 });
 
 test('Community uses Admin-managed descriptions and the approved subtitle', async () => {
-  const [mobile, card, home, mockup, migrations] = await Promise.all([
+  const [mobile, card, home, official, migrations] = await Promise.all([
     read('screens/CommunityScreen.tsx'),
     read('components/mockup/CircleCard.tsx'),
     read('screens/HomeScreen.tsx'),
-    read('mockups/DadHealth_AppStore_Screenshots (1).html'),
+    read('../dadHealth/supabase/migrations/20261119130000_community_official_prompts.sql'),
     readdir(new URL('../../dadHealth/supabase/migrations/', import.meta.url)),
   ]);
   const migration = await read(`../dadHealth/supabase/migrations/${migrations.find((name) => name.includes('change08_present_dad_and_circle_descriptions'))}`);
-  assert.match(mobile, /Your Dad Circles — find dads going through the same chapter as you/);
+  assert.ok(mobile.includes('subtitle="Find dads going through the same chapter as you."'));
   assert.match(mobile, /select\('id,icon,name,description,members_count,visibility'\)/);
   assert.match(mobile, /description=\{circle\.description\}/);
   assert.match(mobile, /communityCircles\.map\(\(circle\) =>/);
   assert.match(mobile, /navigation\.navigate\('CommunityFeed', \{ circleId \}\)/);
   assert.match(mobile, /title="Live sessions"/);
-  assert.ok(mobile.indexOf('title="Live sessions"') > mobile.indexOf('title="Your Dad Circles"'));
+  const live = mobile.indexOf('title="Live sessions"'), circles = mobile.indexOf('title="Your Dad Circles"');
+  assert.ok(live >= 0 && circles >= 0);
+  assert.ok(live > circles);
   // 9feefac (circle card readability): bordered card and 14px description text.
   assert.match(card, /\{description \? <Text[^>]*>\{description\}<\/Text> : null\}/);
-  assert.match(card, /flex-col rounded-card border border-border bg-card p-md/);
-  assert.match(card, /font-body text-muted-text text-\[14px\] leading-\[18px\] mt-sm/);
-  assert.match(card, /flex-row items-center gap-md pt-md/);
+  assert.ok(card.includes('flex-col rounded-[24px] bg-surface border border-track'));
+  assert.match(card, /text-muted-text" style=\{\{ fontSize: 14, lineHeight: 22 \}\}>\{description\}/);
+  assert.ok(card.includes('flex-row flex-wrap items-center border-t border-track'));
   assert.match(card, /onOpen\(id\)/);
   assert.match(card, /Joined ✓/);
   assert.doesNotMatch(card, /onToggle|onPress=\{toggle\}/);
@@ -106,12 +112,8 @@ test('Community uses Admin-managed descriptions and the approved subtitle', asyn
   assert.match(card, /\(membersCount \?\? 0\) === 1 \? 'dad' : 'dads'/);
   assert.match(home, /data\.dadsCount === 1 \? 'dad' : 'dads'/);
   assert.match(migration, /add column if not exists description text/);
-  assert.match(mockup, /Every Kind of Dad/);
-  const sourceFiles = [
-    'screens/CommunityScreen.tsx',
-    'mockups/DadHealth_AppStore_Screenshots (1).html',
-  ];
-  for (const file of sourceFiles) assert.doesNotMatch(await read(file), /Teen Dad Club/i);
+  assert.match(official, /Every Kind of Dad/);
+  for (const source of [mobile, card, official]) assert.doesNotMatch(source, /Teen Dad Club/i);
 });
 
 test('Present Dad pgTAP has one plan matching its assertion count', async () => {

@@ -8,7 +8,7 @@ import test from 'node:test';
 const require = createRequire(import.meta.url);
 const root = fileURLToPath(new URL('../', import.meta.url));
 const config = require('../metro.config.js');
-const { getAsset } = require('../node_modules/@expo/metro/node_modules/metro/src/Assets.js');
+const { getAsset } = require(path.join(path.dirname(require.resolve('metro/package.json')), 'src/Assets.js'));
 const rewrite = config.server.rewriteRequestUrl;
 
 // Mirror Metro's pathname/query extraction, including RN's appended query.

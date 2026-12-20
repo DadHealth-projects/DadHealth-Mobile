@@ -91,12 +91,17 @@ test('all score consumers read the canonical pillar fields and share one trend f
   assert.match(weekly, /formatScoreTrend\(change\)/);
   assert.match(weekly, /\$\{trend\.change\} pts/);
   assert.match(card, /\$\{trend\.change\} pts/);
-  assert.match(mind, /PillarScoreRow/);
-  assert.match(body, /PillarScoreRow/);
-  assert.match(bondCard, /\$\{formattedTrend\.change\} pts/);
-  assert.match(mind, /<PillarScoreRow[\s\S]*?pillar="Mind"[\s\S]*?baselineBuilding=\{Boolean\(data && !data\.scoreError && !data\.baselineAvailable\)\}/);
-  assert.match(body, /<PillarScoreRow[\s\S]*?pillar="Body"[\s\S]*?baselineBuilding=\{Boolean\(data && !data\.scoreError && !data\.baselineAvailable\)\}/);
-  assert.match(bond, /BondScoreCard[\s\S]*?score=\{bondScore\}[\s\S]*?trend=\{data\?\.bondWeekChange \?\? null\}[\s\S]*?scoreUnavailable=\{Boolean\(data\?\.scoreError\)\}/);
+  const heading = await read('components/dashboard/DashboardSectionHeading.tsx');
+  for (const [name, screen] of Object.entries({ Mind: mind, Body: body, Bond: bond })) {
+    const key = name.toLowerCase();
+    assert.ok(screen.includes('<DashboardSectionHeading title="' + name + '"'));
+    assert.ok(screen.includes('data={data} highlight="' + key + '"'));
+    assert.ok(heading.includes(key + '_score: data?.' + key + 'Score ?? null'));
+    assert.ok(heading.includes("label: '" + name + "', value: breakdown." + key + ', trend: data?.' + key + 'WeekChange'));
+  }
+  assert.ok(heading.includes('<TodayScoreRings layout="hero" highlight={highlight} score={getDashboardScore(raw, true)}'));
+  assert.ok(heading.includes('scoreUnavailable={Boolean(data?.scoreError)}'));
+  assert.ok(bondCard.includes('${formattedTrend.change} pts'));
   assert.match(history, /mind_has_data: boolean;[\s\S]*body_has_data: boolean;[\s\S]*bond_has_data: boolean/);
   assert.match(history, /fetchProInsight<DadScoreHistoryResponse>\('score-history', undefined, userId\)/);
 });

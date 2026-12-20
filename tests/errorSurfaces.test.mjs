@@ -8,7 +8,7 @@ async function source(path) {
   return readFile(new URL(path, root), 'utf8');
 }
 
-test('persistent offline state uses the bottom connectivity toast without changing screen safe areas', async () => {
+test('persistent offline state uses the root connectivity toast without changing screen safe areas', async () => {
   const [app, banner, network, toast, topBar] = await Promise.all([
     source('App.js'),
     source('components/OfflineStatusBanner.tsx'),
@@ -24,27 +24,27 @@ test('persistent offline state uses the bottom connectivity toast without changi
   assert.equal(network.includes('StatusBanner'), false);
   assert.ok(toast.includes('toast && toast.tone !== \'online\''));
   assert.ok(toast.includes('toast?.message ?? null'));
-  assert.ok(toast.includes("You're offline. Some features may be unavailable."));
-  assert.ok(toast.includes('paddingBottom: Math.max(insets.bottom, 12)'));
-  assert.ok((await source('navigation/BottomTabNavigator.tsx')).includes('<GlobalConnectivityToast inTabBar />'));
-  assert.ok((await source('navigation/BottomTabNavigator.tsx')).includes('mb-[10px] flex-row items-end'));
+  assert.ok(toast.includes("You're offline."));
+  assert.ok(toast.includes('top: insets.top + 8'));
+  assert.ok((await source('contexts/RootNavigator.tsx')).includes('<GlobalConnectivityToast />'));
+  assert.ok(! (await source('navigation/BottomTabNavigator.tsx')).includes('<GlobalConnectivityToast'));
   assert.ok((await source('navigation/tabBarLayout.ts')).includes('Math.max(measuredHeight ?? 0, minimumHeight)'));
   assert.equal(network.includes('showOfflineNotice'), false);
   assert.equal(topBar.includes('banner'), false);
 });
 
-test('connectivity transitions and attempted offline actions use the auto-dismissing bottom snackbar', async () => {
+test('connectivity transitions and attempted offline actions use the auto-dismissing root notice', async () => {
   const [toast, network] = await Promise.all([
     source('components/GlobalConnectivityToast.tsx'),
     source('contexts/NetworkContext.tsx'),
   ]);
 
   assert.equal(toast.includes('BOTTOM_NAV_CLEARANCE'), false);
-  assert.ok(toast.includes('paddingBottom: Math.max(insets.bottom, 12)'));
-  assert.ok((await source('navigation/BottomTabNavigator.tsx')).includes('<GlobalConnectivityToast inTabBar />'));
-  assert.ok((await source('navigation/BottomTabNavigator.tsx')).includes('mb-[10px] flex-row items-end'));
+  assert.ok(toast.includes('pointerEvents="none"'));
+  assert.ok(toast.includes('accessibilityRole="alert"'));
+  assert.ok(toast.includes("position: 'absolute'"));
   assert.ok((await source('navigation/tabBarLayout.ts')).includes('Math.max(measuredHeight ?? 0, minimumHeight)'));
-  assert.equal(toast.includes('top: insets.top'), false);
+  assert.ok(toast.includes('top: insets.top + 8'));
   assert.ok(network.includes('TOAST_DISMISS_MS = 4000'));
   assert.ok(network.includes('dismissToast'));
 });
@@ -76,11 +76,13 @@ test('form validation and submission errors render inline, never in the banner o
     'screens/subscreens/MilestoneTrackerScreen.tsx',
     'screens/subscreens/SharedCalendarScreen.tsx',
     'screens/subscreens/WeeklyChallengeScreen.tsx',
-    'screens/subscreens/HealthPermissionsScreen.tsx',
     'screens/subscreens/ProSubscriptionScreen.tsx',
     'components/dashboard/DailyCheckInModal.tsx',
     'components/fitness/ActiveWorkout.tsx',
   ];
+  const permissions = await source('screens/subscreens/HealthPermissionsScreen.tsx');
+  assert.match(permissions, /if \(!result && screenActive\.current\) \{\s*Alert\.alert\(\s*'Unable to connect'/);
+  assert.match(permissions, /Alert\.alert\(\s*'Unable to finish syncing'/);
   const files = await Promise.all(inlineScreens.map(source));
 
   for (let index = 0; index < files.length; index += 1) {
@@ -108,7 +110,7 @@ test('screen-level load failures render inline and are suppressed while offline'
 
   assert.ok(reporter.includes('<InlineFormError message={isOffline ? null : message} />'));
   assert.ok(screenNotice.includes('<InlineFormError message={isOffline ? null : message} />'));
-  assert.ok(fitness.includes('<GlobalErrorToastReporter message={workoutLibraryOpen ? null : fitnessLibrary.error} />')); // 9d68148
+  assert.match(fitness, /libraryProblem && !fitnessLibrary\.isOffline \? \([\s\S]*?\{libraryProblem\}<\/Text>[\s\S]*?label="Try again" onPress=\{\(\) => void refreshLibrary\(\)\}/);
   assert.ok(weekly.includes('<GlobalErrorToastReporter message={loadError} />'));
   assert.ok(calendar.includes('<GlobalErrorToastReporter message={loadError} />'));
   assert.ok(journal.includes('<GlobalErrorToastReporter message={journal.syncError ?? journal.error} />'));
@@ -154,7 +156,8 @@ test('Body sections remain flat and Bond keeps its approved Present Dad feature 
   assert.equal(fitness.includes("from '../components/Card'"), false);
 
   assert.ok(bond.includes('<PresentDadMode'));
-  assert.ok(bond.includes('border border-lime/25 bg-card'));
+  assert.match(bond, /<BodyActionCard[\s\S]*?actionLabel="Open milestone tracker"/);
+  assert.ok((await source('components/body/BodyActionCard.tsx')).includes('rounded-[24px] border border-lime/20 bg-surface'));
   assert.ok(presentDad.includes('Present Dad Mode'));
   assert.equal(bond.includes('PillarCard'), false);
 });

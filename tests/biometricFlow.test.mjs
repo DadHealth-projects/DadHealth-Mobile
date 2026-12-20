@@ -12,13 +12,13 @@ function sourceBetween(start, end) {
   return biometricSource.slice(startIndex, endIndex);
 }
 
-test('enrollment stores the device credential without invoking Face ID', () => {
+test('enrollment requires strong authentication before generating or storing credentials', () => {
   const enrollment = sourceBetween(
     'export async function enrollBiometricCredential',
     'export async function clearBiometricCredentials',
   );
 
-  assert.doesNotMatch(enrollment, /authenticateAsync/);
+  assert.match(enrollment, /LocalAuthentication\.authenticateAsync\([\s\S]*?disableDeviceFallback: true,[\s\S]*?biometricsSecurityLevel: 'strong'[\s\S]*?if \(!authenticationResult\.success\) return authenticationResult;[\s\S]*?Crypto\.getRandomBytesAsync/);
   assert.match(enrollment, /SecureStore\.setItemAsync\(CREDENTIAL_KEY, credential, secureStoreOptions\)/);
 });
 
@@ -32,7 +32,7 @@ test('Face ID is invoked by biometric login before the credential exchange', () 
   const credentialReadIndex = login.indexOf('SecureStore.getItemAsync(CREDENTIAL_KEY');
   const exchangeIndex = login.indexOf('/api/auth/biometric/exchange');
 
-  assert.notEqual(authenticationIndex, -1);
+  assert.ok([authenticationIndex, credentialReadIndex, exchangeIndex].every(index => index >= 0));
   assert.ok(authenticationIndex < credentialReadIndex);
   assert.ok(credentialReadIndex < exchangeIndex);
 });
@@ -43,9 +43,9 @@ test('the new credential does not reuse the biometric-gated v3 Keychain item', (
   assert.doesNotMatch(biometricSource, /requireAuthentication:\s*true/);
 });
 
-test('the only Face ID challenge is in the biometric login function', () => {
+test('biometric challenges are confined to enrollment and login', () => {
   const authenticationCalls = biometricSource.match(/LocalAuthentication\.authenticateAsync/g) ?? [];
-  assert.equal(authenticationCalls.length, 1);
+  assert.equal(authenticationCalls.length, 2);
 
   const login = sourceBetween(
     'async function performBiometricLogin',

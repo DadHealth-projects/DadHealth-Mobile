@@ -21,6 +21,10 @@ function harness({ dev = false, enabled = 'true', dsn = 'https://example.invalid
         EXPO_PUBLIC_SENTRY_DSN: dsn,
       },
     },
+    require(name) {
+      assert.equal(name, '@sentry/react-native');
+      return context.Sentry;
+    },
     Sentry: {
       init(options) {
         if (fail) throw new Error('SDK unavailable');

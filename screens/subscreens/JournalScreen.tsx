@@ -178,7 +178,7 @@ function JournalContent() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerClassName="px-[20px] pt-md pb-xl gap-[20px]">
           <AppTopBar variant="rings" leftAccessory={<Pressable onPress={() => editorOpen ? closeEditor() : navigation.goBack()} accessibilityRole="button" accessibilityLabel={editorOpen ? 'Back to journal entries' : 'Go back'} hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
-          <GlobalErrorToastReporter message={journal.syncError} />
+          <GlobalErrorToastReporter message={journal.syncError ?? journal.error} />
           {!editorOpen ? (
             <View>
               <Text className="font-heading text-white uppercase text-[42px] leading-[44px]">

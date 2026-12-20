@@ -51,10 +51,14 @@ test('Today uses Body workout source and separates assignment loading, empty and
   assert.match(today, /useFitnessLibrary\(user\.id, activeSection === 'HOME'/);
   assert.match(today, /workoutError/);
   // The Today's workout card claims "no workout" only once the assignment is known (fixed 2026-11-24).
-  const card = today.slice(today.indexOf('<TodayWorkoutCard'), today.indexOf('hasWorkout=', today.indexOf('<TodayWorkoutCard')));
-  const order = ["workoutError", "Couldn't load this week's workout", 'assignmentKnown', 'No workout scheduled this week', 'isOffline', "'Explore the workout library to find something that works for you.'"].map((text) => card.indexOf(text));
-  order.forEach((index) => assert.ok(index > 0, card));
-  for (let i = 1; i < order.length; i += 1) assert.ok(order[i] > order[i - 1], 'workout card states are out of order');
+  const detail = today.match(/<TodayWorkoutCard\s+title=[^\n]+\s+detail=\{([\s\S]*?)\}\s+hasWorkout=/);
+  assert.ok(detail, 'Today workout details');
+  const describe = Function('weeklyWorkout', 'assignmentKnown', 'workoutError', 'return (' + detail[1] + ')');
+  assert.match(describe(null, true, null), /^No workout scheduled this week/);
+  for (const [known, error] of [[false, null], [false, 'offline'], [true, 'refresh failed']]) {
+    assert.match(describe(null, known, error), /^Explore the workout library/);
+    assert.match(describe({ duration_mins: 15, exercises: [{}] }, known, error), /15 min · 1 move$/);
+  }
   assert.match(today, /No workout has been assigned this week yet/);
   assert.match(today, /else navigation\.navigate\('Tabs', \{ screen: 'Fit' \}\)/);
 });

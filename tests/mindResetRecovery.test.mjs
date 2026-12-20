@@ -179,7 +179,7 @@ test('all nine held completions remain durable', async () => {
       'A',
       '00000000-0000-4000-8000-00000000000' + i,
       60 + i,
-      '2026-11-26T12:00:00Z'
+      new Date(Date.now() - i * 1000).toISOString()
     );
 
     assert.equal(await sync.holdPendingMindReset(item), true);
@@ -231,7 +231,7 @@ test('a failed keychain delete makes sign-out cleanup fail loudly after finishin
 test('a completion held while recovery is running is not overwritten by it', async () => {
   const { w, sync, completion } = world({ storageFails: true, serverDown: true });
   await completion.recordMindResetCompletion('A', 120);
-  const late = sync.createMindResetQueueItem('A', '00000000-0000-4000-8000-0000000000ee', 200, '2026-11-26T12:00:00Z');
+  const late = sync.createMindResetQueueItem('A', '00000000-0000-4000-8000-0000000000ee', 200, new Date().toISOString());
   // A real concurrent hold arrives while recovery is reading storage; it must queue behind the lock
   // (not wait inside it) and must survive recovery.
   let lateHold = null;

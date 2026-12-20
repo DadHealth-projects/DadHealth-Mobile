@@ -50,7 +50,7 @@ test('tab and dashboard-menu navigation use short native-friendly transitions', 
   assert.match(transition, /useNativeDriver: true/);
 });
 
-test('manual pull refresh reuses the existing screen skeletons consistently', async () => {
+test('pillar refresh preserves loaded content and retains first-load skeletons', async () => {
   const [pillar, dashboard, home, communityFeed] = await Promise.all([
     readFile(new URL('components/PillarScreen.tsx', root), 'utf8'),
     readFile(new URL('screens/DashboardScreen.tsx', root), 'utf8'),
@@ -58,10 +58,10 @@ test('manual pull refresh reuses the existing screen skeletons consistently', as
     readFile(new URL('screens/subscreens/CommunityFeedScreen.tsx', root), 'utf8'),
   ]);
 
-  assert.match(pillar, /const REFRESH_SKELETON_MAX_MS = 900/);
-  // 3babd6e added an opt-in flag that keeps loaded content visible during a pull refresh.
-  assert.match(pillar, /loading \|\| \(!preserveContentOnRefresh && refreshing && !refreshSkeletonExpired\)/);
-  assert.match(pillar, /setTimeout\(\(\) => setRefreshSkeletonExpired\(true\), REFRESH_SKELETON_MAX_MS\)/);
+  // Loaded pillar content remains visible during pull refresh.
+  assert.match(pillar, /const showSkeleton = loading;/);
+  assert.doesNotMatch(pillar, /REFRESH_SKELETON_MAX_MS|refreshSkeletonExpired/);
+  assert.match(pillar, /<RefreshControl refreshing=\{refreshing\} onRefresh=\{handleRefresh\}/);
   assert.match(pillar, /showSkeleton && skeleton \? skeleton : children/);
   assert.match(dashboard, /const showHomeSkeleton =\s*!data && loading && !dashboardError/); // 07cd0d0
   assert.match(home, /refreshing \? \([\s\S]*?<PublicHomeSkeleton \/>/);

@@ -55,7 +55,8 @@ export default function CommunityScreen({
   const [trendingCircleLoading, setTrendingCircleLoading] = useState(true);
   const [trendingLoading, setTrendingLoading] = useState(true);
   const [trendingError, setTrendingError] = useState<string | null>(null);
-  const [trendingCircleError, setTrendingCircleError] = useState<string | null>(null);
+  const [trendingCircleLoadError, setTrendingCircleError] = useState<string | null>(null);
+  const trendingCircleError = trendingCirclePosts.length === 0 ? trendingCircleLoadError : null;
   const refreshInFlight = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
   const hasUser = Boolean(user?.id);
@@ -245,9 +246,11 @@ export default function CommunityScreen({
         <Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22, marginTop: 8, marginBottom: 16 }}>
           Your Dad Circles — find dads going through the same chapter as you
         </Text>
-        {circlesLoading ? (
+        {communityCircles.length === 0 ? <ScreenErrorNotice message={circleError} /> : null}
+        {!isOffline && communityCircles.length === 0 && circleError ? <RetryRow onPress={() => void loadCircles()} /> : null}
+        {circlesLoading && communityCircles.length === 0 ? (
           <View className="gap-sm">{[0, 1, 2, 3].map((item) => <View key={item} className="rounded-[24px] bg-surface" style={{ height: 150 }} />)}</View>
-        ) : circleError || (isOffline && communityCircles.length === 0) ? null : communityCircles.length === 0 ? (
+        ) : communityCircles.length === 0 && (circleError || isOffline) ? null : communityCircles.length === 0 ? (
           <Text className="font-body text-muted-text text-[14px]">No circles yet</Text>
         ) : (
           <View style={{ gap: 14 }}>
@@ -286,6 +289,8 @@ export default function CommunityScreen({
       <FadeInView delay={120}>
         <View className="rounded-[24px] bg-surface" style={{ padding: 20, gap: 14 }}>
         <SectionHeader title="Live sessions" className="mb-md" />
+        {liveSessions.length === 0 ? <ScreenErrorNotice message={liveSessionsError} /> : null}
+        {!isOffline && liveSessions.length === 0 && liveSessionsError ? <RetryRow onPress={() => void loadLiveSessions()} /> : null}
         {liveSessionsLoading && liveSessions.length === 0 ? <View className="gap-sm"><View className="h-[54px] border-y border-border bg-white/[0.02]" /><View className="h-[54px] border-b border-border bg-white/[0.02]" /></View> : liveSessions.length === 0 && (liveSessionsError || isOffline) ? null : liveSessions.length === 0 ? <Text className="font-body text-muted-text text-[14px]">No live sessions are scheduled yet.</Text> : <View>{liveSessions.map((session) => <View key={session.id} className="border-b border-track" style={{ paddingVertical: 14, gap: 8 }}><Text className="font-heading-bold text-lime text-[14px] uppercase">{session.title}</Text><Text className="font-body text-tertiary-text text-[12px] leading-[18px]">{session.host_name ? `Host: ${session.host_name}` : 'Host TBD'}{session.starts_at ? ` · ${new Date(session.starts_at).toLocaleString()}` : ''}</Text>{session.summary ? <Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22 }}>{session.summary}</Text> : null}</View>)}</View>}
         </View>
       </FadeInView>
@@ -293,7 +298,9 @@ export default function CommunityScreen({
       <FadeInView delay={140}>
         <View className="rounded-[24px] bg-surface" style={{ padding: 20, gap: 14 }}>
         <SectionHeader title="Trending in Dad Circles" className="mb-md" />
-        {trendingCircleLoading ? <View className="gap-sm"><View className="h-[72px] border-b border-border bg-white/[0.02]" /><View className="h-[72px] border-b border-border bg-white/[0.02]" /></View> : trendingCircleError || (isOffline && trendingCirclePosts.length === 0) ? null : trendingCirclePosts.length === 0 ? <Text className="font-body text-muted-text text-[14px]">No trending Circle posts yet.</Text> : <View style={{ gap: 12 }}>{trendingCirclePosts.slice(0, 2).map((post) => (
+        <ScreenErrorNotice message={trendingCircleError} />
+        {!isOffline && trendingCircleError ? <RetryRow onPress={() => void loadTrendingCirclePosts()} /> : null}
+        {trendingCircleLoading && trendingCirclePosts.length === 0 ? <View className="gap-sm"><View className="h-[72px] border-b border-border bg-white/[0.02]" /><View className="h-[72px] border-b border-border bg-white/[0.02]" /></View> : trendingCircleError || (isOffline && trendingCirclePosts.length === 0) ? null : trendingCirclePosts.length === 0 ? <Text className="font-body text-muted-text text-[14px]">No trending Circle posts yet.</Text> : <View style={{ gap: 12 }}>{trendingCirclePosts.slice(0, 2).map((post) => (
           <Pressable key={post.post_id} onPress={() => navigation.navigate('CommunityPostThread', { postId: post.post_id })} accessibilityRole="button" accessibilityLabel={`Open trending post from ${post.circle_name}`} className="rounded-[16px] bg-surface-raised active:opacity-75" style={{ padding: 16, gap: 12 }}>
             <View className="flex-row flex-wrap items-center justify-between" style={{ gap: 8 }}>
               <Text className="flex-1 font-heading-bold text-lime uppercase" style={{ minWidth: 0, fontSize: 12, lineHeight: 18 }}>{post.circle_name}</Text>
@@ -359,6 +366,8 @@ export default function CommunityScreen({
       <FadeInView delay={160}>
         <View className="rounded-[24px] bg-surface" style={{ padding: 20, gap: 14 }}>
         <SectionHeader title="Trending topics" className="mb-md" />
+        {trendingTags.length === 0 ? <ScreenErrorNotice message={trendingError} /> : null}
+        {!isOffline && trendingTags.length === 0 && trendingError ? <RetryRow onPress={() => void loadTrending()} /> : null}
         {trendingLoading && trendingTags.length === 0 ? <View className="gap-sm"><View className="h-[42px] border-y border-border bg-white/[0.02]" /><View className="h-[42px] border-b border-border bg-white/[0.02]" /></View> : trendingTags.length === 0 && (trendingError || isOffline) ? null : trendingTags.length === 0 ? <Text className="font-body text-muted-text text-[14px]">No trending tags yet.</Text> : <View>{trendingTags.map((trend) => <View key={trend.tag} className="flex-row items-center justify-between border-b border-track" style={{ minHeight: 48, paddingVertical: 12, gap: 12 }}><Text className="flex-1 font-heading-bold text-lime" style={{ fontSize: 14, lineHeight: 20 }}>{trend.tag}</Text><Text className="font-heading-bold text-tertiary-text text-[12px]">{trend.count}</Text></View>)}</View>}
         </View>
       </FadeInView>

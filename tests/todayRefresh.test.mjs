@@ -15,7 +15,7 @@ function harness(refresh) {
     refreshWeeklyWorkout: section, refreshCookTogether: section,
     latestReport: { refresh: section }, liveStreak: { refresh: section },
     // Rings stage 1: Today's health snapshot reloads its cached rows (silently) with the other sections.
-    dailyHealth: { refresh: section },
+    dailyHealth: { syncAndRefresh: section },
   });
   return h;
 }

@@ -57,10 +57,10 @@ test('Community load failures have retries and trending failures are not shown a
   ]);
   assert.match(home, /trendingError \? <RetryRow/);
   assert.match(home, /trendingCircleError \? <RetryRow/);
-  assert.match(home, /trendingCircleLoading[\s\S]*?trendingCircleError \? null : trendingCirclePosts\.length === 0/);
-  assert.match(home, /trendingError \? null : trendingTags\.length === 0/);
+  assert.ok(home.includes('trendingCircleError || (isOffline && trendingCirclePosts.length === 0) ? null : trendingCirclePosts.length === 0'));
+  assert.ok(home.includes('trendingTags.length === 0 && (trendingError || isOffline) ? null : trendingTags.length === 0'));
   assert.match(home, /We could not load trending topics/);
-  assert.match(feed, /<ScreenErrorNotice message=\{circleError\} \/>/);
+  assert.ok(feed.includes('<ScreenErrorNotice message={circleJoined !== true ? circleError : null} />'));
   assert.match(feed, /Try again/);
 });
 
