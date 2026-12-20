@@ -15,6 +15,7 @@ import MiniBarChart from '../components/dashboard/MiniBarChart';
 import PillarScreen from '../components/PillarScreen';
 import PillarSkeleton from '../components/skeleton/PillarSkeleton';
 import ProUpgradeSection from '../components/ProUpgradeSection';
+import WeightTrendCard from '../components/body/WeightTrendCard';
 import BodyProLockedCard from '../components/body/BodyProLockedCard';
 import BodyActionCard from '../components/body/BodyActionCard';
 import ProBadge from '../components/dashboard/ProBadge';
@@ -205,7 +206,6 @@ export default function FitnessScreen({
     () => standalone
       ? [
           { label: 'WORKOUTS', value: hasUser && fitnessSummary.monthWorkouts > 0 ? String(fitnessSummary.monthWorkouts) : 'Start one' },
-          { label: 'WEIGHT', value: hasUser ? fitnessSummary.weightDisplay ?? 'Log yours' : 'Log yours' },
           { label: 'STEPS TODAY', value: hasUser ? fitnessSummary.stepsDisplay ?? 'Log steps' : 'Log steps' },
           {
             label: 'ACTIVE TODAY',
@@ -214,7 +214,6 @@ export default function FitnessScreen({
         ]
       : [
           { label: 'WORKOUTS', value: hasUser && data && data.monthWorkouts > 0 ? String(data.monthWorkouts) : 'Start one' },
-          { label: 'WEIGHT', value: data?.weightDisplay ?? 'Log yours' },
           { label: 'LAST SESSION', value: data?.featuredWorkoutMeta ?? 'Log one' },
           {
             label: 'ACTIVE',
@@ -294,75 +293,31 @@ export default function FitnessScreen({
             height={72}
           />
           {data &&
-            data.bodyWeekSeries.every((value) => value === 0) &&
-            !fitnessSummary.importedWorkouts?.length ? (
+            data.bodyWeekSeries.every((value) => value === 0) ? (
             <Text className="font-body text-white text-[14px] leading-[20px] mt-sm">
               Your weekly activity will appear here as you complete workouts.
             </Text>
           ) : null}
 
-          {hasUser && standalone &&
-            fitnessSummary.importedWorkouts &&
-            fitnessSummary.importedWorkouts.length > 0 ? (
-            <View className="gap-sm mt-md">
-              <Text className="font-heading-semibold text-subtle text-[13px]">
-                Imported workouts
-              </Text>
 
-              {fitnessSummary.importedWorkouts.map(workout => {
-                const started = new Date(workout.started_at);
-                const dateLabel = started.toLocaleDateString('en-GB', {
-                  timeZone: 'Europe/London',
-                  weekday: 'short',
-                  day: 'numeric',
-                  month: 'short',
-                });
-                const timeLabel = started.toLocaleTimeString('en-GB', {
-                  timeZone: 'Europe/London',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                });
-                const durationLabel = workout.duration_seconds < 60
-                  ? `${workout.duration_seconds} sec`
-                  : `${Math.round(workout.duration_seconds / 60)} min`;
-
-                return (
-                  <View
-                    key={`${workout.provider}:${workout.native_record_id}`}
-                    className="rounded-[16px] bg-surface-raised px-[14px] py-[12px] gap-[4px]"
-                  >
-                    <View className="flex-row items-center justify-between gap-sm">
-                      <Text className="font-heading-semibold text-white text-[15px] flex-1">
-                        {workout.activity_type}
-                      </Text>
-                      <Text className="font-heading-semibold text-white text-[14px]">
-                        {durationLabel}
-                      </Text>
-                    </View>
-                    <Text className="font-body text-subtle text-[12px]">
-                      {dateLabel} · {timeLabel}
-                    </Text>
-                    <Text className="font-body text-subtle text-[12px]">
-                      {workout.provider === 'apple_health'
-                        ? 'Apple Health'
-                        : 'Health Connect'}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
-          ) : null}
         </Section>
         </View>
       </FadeInView>
+
+      {user && trendsAccess !== null ? (
+        <WeightTrendCard key={user.id} userId={user.id} access={trendsAccess}
+          calendar={data?.checkInCalendar} refreshing={refreshing}
+          onUnlock={() => navigateToProSubscription(navigation, 'progressTrends', 'Weight trend', user.id, 'lock', 'trends')} />
+      ) : null}
 
       <FadeInView delay={110}>
         <Surface className="gap-md">
           <Text className="font-heading-bold text-subtle text-[13px] tracking-[2px] uppercase">Activity overview</Text>
           <View className="gap-[8px]">
-            {[stats.slice(0, 2), stats.slice(2, 4)].map((row, index) => (
+            {[stats].map((row, index) => (
               <View key={index} className="flex-row gap-[8px]">
-                {row.map(stat => (
+                {row.map(stat => {
+                  return (
                   <View
                     key={stat.label}
                     style={{ borderCurve: 'continuous', flex: 1, minWidth: 0 }}
@@ -379,7 +334,8 @@ export default function FitnessScreen({
                       {stat.label}
                     </Text>
                   </View>
-                ))}
+                  );
+                })}
               </View>
             ))}
           </View>
@@ -585,7 +541,7 @@ export default function FitnessScreen({
         <BodyActionCard
           eyebrow="Health overview"
           title="Daily Health Data"
-          description="View your steps, sleep and workouts."
+          description="View your steps, weight, sleep and workouts."
           icon="activity"
           actionLabel="View health data"
           onPress={() => navigation.navigate('DailyHealthData')}
