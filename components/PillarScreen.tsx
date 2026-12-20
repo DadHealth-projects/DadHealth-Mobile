@@ -72,7 +72,7 @@ export default function PillarScreen({
         contentContainerStyle={{ paddingBottom: bottomClearance }}
         refreshControl={
           onRefresh ? (
-            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.lime} colors={[colors.lime]} progressBackgroundColor={colors.dark} progressViewOffset={64} />
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.lime} />
           ) : undefined
         }
       >

@@ -9,8 +9,9 @@ type BodyProLockedCardProps = {
   eyebrow: string;
   title: string;
   description: string;
-  preview: ImageSourcePropType;
-  previewLabel: string;
+  icon?: React.ComponentProps<typeof BodyActionCard>['icon'];
+  preview?: ImageSourcePropType;
+  previewLabel?: string;
   buttonLabel: string;
   source: string;
   feature?: string;
@@ -20,6 +21,7 @@ type BodyProLockedCardProps = {
 };
 
 export default function BodyProLockedCard({
+  icon,
   eyebrow,
   title,
   description,
@@ -41,7 +43,7 @@ export default function BodyProLockedCard({
       eyebrow={eyebrow}
       title={title}
       description={description}
-      icon={feature === 'ai_workout' ? 'ai' : 'shopping-cart'}
+      icon={icon ?? (feature === 'ai_workout' ? 'ai' : 'shopping-cart')}
       locked
       badge={<ProBadge />}
       actionLabel={buttonLabel.replace(' →', '')}
