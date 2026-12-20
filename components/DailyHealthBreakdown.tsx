@@ -11,6 +11,7 @@ type Props = {
   loading: boolean;
   error: string | null;
   isOffline: boolean;
+  onImportedWorkoutsPress?: () => void;
 };
 
 export function sourceLabel(source: string | null): string {
@@ -60,13 +61,16 @@ function HealthRow({
   label,
   value,
   detail,
+  onPress,
 }: {
   label: string;
   value: string;
   detail?: string;
+  onPress?: () => void;
 }) {
+  const Row = onPress ? Pressable : View;
   return (
-    <View className="min-h-[52px] flex-row items-center justify-between gap-md border-t border-track py-[10px]">
+    <Row onPress={onPress} accessibilityRole={onPress ? "button" : undefined} className="min-h-[52px] flex-row items-center justify-between gap-md border-t border-track py-[10px]">
       <View className="flex-1 gap-[2px]">
         <Text className="font-body-semibold text-white text-[15px]">
           {label}
@@ -82,7 +86,7 @@ function HealthRow({
           : 'max-w-[48%] shrink font-heading text-white text-[18px] text-right'}>
         {value}
       </Text>
-    </View>
+    </Row>
   );
 }
 
@@ -92,6 +96,7 @@ export default function DailyHealthBreakdown({
   loading,
   error,
   isOffline,
+  onImportedWorkoutsPress,
 }: Props) {
   const [selectedDate, setSelectedDate] =
     useState<string | null>(null);
@@ -216,6 +221,7 @@ export default function DailyHealthBreakdown({
               label="Imported workouts"
               value={formatValue(selected.imported_minutes, ' min')}
               detail={sourceLabel(selected.imported_source)}
+              onPress={onImportedWorkoutsPress}
             />
 
             <HealthRow

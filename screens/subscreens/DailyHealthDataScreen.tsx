@@ -13,6 +13,7 @@ import { useDailyHealthBreakdown } from '../../hooks/useDailyHealthBreakdown';
 import type { DailyHealthBreakdown as DailyRow } from '../../lib/dailyHealthBreakdown';
 import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { colors } from '../../theme';
+import { useWeightSummary } from '../../hooks/useWeightSummary';
 
 const NATIVE_SOURCES = ['apple_health', 'health_connect'];
 const BAR_HEIGHT = 56;
@@ -28,16 +29,16 @@ type Metric = {
 
 const METRICS: Metric[] = [
   {
-    key: 'sleep', label: 'Sleep', icon: <Feather name="moon" size={20} color={colors.lime} />,
-    read: row => row.sleep_hours, format: row => formatSleepDuration(row.sleep_hours),
-  },
-  {
     key: 'steps', label: 'Steps', icon: <MaterialCommunityIcons name="shoe-print" size={20} color={colors.lime} />,
     read: row => row.steps, format: row => (row.steps == null ? '—' : row.steps.toLocaleString()),
   },
   {
     key: 'exercise', label: 'Exercise', icon: <Feather name="activity" size={20} color={colors.lime} />,
     read: row => row.effective_minutes, format: row => `${row.effective_minutes} min`,
+  },
+  {
+    key: 'sleep', label: 'Sleep', icon: <Feather name="moon" size={20} color={colors.lime} />,
+    read: row => row.sleep_hours, format: row => formatSleepDuration(row.sleep_hours),
   },
 ];
 
@@ -68,6 +69,54 @@ function WeekBars({ rows, metric }: { rows: DailyRow[]; metric: Metric }) {
   );
 }
 
+function WeightCard({ userId }: { userId: string }) {
+  const summary = useWeightSummary(userId);
+  const navigation = useNavigation<NavigationProp<AppStackParamList>>();
+
+  return (
+    <Surface className="gap-md">
+      <View className="flex-row items-center gap-sm">
+        <MaterialCommunityIcons
+          name="scale-bathroom"
+          size={20}
+          color={colors.lime}
+        />
+        <Text className="flex-1 font-heading-bold text-white text-[15px] tracking-[2px] uppercase">
+          Weight
+        </Text>
+      </View>
+
+      {summary.weightDisplay != null ? (
+        <View className="flex-row flex-wrap items-baseline gap-x-md">
+          <Text selectable className="font-heading text-white text-[44px] leading-[48px]">
+            {summary.weightDisplay}
+          </Text>
+        </View>
+      ) : null}
+
+      {summary.latest ? (
+        <Text className="font-body text-subtle text-[15px]">
+          {sourceLabel(summary.latest.source)}
+        </Text>
+      ) : summary.known ? (
+        <Text className="font-body text-subtle text-[15px]">
+          Not recorded
+        </Text>
+      ) : summary.unavailable ? (
+        <Text className="font-body text-subtle text-[15px]">
+          Unavailable
+        </Text>
+      ) : null}
+
+      <PillButton
+        variant="secondary"
+        label="Log / Edit Weight"
+        onPress={() => navigation.navigate('ManualWeight')}
+      />
+    </Surface>
+  );
+}
+
 export default function DailyHealthDataScreen() {
   const { user } = useAuth();
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
@@ -92,7 +141,8 @@ export default function DailyHealthDataScreen() {
       {user ? <InlineFormError message={healthBreakdown.syncError} /> : null}
 
       {user && latest ? METRICS.map(metric => (
-        <Surface key={metric.key} className="gap-md">
+        <React.Fragment key={metric.key}>
+        <Surface className="gap-md">
           <View className="flex-row items-center gap-sm">
             {metric.icon}
             <Text className="flex-1 font-heading-bold text-white text-[15px] tracking-[2px] uppercase">{metric.label}</Text>
@@ -115,6 +165,10 @@ export default function DailyHealthDataScreen() {
             />
           ) : null}
         </Surface>
+        {metric.key === 'steps' ? (
+          <WeightCard key={user.id} userId={user.id} />
+        ) : null}
+        </React.Fragment>
       )) : null}
 
       {user ? (
@@ -126,10 +180,14 @@ export default function DailyHealthDataScreen() {
               onPress={() => navigation.navigate('ManualSteps')}
             />
           ) : null}
+          {!latest ? (
+            <WeightCard key={user.id} userId={user.id} />
+          ) : null}
           <DailyHealthBreakdown key={user.id} rows={healthBreakdown.rows}
             loading={healthBreakdown.loading}
             error={healthBreakdown.error}
-            isOffline={healthBreakdown.isOffline} />
+            isOffline={healthBreakdown.isOffline}
+            onImportedWorkoutsPress={() => navigation.navigate('ImportedWorkouts')} />
         </>
       ) : (
         <PillButton label="Log in to view your data" onPress={() => navigation.navigate('Login')} />
