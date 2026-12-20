@@ -69,7 +69,12 @@ function HealthPermissionsContent() {
           'Check your health access and try again.',
           [{ text: 'OK' }],
         );
-      } else if (result && !result.syncedAt && screenActive.current) {
+      } else if (result && (
+        result.weightSyncFailed
+        || result.weight?.importFailed
+        || result.weight?.exportConflict
+        || (!result.syncedAt && !result.weight)
+      ) && screenActive.current) {
         Alert.alert(
           'Unable to finish syncing',
           'Please try syncing again.',
@@ -86,7 +91,12 @@ function HealthPermissionsContent() {
     actionRunning.current = true;
     try {
       const result = await health.sync();
-      if ((!result || !result.syncedAt) && screenActive.current) {
+      if ((!result
+        || result.weightSyncFailed
+        || result.weight?.importFailed
+        || result.weight?.exportConflict
+        || (!result.syncedAt && !result.weight)
+      ) && screenActive.current) {
         Alert.alert(
           'Unable to sync',
           'Your saved health data is safe. Please try again.',
@@ -289,6 +299,19 @@ function HealthPermissionsContent() {
             </View>
           </View>
         ))}
+        <View className="min-h-[64px] flex-row items-center gap-md py-[12px] border-t border-track">
+          <View className="h-[40px] w-[40px] items-center justify-center rounded-full bg-olive-tint">
+            <Feather name="trending-up" size={19} color={colors.lime} />
+          </View>
+          <View className="flex-1 gap-[2px]">
+            <Text className="font-heading text-white text-[20px] leading-[24px] uppercase">
+              Weight
+            </Text>
+            <Text className="font-body text-subtle text-[14px] leading-[19px]">
+              Read weight and sync your manual entries
+            </Text>
+          </View>
+        </View>
       </Surface>
 
       {user && linked ? (
@@ -297,7 +320,7 @@ function HealthPermissionsContent() {
             tone="destructive"
             icon="log-out"
             title="Disconnect"
-            detail="Disconnecting stops future imports. Your saved data is kept."
+            detail="Disconnecting stops future imports and exports. Your saved data is kept."
             onPress={() => void disconnect()}
             disabled={health.saving}
             accessibilityLabel={'Disconnect ' + providerName}

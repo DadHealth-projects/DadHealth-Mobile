@@ -87,7 +87,7 @@ test('Health Permissions does not claim unconfirmed complete sync', async () => 
     'utf8'
   );
 
-  assert.ok(screen.includes('(!result || !result.syncedAt) && screenActive.current'));
+  assert.match(screen, /if \(\(!result\s*\|\| result\.weightSyncFailed\s*\|\| result\.weight\?\.importFailed\s*\|\| result\.weight\?\.exportConflict\s*\|\| \(!result\.syncedAt && !result\.weight\)\s*\) && screenActive\.current\)/);
   assert.ok(screen.includes('Alert.alert('));
   assert.ok(screen.includes('Unable to sync'));
   assert.ok(screen.includes('Try again'));
