@@ -103,6 +103,7 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
       }
     }
   }
+  if (kind === 'export' && request.historyReady === false) return null;
   const deleting = kind === 'delete';
   const exportPending = kind === 'export' &&
     (request.status?.state === 'queued' ||
@@ -111,9 +112,8 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
     request.status?.state === 'sent_for_delivery';
   const exportFailed = kind === 'export' && ['failed', 'delivery_failed', 'cancelled'].includes(request.status?.state ?? '');
   const exportAcknowledged = exportPending || exportSent || exportFailed;
-  const checkingExport = kind === 'export' && request.historyReady === false;
   const exportHistoryUnavailable = kind === 'export' &&
-    !checkingExport && !request.status &&
+    !request.status &&
     !request.confirmation && Boolean(request.error) &&
     (request.error === 'Your request history could not be checked.' ||
       request.error === 'We couldn’t confirm your request yet. It will be checked when you return.');
@@ -142,10 +142,7 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         >
-          {checkingExport ? (
-            <View className="gap-md pb-md">
-            </View>
-          ) : exportHistoryUnavailable ? (
+          {exportHistoryUnavailable ? (
             <View className="gap-md pb-md">
               <Text accessibilityLiveRegion="polite" className={body}>
                 We couldn’t check your request. Please close this screen and try again.

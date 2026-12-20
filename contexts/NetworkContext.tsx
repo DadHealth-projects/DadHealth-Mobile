@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
 
-export type OfflineAction = 'community_post' | 'community_thread' | 'community_update' | 'cook_together' | 'dad_days_open' | 'dad_days_search' | 'dad_days_save' | 'dad_days_remove' | 'weekly_challenge' | 'present_dad' | 'ai_workout' | 'meal_plan' | 'milestone_update' | 'notification_settings' | 'profile_photo' | 'shared_calendar' | 'therapist_booking' | 'workout_log' | 'subscriptions';
+export type OfflineAction = 'community_post' | 'community_thread' | 'community_update' | 'cook_together' | 'dad_days_open' | 'dad_days_search' | 'dad_days_save' | 'dad_days_remove' | 'weekly_challenge' | 'present_dad' | 'ai_workout' | 'meal_plan' | 'milestone_update' | 'notification_settings' | 'profile_photo' | 'therapist_booking' | 'workout_log' | 'subscriptions';
 
 /**
  * Transient bottom snackbar. Used for short connectivity transitions and
@@ -49,7 +49,7 @@ const OFFLINE_ACTION_MESSAGES: Record<OfflineAction, string> = {
   milestone_update: 'Milestone updates need an internet connection. Reconnect and try again.',
   notification_settings: 'Notification settings need an internet connection. Reconnect and try again.',
   profile_photo: 'Profile photo updates need an internet connection. Reconnect and try again.',
-  shared_calendar: 'Shared Calendar updates need an internet connection. Reconnect and try again.',
+
   therapist_booking: 'Therapist booking information needs an internet connection. Reconnect and try again.',
   workout_log: 'Workout logging needs an internet connection. Reconnect and try again.',
   subscriptions: 'Subscription purchases need an internet connection. Reconnect and try again.',

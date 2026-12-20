@@ -39,7 +39,7 @@ test('notification taps route every supported destination natively', async () =>
   const postId = '9f34c5ab-14e9-4bb0-8c2a-1e787fdf265e';
 
   assert.equal(resolve({ type: 'community_reply', post_id: postId }).route, 'CommunityPostThread');
-  assert.equal(resolve({ type: 'co_parent_event_added' }).route, 'SharedCalendar');
+  assert.equal(resolve({ type: 'co_parent_event_added' }), null);
   for (const [link, screen] of [['/', 'Home'], ['/bond', 'Bond'], ['/fitness', 'Fit'], ['/mind', 'Mind'], ['/community', 'Squad']]) {
     const target = resolve({ link });
     assert.equal(target.route, 'Tabs', `Missing native route for ${link}`);

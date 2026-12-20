@@ -24,7 +24,7 @@ test('all multiline mobile text entry uses the reusable field', async () => {
     'screens/subscreens/CreateCommunityPostScreen.tsx',
     'screens/subscreens/CommunityPostThreadScreen.tsx',
     'screens/subscreens/MilestoneTrackerScreen.tsx',
-    'screens/subscreens/SharedCalendarScreen.tsx',
+
   ];
   const screens = await Promise.all(paths.map(source));
   for (let index = 0; index < paths.length; index += 1) {

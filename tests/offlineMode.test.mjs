@@ -191,7 +191,7 @@ test('feature screens keep their normal layout without offline retry screens or 
     'screens/subscreens/JournalScreen.tsx',
     'screens/subscreens/MilestoneTrackerScreen.tsx',
     'screens/subscreens/NotificationSettingsScreen.tsx',
-    'screens/subscreens/SharedCalendarScreen.tsx',
+
     'screens/subscreens/WeeklyChallengeScreen.tsx',
   ];
   const files = await Promise.all(paths.map(source));
@@ -215,8 +215,8 @@ test('feature screens keep their normal layout without offline retry screens or 
   assert.match(files[3], /isOffline && !post \? <Text[^>]*>You’re offline\. This post isn’t available on this device\.<\/Text> : error && !post \?/);
   assert.equal(files[4].includes('if (recipeData.error)'), false);
   assert.equal(files[5].includes('journal.error ? ('), false);
-  assert.ok(files[9].includes('<GlobalErrorToastReporter message={loadError} />'));
-  assert.ok(files[9].includes('<InlineFormError message={isOffline ? null : actionError} />'));
+  assert.ok(files[8].includes('<GlobalErrorToastReporter message={loadError} />'));
+  assert.ok(files[8].includes('<InlineFormError message={isOffline ? null : actionError} />'));
 });
 
 test('Weekly Challenge restores cached display state offline and guards server mutations', async () => {
@@ -268,7 +268,7 @@ test('network-backed feature loaders stop waiting immediately in airplane mode',
     'hooks/usePublicHome.ts',
     'hooks/usePresentDadMode.ts',
     'screens/subscreens/MilestoneTrackerScreen.tsx',
-    'screens/subscreens/SharedCalendarScreen.tsx',
+
   ];
   const files = await Promise.all(paths.map(source));
 

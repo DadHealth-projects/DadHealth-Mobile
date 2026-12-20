@@ -33,7 +33,6 @@ const TYPES: Array<{ type: NotificationType; title: string; description: string;
   { type: 'milestone_anniversary', title: 'Milestone anniversary', description: 'A reminder of a milestone from this day last year.', linkLabel: 'Bond' },
   { type: 'community_like', title: 'Community likes', description: 'When someone likes your community post or comment.', linkLabel: 'Community' },
   { type: 'community_reply', title: 'Community replies', description: 'When someone replies to your community post or comment.', linkLabel: 'Community' },
-  { type: 'co_parent_event_added', title: 'Co-parent events', description: 'When a co-parent adds an event to your shared calendar.', linkLabel: 'Bond' },
   { type: 'present_dad_mode_complete', title: 'Present Dad Mode complete', description: 'After you complete a full 60-minute session.', linkLabel: 'Bond' },
 ];
 

@@ -15,7 +15,7 @@ export function parseInbox(value:unknown,owner:string):InboxPage {
  const event=(e:InboxEvent)=>{
    if(!isInboxId(e.id)||e.user_id!==owner||typeof e.title!=='string'||typeof e.description!=='string'
      ||!Number.isFinite(Date.parse(e.created_at))||(e.read_at!==null&&!Number.isFinite(Date.parse(e.read_at)))
-     ||e.destination?.version!=='1'||e.destination.type!==e.type||!resolveNotificationDestination(e.destination)) throw Error('Invalid notification');
+     ||e.destination?.version!=='1'||e.destination.type!==e.type||(e.type!=='co_parent_event_added'&&!resolveNotificationDestination(e.destination))) throw Error('Invalid notification');
    return e;
  };
  return {...p,items:p.items.map(event),event:p.event?event(p.event):null};

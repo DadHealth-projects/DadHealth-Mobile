@@ -77,8 +77,8 @@ test('Bond highlights its score and offers compact action cards', async () => {
   const bond = await source('screens/BondScreen.tsx');
 
   assert.match(bond, /<DashboardSectionHeading title="Bond"[^>]*highlight="bond"/);
-  assert.equal((bond.match(/<BodyActionCard/g) ?? []).length, 4);
-  assert.ok(bond.includes('actionLabel="Open co-parenting calendar"'));
+  assert.equal((bond.match(/<BodyActionCard/g) ?? []).length, 3);
+  assert.equal(bond.includes('actionLabel="Open co-parenting calendar"'), false);
   assert.equal(bond.includes('\n          flat'), false);
 });
 

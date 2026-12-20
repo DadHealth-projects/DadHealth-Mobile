@@ -16,7 +16,7 @@ export function resolveNotificationDestination(data:Record<string,unknown>):Noti
  case 'weekly_score':return isReportWeek(data.reporting_week)?{...tab('Home',{openWeeklyReport:data.reporting_week}),family:'report'}:null;
  case 'morning_checkin':return data.destination_version==='1'?{...tab('Home',{openDailyCheckIn:true}),family:'check-in'}:tab('Home');
  case 'community_reply':case 'community_like':return isValidCommunityPostId(data.post_id)?{route:'CommunityPostThread',params:{postId:data.post_id},family:'community'}:null;
- case 'co_parent_event_added':return {route:'SharedCalendar',family:'calendar'};
+ case 'co_parent_event_added':return null;
  case 'present_dad_mode_complete':
    return isValidCommunityPostId(data.session_id)
     ? {...tab('Bond', { completedPresentDadSessionId: data.session_id }), family: 'present-dad-complete'}

@@ -51,7 +51,7 @@ test('journal prompt opens the Journal writer rather than the Mind tab',()=>{
 const destinations=[
  ['morning_checkin',{destination_version:'1'},'check-in'],['lowest_pillar',{destination_version:'1',pillar:'bond'},'bond-control'],
  ['weekly_score',{reporting_week:'2026-11-09'},'report'],['trial_ending',{destination_version:'1',trial_episode:id},'plan'],
- ['community_reply',{post_id:id},'community'],['community_like',{post_id:id},'community'],['co_parent_event_added',{event_id:id},'calendar'],
+ ['community_reply',{post_id:id},'community'],['community_like',{post_id:id},'community'],
  ['present_dad_mode_complete',{session_id:id},'present-dad-complete'],['bedtime_story',{},'Bond'],['milestone_anniversary',{},'Bond'],
  ['workout_window',{},'Fit'],['journal_prompt',{},'journal'],['weekly_challenge',{},'Home'],
  ['lowest_pillar',{destination_version:'1',pillar:'mind'},'mind-reset'],
@@ -167,4 +167,41 @@ test('leaving inbox while destination lookup is pending cancels late navigation'
  const h=harness();let resolve;h.read=()=>new Promise(r=>resolve=r);const pending=h.api.openInboxNotification(id);
  h.api.notificationRouteChanged(undefined,'different-route');resolve({destination:{version:'1',type:'bedtime_story'}});await pending;
  assert.equal(h.routes.length,0);assert.equal(h.acks.length,0);
+});
+
+test('historical calendar notifications cannot navigate or acknowledge', async()=>{
+ const h=harness();
+ h.destination={version:'1',type:'co_parent_event_added',event_id:id};
+ await h.api.openInboxNotification(id);
+ assert.equal(h.routes.some(route=>route[0]==='SharedCalendar'),false);
+ assert.equal(h.acks.length,0);
+ assert.equal(h.unavailable,1);
+});
+
+test('historical calendar notifications do not invalidate a mixed inbox',()=>{
+ const api=load('lib/notificationInbox.ts',{
+  './supabase':{},
+  '../hooks/useWeeklyReport':{},
+  './notificationDestinations':resolver
+ });
+ const historical={
+  ...event(),
+  id:other,
+  type:'co_parent_event_added',
+  title:'Co-parent event added',
+  destination:{version:'1',type:'co_parent_event_added',event_id:id}
+ };
+ const page={
+  items:[event(),historical],
+  event:null,
+  unreadCount:2,
+  timezone:'Europe/London',
+  today:'2026-11-16',
+  cutoff:'2026-11-16T09:00:00Z'
+ };
+ const parsed=api.parseInbox(page,'owner');
+ assert.equal(parsed.items.length,2);
+ assert.equal(parsed.unreadCount,2);
+ assert.equal(parsed.items[1].read_at,null);
+ assert.throws(()=>api.parseInbox(page,'other'));
 });

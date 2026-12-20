@@ -25,7 +25,6 @@ import TherapistDirectoryScreen from '../screens/subscreens/TherapistDirectorySc
 import DadDaysSearchScreen from '../screens/subscreens/DadDaysSearchScreen';
 import MilestoneTrackerScreen from '../screens/subscreens/MilestoneTrackerScreen';
 import CookTogetherScreen from '../screens/subscreens/CookTogetherScreen';
-import SharedCalendarScreen from '../screens/subscreens/SharedCalendarScreen';
 import CreateCommunityPostScreen from '../screens/subscreens/CreateCommunityPostScreen';
 import CommunityPostThreadScreen from '../screens/subscreens/CommunityPostThreadScreen';
 import CommunityFeedScreen from '../screens/subscreens/CommunityFeedScreen';
@@ -66,7 +65,7 @@ export type AppStackParamList = {
     recipeId?: string;
     unavailableMessage?: string;
   } | undefined;
-  SharedCalendar: { token?: string; notificationOperation?: string } | undefined;
+
   CreateCommunityPost: { circleId?: string } | undefined;
   CommunityPostThread: { postId: string; notificationOperation?: string };
   CommunityFeed: { circleId?: string } | undefined;
@@ -181,11 +180,6 @@ export default function AppNavigator({
         <Stack.Screen
           name="CookTogether"
           component={CookTogetherScreen}
-          options={{ presentation: 'card', animation: 'slide_from_right', gestureEnabled: true }}
-        />
-        <Stack.Screen
-          name="SharedCalendar"
-          component={SharedCalendarScreen}
           options={{ presentation: 'card', animation: 'slide_from_right', gestureEnabled: true }}
         />
         <Stack.Screen

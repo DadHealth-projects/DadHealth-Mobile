@@ -175,7 +175,7 @@ export default function ProfileScreen() {
         setMessage(responseStatus === 413 && apiErrorCode !== 'photo_too_large'
           ? 'Upload is too large. Try a smaller photo.'
           : 'Choose a photo smaller than 20 MB.');
-      } else if (['missing_photo', 'invalid_image', 'unsupported_image_format', 'image_processing_failed'].includes(apiErrorCode ?? '')) {
+      } else if (['missing_photo', 'invalid_image', 'unsupported_image_format', 'unsupported_detected_image_format', 'image_processing_failed'].includes(apiErrorCode ?? '')) {
         setMessage('This photo is not a supported image. Choose a JPEG, PNG or iPhone photo.');
       } else if (responseStatus !== null && responseStatus >= 500) {
         setMessage('The server could not save your photo. Try again shortly.');

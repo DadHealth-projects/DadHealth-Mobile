@@ -15,6 +15,7 @@ test('profile photo source is capped at 20 MB and converted to compact JPEG befo
 
 test('profile photo failures show distinct safe messages', () => {
   assert.match(screen, /unsupported_image_format/);
+  assert.match(screen, /unsupported_detected_image_format/);
   assert.match(screen, /This photo is not a supported image/);
   assert.match(screen, /Upload is too large/);
   assert.match(screen, /Upload failed\. Check your connection/);

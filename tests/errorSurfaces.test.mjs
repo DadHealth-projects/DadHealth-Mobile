@@ -74,7 +74,7 @@ test('form validation and submission errors render inline, never in the banner o
     'screens/subscreens/JournalScreen.tsx',
     'screens/subscreens/DadDaysSearchScreen.tsx',
     'screens/subscreens/MilestoneTrackerScreen.tsx',
-    'screens/subscreens/SharedCalendarScreen.tsx',
+
     'screens/subscreens/WeeklyChallengeScreen.tsx',
     'screens/subscreens/ProSubscriptionScreen.tsx',
     'components/dashboard/DailyCheckInModal.tsx',
@@ -98,12 +98,12 @@ test('form validation and submission errors render inline, never in the banner o
 });
 
 test('screen-level load failures render inline and are suppressed while offline', async () => {
-  const [reporter, screenNotice, fitness, weekly, calendar, journal, planner] = await Promise.all([
+  const [reporter, screenNotice, fitness, weekly, journal, planner] = await Promise.all([
     source('components/GlobalErrorToastReporter.tsx'),
     source('components/ScreenErrorNotice.tsx'),
     source('screens/FitnessScreen.tsx'),
     source('screens/subscreens/WeeklyChallengeScreen.tsx'),
-    source('screens/subscreens/SharedCalendarScreen.tsx'),
+
     source('screens/subscreens/JournalScreen.tsx'),
     source('screens/subscreens/MealPlannerScreen.tsx'),
   ]);
@@ -112,7 +112,6 @@ test('screen-level load failures render inline and are suppressed while offline'
   assert.ok(screenNotice.includes('<InlineFormError message={isOffline ? null : message} />'));
   assert.match(fitness, /libraryProblem && !fitnessLibrary\.isOffline \? \([\s\S]*?\{libraryProblem\}<\/Text>[\s\S]*?label="Try again" onPress=\{\(\) => void refreshLibrary\(\)\}/);
   assert.ok(weekly.includes('<GlobalErrorToastReporter message={loadError} />'));
-  assert.ok(calendar.includes('<GlobalErrorToastReporter message={loadError} />'));
   assert.ok(journal.includes('<GlobalErrorToastReporter message={journal.syncError ?? journal.error} />'));
   // e57ee13 removed the planner's library load entirely; its remaining errors render inline, muted offline.
   assert.equal(planner.includes('useFitnessLibrary'), false);
@@ -128,7 +127,7 @@ test('network-only feature actions use connectivity notices rather than feature 
     ['screens/subscreens/NotificationSettingsScreen.tsx', "showOfflineAction('notification_settings')"],
     ['screens/subscreens/ProfileScreen.tsx', "showOfflineAction('profile_photo')"],
     ['screens/subscreens/ProSubscriptionScreen.tsx', "showOfflineAction('subscriptions')"],
-    ['screens/subscreens/SharedCalendarScreen.tsx', 'showOfflineAction("shared_calendar")'],
+
     ['screens/subscreens/TherapistDirectoryScreen.tsx', "showOfflineAction('therapist_booking')"],
     ['components/fitness/ActiveWorkout.tsx', "showOfflineAction('workout_log')"],
   ];

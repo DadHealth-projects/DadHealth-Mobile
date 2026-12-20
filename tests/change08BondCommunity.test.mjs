@@ -5,16 +5,16 @@ import test from 'node:test';
 const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 
-test('Bond exposes the six approved tools including restored calendar and milestones', async () => {
+test('Bond retains its five tools and excludes the retired shared calendar', async () => {
   const source = await read('screens/BondScreen.tsx');
   assert.match(source, /<PresentDadMode/);
   assert.match(source, /navigate\('DadDaysSearch'\)/);
   assert.match(source, /navigate\('CookTogether'\)/);
   assert.match(source, /<ManualActivitySection pillar="bond"/);
-  // Client-approved restoration: 11 December 2026.
-  assert.match(source, /navigate\('SharedCalendar'\)/);
+  // Calendar retired under the pre-launch tidy-up brief.
+  assert.doesNotMatch(source, /navigate\('SharedCalendar'\)/);
   assert.match(source, /navigate\('MilestoneTracker'\)/);
-  assert.match(source, /actionLabel="Open co-parenting calendar"/);
+  assert.doesNotMatch(source, /actionLabel="Open co-parenting calendar"/);
   assert.match(source, /actionLabel="Open milestone tracker"/);
   const action = await read('components/body/BodyActionCard.tsx');
   assert.ok(action.includes('accessibilityLabel={onPress ? [eyebrow, title, description, actionLabel]'));

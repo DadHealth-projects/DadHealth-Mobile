@@ -149,17 +149,6 @@ export default function BondScreen({
         />
       </FadeInView>
 
-      <FadeInView delay={270}>
-        <BodyActionCard
-          eyebrow="Co-parenting"
-          title="Shared calendar"
-          description="Manage custody dates and shared events."
-          icon="calendar"
-          actionLabel="Open co-parenting calendar"
-          onPress={() => navigation.navigate('SharedCalendar')}
-        />
-      </FadeInView>
-
       <FadeInView delay={310}>
         <BodyActionCard
           eyebrow="Milestone tracker"

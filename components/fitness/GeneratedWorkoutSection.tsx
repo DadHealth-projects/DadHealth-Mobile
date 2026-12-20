@@ -31,7 +31,7 @@ export default function GeneratedWorkoutSection({
         <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">
           Workout ready
         </Text>
-        <TagPill label={`${workout.exercises.length} moves`} tone="outline" />
+        <TagPill label={`${workout.exercises.length} ${workout.exercises.length === 1 ? "move" : "moves"}`} tone="outline" />
       </View>
       <Text className="font-heading text-white text-[30px] leading-[32px] uppercase">
         {workout.title}
@@ -64,7 +64,7 @@ export default function GeneratedWorkoutSection({
       </View>
       {workout.exercises.length > 3 ? (
         <Text className="font-body text-tertiary-text text-[14px]">
-          +{workout.exercises.length - 3} more moves in the full workout
+          +{workout.exercises.length - 3} more {workout.exercises.length - 3 === 1 ? "move" : "moves"} in the full workout
         </Text>
       ) : null}
       <LimeButton label="View workout" onPress={onOpen} />
