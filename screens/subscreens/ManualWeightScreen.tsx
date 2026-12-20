@@ -44,6 +44,10 @@ import {
   type WeightLog,
 } from '../../lib/weightLogs';
 import { supabase } from '../../lib/supabase';
+import { syncAppleWeightAfterWrite } from '../../lib/appleHealth';
+import { syncHealthConnectWeightAfterWrite } from '../../lib/healthConnect';
+import { markDashboardStale } from '../../lib/dashboardFreshness';
+import { notifyHealthDataChanged } from '../../lib/healthDataChanges';
 import { readWeightUnit } from '../../lib/weightPreferences';
 import {
   formatWeight,
@@ -53,6 +57,23 @@ import {
 } from '../../lib/weightUnits';
 import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { colors } from '../../theme';
+
+async function syncSavedWeight(userId: string): Promise<boolean> {
+  markDashboardStale(userId);
+  notifyHealthDataChanged(userId);
+
+  try {
+    const result = Platform.OS === 'ios'
+      ? await syncAppleWeightAfterWrite(userId)
+      : Platform.OS === 'android'
+        ? await syncHealthConnectWeightAfterWrite(userId)
+        : null;
+
+    return result === null || !result.pending;
+  } catch {
+    return false;
+  }
+}
 
 type PendingCreate = {
   id: string;
@@ -89,6 +110,7 @@ function WeightForm({ userId }: { userId?: string }) {
   const [unit, setUnit] = useState<WeightUnit | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -283,7 +305,29 @@ function WeightForm({ userId }: { userId?: string }) {
         pendingCreate.current = null;
       }
 
-      if (mounted.current) navigation.goBack();
+      const synchronized = await syncSavedWeight(userId);
+
+      if (mounted.current) {
+        if (editing) {
+          setEditing(null);
+          setWeightText('');
+          setPoundsText('');
+          setDate(today ?? '');
+          setPickerOpen(false);
+          setLoading(true);
+          setRetry(value => value + 1);
+        } else {
+          navigation.goBack();
+        }
+
+        if (!synchronized) {
+          Alert.alert(
+            'Weight saved in Dad Health',
+            'Your change is saved. To finish syncing with your health app, check your permissions and use Sync Now in Health Permissions.',
+            [{ text: 'OK' }],
+          );
+        }
+      }
     } catch (cause) {
       if (mounted.current) handleWriteError(cause);
     } finally {
@@ -299,17 +343,35 @@ function WeightForm({ userId }: { userId?: string }) {
 
     writeLock.current = true;
     setSaving(true);
+    setDeleting(true);
     setError(null);
 
     try {
       await deleteWeightLog(userId, entry.id, entry.revision);
 
-      if (mounted.current) navigation.goBack();
+      const synchronized = await syncSavedWeight(userId);
+
+      if (mounted.current) {
+        setLatest(null);
+        setLoading(true);
+        setRetry(value => value + 1);
+
+        if (!synchronized) {
+          Alert.alert(
+            'Weight removed from Dad Health',
+            'Your change is saved. To finish syncing with your health app, check your permissions and use Sync Now in Health Permissions.',
+            [{ text: 'OK' }],
+          );
+        }
+      }
     } catch (cause) {
       if (mounted.current) handleWriteError(cause);
     } finally {
       writeLock.current = false;
-      if (mounted.current) setSaving(false);
+      if (mounted.current) {
+        setSaving(false);
+        setDeleting(false);
+      }
     }
   };
 
@@ -345,19 +407,8 @@ function WeightForm({ userId }: { userId?: string }) {
   const pending = pendingCreate.current !== null;
   const fieldsDisabled = !ready || pending;
 
-  return (
-    <StackScreen
-      form
-      header={
-        <StackHeader
-          title={editing ? 'Edit weight' : 'Log weight'}
-          subtitle="Record your weight to follow your progress."
-          onBack={() => {
-            if (!writeLock.current) navigation.goBack();
-          }}
-        />
-      }
-    >
+  const content = (
+    <>
       {!userId ? (
         <PillButton
           label="Log in to save weight"
@@ -400,8 +451,13 @@ function WeightForm({ userId }: { userId?: string }) {
 
                   <Pressable
                     accessibilityRole="button"
+                    accessibilityState={{
+                      disabled: !ready || pending,
+                      busy: deleting,
+                    }}
                     disabled={!ready || pending}
                     onPress={confirmDelete}
+                    style={{ opacity: deleting ? 0.5 : 1 }}
                   >
                     <Text className="font-body text-subtle text-center py-sm">
                       Delete latest weight
@@ -526,7 +582,7 @@ function WeightForm({ userId }: { userId?: string }) {
               ? 'Retry save'
               : editing ? 'Save changes' : 'Save weight'}
             loadingLabel="Saving…"
-            loading={saving}
+            loading={saving && !deleting}
             disabled={!ready || !weightText.trim() || !date
               || (unit === 'st' && !poundsText.trim())}
             onPress={() => void submit()}
@@ -542,6 +598,23 @@ function WeightForm({ userId }: { userId?: string }) {
           ) : null}
         </>
       )}
+    </>
+  );
+
+  return (
+    <StackScreen
+      form
+      header={
+        <StackHeader
+          title={editing ? 'Edit weight' : 'Log weight'}
+          subtitle="Record your weight to follow your progress."
+          onBack={() => {
+            if (!writeLock.current) navigation.goBack();
+          }}
+        />
+      }
+    >
+      {content}
     </StackScreen>
   );
 }

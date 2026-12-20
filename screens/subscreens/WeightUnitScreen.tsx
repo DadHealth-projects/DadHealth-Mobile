@@ -13,6 +13,7 @@ import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { useNetworkStatus } from '../../contexts/NetworkContext';
 import InlineFormError from '../../components/InlineFormError';
 import { readWeightUnit, saveWeightUnit } from '../../lib/weightPreferences';
+import { notifyHealthDataChanged } from '../../lib/healthDataChanges';
 import {
   WEIGHT_UNITS,
   WEIGHT_UNIT_LABELS,
@@ -104,6 +105,7 @@ function WeightUnitPreference({ userId }: { userId: string }) {
 
     try {
       const saved = await saveWeightUnit(userId, value);
+      notifyHealthDataChanged(userId);
 
       if (!mounted.current) return;
 
