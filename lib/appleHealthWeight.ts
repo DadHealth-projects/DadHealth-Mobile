@@ -29,14 +29,18 @@ export async function readAppleWeights(
 ): Promise<AppleWeightImport[]> {
   await guard.assertCurrent();
 
+  const end = new Date();
+  const recentStart = new Date(end.getTime() - 31 * 86400000);
+  const records = new Map<string, AppleWeightImport>();
+
   const samples = await healthKit.queryQuantitySamples(BODY_MASS, {
     limit: 0,
     ascending: false,
     unit: 'kg',
     filter: {
       date: {
-        startDate: new Date(Date.now() - 31 * 86400000),
-        endDate: new Date(),
+        startDate: recentStart,
+        endDate: end,
         strictStartDate: true,
       },
     },
@@ -44,10 +48,7 @@ export async function readAppleWeights(
 
   await guard.assertCurrent();
 
-  const records = new Map<string, AppleWeightImport>();
-  const latestAllowed = Date.now() + 300000;
-
-  for (const sample of samples) {
+  const collect = (sample: (typeof samples)[number]) => {
     const origin = sample.sourceRevision?.source?.bundleIdentifier;
     const kg = sample.quantity;
     const loggedAt = new Date(sample.startDate).getTime();
@@ -60,8 +61,8 @@ export async function readAppleWeights(
       || !Number.isFinite(kg)
       || kg <= 0
       || !Number.isFinite(loggedAt)
-      || loggedAt > latestAllowed
-    ) continue;
+      || loggedAt > end.getTime()
+    ) return;
 
     records.set(sample.uuid, {
       native_record_id: sample.uuid,
@@ -69,6 +70,28 @@ export async function readAppleWeights(
       weight_kg: kg,
       logged_at: new Date(loggedAt).toISOString(),
     });
+  };
+
+  for (const sample of samples) collect(sample);
+
+  if (records.size === 0) {
+    const older = await healthKit.queryQuantitySamples(BODY_MASS, {
+      limit: 100,
+      ascending: false,
+      unit: 'kg',
+      filter: {
+        date: {
+          endDate: recentStart,
+        },
+      },
+    });
+
+    await guard.assertCurrent();
+
+    for (const sample of older) {
+      collect(sample);
+      if (records.size > 0) break;
+    }
   }
 
   return Array.from(records.values());
@@ -161,6 +184,7 @@ export type AppleWeightSyncResult = {
   writePermission: boolean;
   pending: boolean;
   importFailed: boolean;
+  exportConflict?: boolean;
 };
 
 let activeWeightSync: {
@@ -171,12 +195,27 @@ let activeWeightSync: {
 export async function syncAppleWeights(
   healthKit: HealthKit,
   userId: string,
+  options: { afterWrite?: boolean } = {},
 ): Promise<AppleWeightSyncResult> {
-  if (activeWeightSync) {
-    if (activeWeightSync.owner === userId) {
-      return activeWeightSync.promise;
+  const { guard } = await healthTransport(userId);
+  await guard.assertCurrent();
+
+  while (activeWeightSync) {
+    const current = activeWeightSync;
+
+    if (current.owner !== userId) {
+      throw new Error('weight_sync_busy');
     }
-    throw new Error('weight_sync_busy');
+
+    if (!options.afterWrite) return current.promise;
+
+    try {
+      await current.promise;
+    } catch {
+      await guard.assertCurrent();
+    }
+
+    await guard.assertCurrent();
   }
 
   const promise = performAppleWeightSync(healthKit, userId);
@@ -316,6 +355,7 @@ async function performAppleWeightSync(
         imported,
         exported,
         importFailed,
+        exportConflict: true,
         writePermission,
         pending: true,
       };

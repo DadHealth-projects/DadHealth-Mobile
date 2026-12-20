@@ -12,6 +12,7 @@ import { Platform, TurboModuleRegistry } from 'react-native';
 
 import { supabase } from './supabase';
 import { healthTransport } from './healthTransport';
+import { syncAppleWeights, type AppleWeightSyncResult } from './appleHealthWeight';
 import { markDashboardStale } from './dashboardFreshness';
 import {
   scoringHealthWindow,
@@ -54,6 +55,8 @@ export type AppleHealthIntegration = {
 };
 
 export type AppleHealthSyncResult = {
+  weight?: AppleWeightSyncResult;
+  weightSyncFailed?: boolean;
   metricsWritten: number;
   sleepWritten: number;
   syncedAt: string | null;
@@ -112,40 +115,13 @@ export async function getAppleHealthAuthorization(): Promise<AppleHealthAuthoriz
   const healthKit = loadHealthKit();
   if (!healthKit || !healthKit.isHealthDataAvailable()) return 'unknown';
 
-  const status = await healthKit.getRequestStatusForAuthorization({ toRead: READ_TYPES });
+  const status = await healthKit.getRequestStatusForAuthorization({
+    toRead: [...READ_TYPES, 'HKQuantityTypeIdentifierBodyMass'],
+    toShare: ['HKQuantityTypeIdentifierBodyMass'],
+  });
   if (status === healthKit.AuthorizationRequestStatus.unnecessary) return 'ready';
   if (status === healthKit.AuthorizationRequestStatus.shouldRequest) return 'request_required';
   return 'unknown';
-}
-
-export async function requestAppleWeightAccess(userId: string) {
-  const healthKit = loadHealthKit();
-  if (!healthKit || !healthKit.isHealthDataAvailable()) {
-    throw new AppleHealthError('unavailable', 'Apple Health is unavailable.');
-  }
-
-  const { guard } = await healthTransport(userId);
-  await guard.assertCurrent();
-
-  const completed = await healthKit.requestAuthorization({
-    toRead: ['HKQuantityTypeIdentifierBodyMass'],
-    toShare: ['HKQuantityTypeIdentifierBodyMass'],
-  });
-
-  await guard.assertCurrent();
-
-  if (!completed) {
-    throw new AppleHealthError(
-      'permission_denied',
-      'Weight authorization was not completed.',
-    );
-  }
-
-  return {
-    write: healthKit.authorizationStatusFor(
-      'HKQuantityTypeIdentifierBodyMass',
-    ) === healthKit.AuthorizationStatus.sharingAuthorized,
-  };
 }
 
 export async function getAppleHealthIntegration(userId: string): Promise<AppleHealthIntegration | null> {
@@ -160,6 +136,43 @@ export async function getAppleHealthIntegration(userId: string): Promise<AppleHe
   return (data as AppleHealthIntegration | null) ?? null;
 }
 
+export async function syncAppleWeightAfterWrite(
+  userId: string,
+): Promise<AppleWeightSyncResult | null> {
+  const { client, guard } = await healthTransport(userId);
+
+  const { data: connection, error } = await client
+    .from('user_integrations')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('provider', 'apple_health')
+    .maybeSingle();
+
+  if (error) throw error;
+  await guard.assertCurrent();
+  if (!connection) return null;
+
+  const healthKit = loadHealthKit();
+  if (!healthKit || !healthKit.isHealthDataAvailable()) {
+    throw new Error('weight_health_unavailable');
+  }
+
+  await guard.assertCurrent();
+
+  const result = await syncAppleWeights(
+    healthKit, userId, { afterWrite: true }
+  );
+
+  await guard.assertCurrent();
+
+  if (result.imported > 0) {
+    markDashboardStale(userId);
+    notifyHealthDataChanged(userId);
+  }
+
+  return result;
+}
+
 export async function connectAppleHealth(userId: string): Promise<AppleHealthSyncResult> {
   const healthKit = loadHealthKit();
   if (!healthKit || !healthKit.isHealthDataAvailable()) {
@@ -168,7 +181,10 @@ export async function connectAppleHealth(userId: string): Promise<AppleHealthSyn
 
   const { client: healthClient, guard } = await healthTransport(userId);
   // A completed request does not prove read access: Apple never reveals denied reads.
-  const requestCompleted = await healthKit.requestAuthorization({ toRead: READ_TYPES });
+  const requestCompleted = await healthKit.requestAuthorization({
+    toRead: [...READ_TYPES, 'HKQuantityTypeIdentifierBodyMass'],
+    toShare: ['HKQuantityTypeIdentifierBodyMass'],
+  });
   if (!requestCompleted) {
     throw new AppleHealthError('permission_denied', 'Apple Health authorization was not completed.');
   }
@@ -259,8 +275,11 @@ async function performAppleHealthSync(userId: string, days: number): Promise<App
     throw new AppleHealthError('unavailable', 'Apple Health is unavailable.');
   }
 
-  const authorization = await getAppleHealthAuthorization();
-  if (authorization !== 'ready') {
+  const authorization = await healthKit.getRequestStatusForAuthorization({
+    toRead: READ_TYPES,
+  });
+  await guard.assertCurrent();
+  if (authorization !== healthKit.AuthorizationRequestStatus.unnecessary) {
     throw new AppleHealthError('permission_denied', 'Apple Health authorization is not ready.');
   }
 
@@ -268,6 +287,23 @@ async function performAppleHealthSync(userId: string, days: number): Promise<App
     .select('id').eq('user_id', userId).eq('provider', 'apple_health').maybeSingle();
   if (connectionError) throw connectionError;
   if (!connection) throw new AppleHealthError('not_connected', 'The health connection is no longer linked.');
+
+  let weight: AppleWeightSyncResult | undefined;
+  let weightSyncFailed = false;
+
+  try {
+    weight = await syncAppleWeights(healthKit, userId);
+    await guard.assertCurrent();
+  } catch {
+    await guard.assertCurrent();
+    weightSyncFailed = true;
+  }
+
+  if (weight && (weight.imported > 0 || weight.exported > 0)) {
+    markDashboardStale(userId);
+    notifyHealthDataChanged(userId);
+  }
+
   const calendar = await accountCalendar(healthClient);
   const endMs = Date.now();
   const window = scoringHealthWindow(calendar, endMs, days);
@@ -348,6 +384,8 @@ async function performAppleHealthSync(userId: string, days: number): Promise<App
   const counts = (data ?? {}) as { metrics_written?: number; sleep_written?: number; synced_at?: string | null };
   const syncedAt = counts.synced_at ?? null;
   return {
+    weight,
+    weightSyncFailed,
     metricsWritten: Number(counts.metrics_written ?? 0),
     sleepWritten: Number(counts.sleep_written ?? 0),
     syncedAt,
