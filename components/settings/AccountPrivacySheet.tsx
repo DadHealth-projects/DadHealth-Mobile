@@ -104,6 +104,19 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
     }
   }
   const deleting = kind === 'delete';
+  const exportPending = kind === 'export' &&
+    (request.status?.state === 'queued' ||
+      request.status?.state === 'processing');
+  const exportSent = kind === 'export' &&
+    request.status?.state === 'sent_for_delivery';
+  const exportFailed = kind === 'export' && ['failed', 'delivery_failed', 'cancelled'].includes(request.status?.state ?? '');
+  const exportAcknowledged = exportPending || exportSent || exportFailed;
+  const checkingExport = kind === 'export' && request.historyReady === false;
+  const exportHistoryUnavailable = kind === 'export' &&
+    !checkingExport && !request.status &&
+    !request.confirmation && Boolean(request.error) &&
+    (request.error === 'Your request history could not be checked.' ||
+      request.error === 'We couldn’t confirm your request yet. It will be checked when you return.');
   const body = 'font-body text-subtle text-[15px] leading-[22px]';
   return <Modal visible={Boolean(kind)} transparent animationType="slide" onRequestClose={verificationOpen ? closeVerification : onClose}>
     <KeyboardAvoidingView
@@ -120,7 +133,7 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
         className="rounded-t-[28px] border-t border-track bg-surface px-[20px] pt-lg"
       >
         <View className="pb-md">
-          <SheetHeader title={deleting ? 'Delete your account?' : 'Export your data'} onClose={onClose} />
+          <SheetHeader title={deleting ? 'Delete your account?' : exportSent ? 'Check your email' : exportPending ? 'Request received' : exportFailed ? 'Export not completed' : 'Export your data'} onClose={onClose} />
         </View>
         <ScrollView
           ref={scroll}
@@ -129,6 +142,37 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         >
+          {checkingExport ? (
+            <View className="gap-md pb-md">
+            </View>
+          ) : exportHistoryUnavailable ? (
+            <View className="gap-md pb-md">
+              <Text accessibilityLiveRegion="polite" className={body}>
+                We couldn’t check your request. Please close this screen and try again.
+              </Text>
+              <PillButton label="Done" onPress={onClose} />
+            </View>
+          ) : exportAcknowledged ? (
+            <View className="gap-md pb-md">
+              <Text accessibilityLiveRegion="polite" className={body}>
+                {exportSent
+                  ? 'Your export has been sent for delivery. It may take a few minutes to arrive. Check your spam folder too.'
+                  : exportFailed ? privacyStatusMessage(request.status) : 'We’re preparing your data. We’ll email it to you when it’s ready.'}
+              </Text>
+              {exportFailed && request.status?.state !== 'cancelled' ? <Pressable accessibilityRole="link"
+                onPress={() => void Linking.openURL('https://www.dadhealth.co.uk/privacy-request')}>
+                <Text className="font-body-semibold text-lime text-[15px]">Contact privacy support</Text>
+              </Pressable> : !exportFailed ? <Text className={body}>You can continue using Dad Health.</Text> : null}
+              <PillButton label="Done" onPress={onClose} />
+            </View>
+          ) : <>
+          {!deleting && !request.status && !request.confirmation && request.lastFailedExport ? (
+            <Text accessibilityLiveRegion="polite" className={body}>
+              {request.lastFailedExport.state === 'delivery_failed'
+                ? 'Your previous export could not be delivered.'
+                : 'Your previous export could not be completed.'} Contact privacy support if you need help.
+            </Text>
+          ) : null}
           <Text className={body}>{deleting
             ? 'This permanently removes your profile, check-ins, Journal, activity history, scores, plans and uploaded photos. Your community content will be removed; empty placeholders may remain to preserve other dads’ replies.\n\nDeleting your account does not cancel a paid subscription. Cancel it separately to stop future charges.\n\nThis cannot be undone.'
             : 'We’ll email a copy of your saved check-ins, Journal, activity history and other account information to:'}</Text>
@@ -170,6 +214,7 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
       </Text>
     ) : null}
 
+
     <InlineFormError message={visibleRequestError} />
 
     {visibleIdentityError ? (
@@ -179,12 +224,10 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
     ) : null}
   </View>
 ) : null}
-          {!deleting && request.status && ['sent_for_delivery','delivery_failed','failed','cancelled'].includes(request.status.state)
-            ? <PillButton variant="secondary" label="Request another export" onPress={() => void request.newExport()} /> : null}
           {!request.status || request.status.state === 'reconfirmation_required' ? (
             request.confirmation ? (deleting
               ? <DestructiveButton label="Delete my account" loading={request.busy} disabled={request.busy} onPress={() => void request.submit()} />
-              : <PillButton label="Email my data" loadingLabel="Requesting export…" loading={request.busy} disabled={request.busy} onPress={() => void submitExport()} />)
+              : <PillButton label="Request my data" loadingLabel="Requesting data…" loading={request.busy} disabled={request.busy} onPress={() => void submitExport()} />)
               : <PillButton
   label="Confirm my identity" loadingLabel="Confirming…" loading={confirming}
   disabled={request.busy || confirming}
@@ -232,6 +275,7 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
           )}
           <Pressable onPress={onClose} accessibilityRole="button" className="min-h-[48px] items-center justify-center active:opacity-70"><Text className="font-heading-bold text-white text-[15px] tracking-[2px] uppercase">{request.status ? 'Close' : deleting ? 'Keep my account' : 'Cancel'}</Text></Pressable>
         </View>
+          </>}
         </ScrollView>
       </SafeAreaView>
       {verificationOpen && owner ? <ExportEmailVerification key={flow} owner={owner} onBack={closeVerification} /> : null}
