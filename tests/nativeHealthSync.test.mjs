@@ -30,7 +30,7 @@ function appleHarness({ steps = 'empty', workouts = [], sleep = [], timezone = '
     isHealthDataAvailable: () => true,
     AuthorizationRequestStatus: { unnecessary: 2, shouldRequest: 1 },
     getRequestStatusForAuthorization: async () => 2,
-    requestAuthorization: async (opts) => { h.requested = opts.toRead; return true; },
+    requestAuthorization: async (opts) => { h.requested = opts.toRead; h.requestedWrite = opts.toShare; return true; },
     queryStatisticsCollectionForQuantity: async () => {
       if (h.gate) await h.gate;
       if (steps === 'fail') throw new Error('native read failed');
@@ -89,6 +89,16 @@ function appleHarness({ steps = 'empty', workouts = [], sleep = [], timezone = '
       './healthDataChanges': { notifyHealthDataChanged() {} },
     './dashboardFreshness': { markDashboardStale: () => {} },
       './healthSyncCore': core,
+      './appleHealthWeight': {
+        syncAppleWeights: async () => ({
+          imported: 0,
+          exported: 0,
+          importFailed: false,
+          exportConflict: false,
+          writePermission: true,
+          pending: false,
+        }),
+      },
       './importedWorkouts': (() => {
         const exports = {};
         vm.runInNewContext(compile('lib/importedWorkouts.ts'), { exports, Date });
@@ -103,10 +113,11 @@ function appleHarness({ steps = 'empty', workouts = [], sleep = [], timezone = '
   return h;
 }
 
-test('scope: reads steps, recorded workouts and sleep only; no resting heart rate or Apple Exercise Time', async () => {
+test('scope: reads steps, recorded workouts, sleep and weight; no resting heart rate or Apple Exercise Time', async () => {
   const h = appleHarness({ workouts: [[2 * DAY, 30]] });
   await h.api.connectAppleHealth('user-a');
-  assert.deepEqual(plain(h.requested), ['HKQuantityTypeIdentifierStepCount', 'HKWorkoutTypeIdentifier', 'HKCategoryTypeIdentifierSleepAnalysis']);
+  assert.deepEqual(plain(h.requested), ['HKQuantityTypeIdentifierStepCount', 'HKWorkoutTypeIdentifier', 'HKCategoryTypeIdentifierSleepAnalysis', 'HKQuantityTypeIdentifierBodyMass']);
+  assert.deepEqual(plain(h.requestedWrite), ['HKQuantityTypeIdentifierBodyMass']);
   const metrics = h.rpc[0][1].p_metrics;
   assert.ok(metrics.every((m) => m.metric_type !== 'resting_hr'));
   const src = read('lib/appleHealth.ts');
