@@ -119,6 +119,53 @@ export async function readHealthConnectWeights(
     }
   } while (pageToken);
 
+  if (records.size === 0) {
+    await guard.assertCurrent();
+
+    const historical = await healthConnect.readRecords('Weight', {
+      timeRangeFilter: {
+        operator: 'before',
+        endTime: start.toISOString(),
+      },
+      ascendingOrder: false,
+      pageSize: 100,
+    }).catch(() => null);
+
+    await guard.assertCurrent();
+
+    if (historical) {
+      for (const record of historical.records) {
+        const id = record.metadata?.id;
+        const origin = record.metadata?.dataOrigin;
+        const kg = record.weight?.inKilograms;
+        const loggedAt = new Date(record.time).getTime();
+
+        if (
+          typeof id !== 'string'
+          || !id.trim()
+          || id.length > 255
+          || typeof origin !== 'string'
+          || !origin.trim()
+          || origin.trim().toLowerCase() === APP_PACKAGE
+          || typeof kg !== 'number'
+          || !Number.isFinite(kg)
+          || kg <= 0
+          || !Number.isFinite(loggedAt)
+          || loggedAt > end.getTime()
+        ) continue;
+
+        records.set(id, {
+          native_record_id: id,
+          native_origin: origin,
+          weight_kg: kg,
+          logged_at: new Date(loggedAt).toISOString(),
+        });
+
+        break;
+      }
+    }
+  }
+
   return Array.from(records.values());
 }
 
@@ -212,6 +259,7 @@ export type HealthConnectWeightSyncResult = {
   writePermission: boolean;
   pending: boolean;
   importFailed: boolean;
+  exportConflict?: boolean;
 };
 
 let activeWeightSync: {
@@ -222,12 +270,27 @@ let activeWeightSync: {
 export async function syncHealthConnectWeights(
   healthConnect: HealthConnect,
   userId: string,
+  options: { afterWrite?: boolean } = {},
 ): Promise<HealthConnectWeightSyncResult> {
-  if (activeWeightSync) {
-    if (activeWeightSync.owner === userId) {
-      return activeWeightSync.promise;
+  const { guard } = await healthTransport(userId);
+  await guard.assertCurrent();
+
+  while (activeWeightSync) {
+    const current = activeWeightSync;
+
+    if (current.owner !== userId) {
+      throw new Error('weight_sync_busy');
     }
-    throw new Error('weight_sync_busy');
+
+    if (!options.afterWrite) return current.promise;
+
+    try {
+      await current.promise;
+    } catch {
+      await guard.assertCurrent();
+    }
+
+    await guard.assertCurrent();
   }
 
   const promise = performHealthConnectWeightSync(healthConnect, userId);
@@ -268,35 +331,40 @@ async function performHealthConnectWeightSync(
 
   let importFailed = false;
 
-  try {
-    const records = await readHealthConnectWeights(healthConnect, guard);
+  const { read: readPermission } =
+    await getWeightPermissions(healthConnect, guard);
 
-    for (let offset = 0; offset < records.length; offset += 1000) {
-      await guard.assertCurrent();
+  if (readPermission) {
+    try {
+      const records = await readHealthConnectWeights(healthConnect, guard);
 
-      const { data, error } = await client.rpc(
-        'sync_imported_weights',
-        {
-          p_provider: 'health_connect',
-          p_connection_id: connection.id,
-          p_weights: records.slice(offset, offset + 1000),
-        },
-      );
+      for (let offset = 0; offset < records.length; offset += 1000) {
+        await guard.assertCurrent();
 
-      if (error) throw error;
-      await guard.assertCurrent();
+        const { data, error } = await client.rpc(
+          'sync_imported_weights',
+          {
+            p_provider: 'health_connect',
+            p_connection_id: connection.id,
+            p_weights: records.slice(offset, offset + 1000),
+          },
+        );
 
-      if (typeof data !== 'number'
-          || !Number.isInteger(data)
-          || data < 0) {
-        throw new Error('weight_import_unconfirmed');
+        if (error) throw error;
+        await guard.assertCurrent();
+
+        if (typeof data !== 'number'
+            || !Number.isInteger(data)
+            || data < 0) {
+          throw new Error('weight_import_unconfirmed');
+        }
+
+        imported += data;
       }
-
-      imported += data;
+    } catch {
+      await guard.assertCurrent();
+      importFailed = true;
     }
-  } catch {
-    await guard.assertCurrent();
-    importFailed = true;
   }
 
   const { data: pending, error: pendingError } = await client.rpc(
@@ -366,6 +434,7 @@ async function performHealthConnectWeightSync(
         imported,
         exported,
         importFailed,
+        exportConflict: true,
         writePermission,
         pending: true,
       };

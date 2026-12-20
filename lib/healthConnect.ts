@@ -12,6 +12,7 @@ import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
 
 import { supabase } from './supabase';
 import { healthTransport } from './healthTransport';
+import { syncHealthConnectWeights, type HealthConnectWeightSyncResult } from './healthConnectWeight';
 import { markDashboardStale } from './dashboardFreshness';
 import {
   scoringHealthWindow,
@@ -63,6 +64,8 @@ export type HealthConnectIntegration = {
 };
 
 export type HealthConnectSyncResult = {
+  weight?: HealthConnectWeightSyncResult;
+  weightSyncFailed?: boolean;
   metricsWritten: number;
   sleepWritten: number;
   syncedAt: string | null;
@@ -129,38 +132,20 @@ export async function getHealthConnectAuthorization(): Promise<HealthConnectAuth
   const healthConnect = await initializeAvailableHealthConnect();
   const granted = await healthConnect.getGrantedPermissions();
   const grantedTypes = getGrantedRecordTypes(granted);
-  if (grantedTypes.size === READ_PERMISSIONS.length) return 'ready';
-  if (grantedTypes.size > 0) return 'partial';
+  const weightRead = granted.some(
+    permission => permission.recordType === 'Weight'
+      && permission.accessType === 'read',
+  );
+  const weightWrite = granted.some(
+    permission => permission.recordType === 'Weight'
+      && permission.accessType === 'write',
+  );
+
+  if (grantedTypes.size === READ_PERMISSIONS.length
+      && weightRead && weightWrite) return 'ready';
+
+  if (grantedTypes.size > 0 || weightRead || weightWrite) return 'partial';
   return 'request_required';
-}
-
-export async function requestHealthConnectWeightAccess(userId: string) {
-  const { guard } = await healthTransport(userId);
-  const healthConnect = await initializeAvailableHealthConnect();
-
-  await guard.assertCurrent();
-
-  await healthConnect.requestPermission([
-    { accessType: 'read', recordType: 'Weight' },
-    { accessType: 'write', recordType: 'Weight' },
-  ]);
-
-  await guard.assertCurrent();
-
-  const granted = await healthConnect.getGrantedPermissions();
-
-  await guard.assertCurrent();
-
-  return {
-    read: granted.some(
-      permission => permission.recordType === 'Weight'
-        && permission.accessType === 'read',
-    ),
-    write: granted.some(
-      permission => permission.recordType === 'Weight'
-        && permission.accessType === 'write',
-    ),
-  };
 }
 
 export async function getHealthConnectIntegration(userId: string): Promise<HealthConnectIntegration | null> {
@@ -176,12 +161,60 @@ export async function getHealthConnectIntegration(userId: string): Promise<Healt
   return (data as HealthConnectIntegration | null) ?? null;
 }
 
+export async function syncHealthConnectWeightAfterWrite(
+  userId: string,
+): Promise<HealthConnectWeightSyncResult | null> {
+  const { client, guard } = await healthTransport(userId);
+
+  const { data: connection, error } = await client
+    .from('user_integrations')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('provider', 'health_connect')
+    .maybeSingle();
+
+  if (error) throw error;
+  await guard.assertCurrent();
+  if (!connection) return null;
+
+  const healthConnect = await initializeAvailableHealthConnect();
+
+  await guard.assertCurrent();
+
+  const result = await syncHealthConnectWeights(
+    healthConnect, userId, { afterWrite: true }
+  );
+
+  await guard.assertCurrent();
+
+  if (result.imported > 0) {
+    markDashboardStale(userId);
+    notifyHealthDataChanged(userId);
+  }
+
+  return result;
+}
+
 export async function connectHealthConnect(userId: string): Promise<HealthConnectSyncResult> {
   const { client: healthClient, guard } = await healthTransport(userId);
   const healthConnect = await initializeAvailableHealthConnect();
   await guard.assertCurrent();
-  const granted = await healthConnect.requestPermission(READ_PERMISSIONS);
-  if (getGrantedRecordTypes(granted).size === 0) {
+  await healthConnect.requestPermission([
+    ...READ_PERMISSIONS,
+    { accessType: 'read', recordType: 'Weight' },
+    { accessType: 'write', recordType: 'Weight' },
+  ]);
+  await guard.assertCurrent();
+
+  const granted = await healthConnect.getGrantedPermissions();
+  await guard.assertCurrent();
+
+  const hasWeightAccess = granted.some(
+    permission => permission.recordType === 'Weight'
+      && (permission.accessType === 'read' || permission.accessType === 'write'),
+  );
+
+  if (getGrantedRecordTypes(granted).size === 0 && !hasWeightAccess) {
     throw new HealthConnectError('permission_denied', 'Health Connect access was not enabled.');
   }
   await guard.assertCurrent();
@@ -218,7 +251,15 @@ export async function syncHealthConnect(userId: string, days = 7): Promise<Healt
 
   try {
     const result = await sync;
-    if (result.syncedAt && generation === getHealthSyncGeneration()) {
+    const weightOnlyCompleted =
+      !result.syncedAt
+      && result.weight !== undefined
+      && !result.weightSyncFailed
+      && !result.weight.importFailed
+      && (!result.weight.writePermission || !result.weight.pending);
+
+    if ((result.syncedAt || weightOnlyCompleted)
+        && generation === getHealthSyncGeneration()) {
       lastSuccessfulSyncs.set(userId, {
         generation,
         completedAt: Date.now(),
@@ -275,8 +316,16 @@ export function openHealthConnectSettings() {
 async function performHealthConnectSync(userId: string, days: number): Promise<HealthConnectSyncResult> {
   const { client: healthClient, guard } = await healthTransport(userId);
   const healthConnect = await initializeAvailableHealthConnect();
-  const granted = getGrantedRecordTypes(await healthConnect.getGrantedPermissions());
-  if (granted.size === 0) {
+  const permissions = await healthConnect.getGrantedPermissions();
+  await guard.assertCurrent();
+
+  const granted = getGrantedRecordTypes(permissions);
+  const hasWeightAccess = permissions.some(
+    permission => permission.recordType === 'Weight'
+      && (permission.accessType === 'read' || permission.accessType === 'write'),
+  );
+
+  if (granted.size === 0 && !hasWeightAccess) {
     throw new HealthConnectError('permission_denied', 'Health Connect access is not enabled.');
   }
 
@@ -284,6 +333,34 @@ async function performHealthConnectSync(userId: string, days: number): Promise<H
     .select('id').eq('user_id', userId).eq('provider', 'health_connect').maybeSingle();
   if (connectionError) throw connectionError;
   if (!connection) throw new HealthConnectError('not_connected', 'The health connection is no longer linked.');
+
+  let weight: HealthConnectWeightSyncResult | undefined;
+  let weightSyncFailed = false;
+
+  try {
+    weight = await syncHealthConnectWeights(healthConnect, userId);
+    await guard.assertCurrent();
+  } catch {
+    await guard.assertCurrent();
+    weightSyncFailed = true;
+  }
+
+  if (weight && (weight.imported > 0 || weight.exported > 0)) {
+    markDashboardStale(userId);
+    notifyHealthDataChanged(userId);
+  }
+
+  if (granted.size === 0) {
+    return {
+      weight,
+      weightSyncFailed,
+      metricsWritten: 0,
+      sleepWritten: 0,
+      syncedAt: null,
+      readableData: false,
+    };
+  }
+
   const calendar = await accountCalendar(healthClient);
   const endMs = Date.now();
   const window = scoringHealthWindow(calendar, endMs, days);
@@ -406,6 +483,8 @@ async function performHealthConnectSync(userId: string, days: number): Promise<H
   const counts = (data ?? {}) as { metrics_written?: number; sleep_written?: number; synced_at?: string | null };
   const syncedAt = counts.synced_at ?? null;
   return {
+    weight,
+    weightSyncFailed,
     metricsWritten: Number(counts.metrics_written ?? 0),
     sleepWritten: Number(counts.sleep_written ?? 0),
     syncedAt,
