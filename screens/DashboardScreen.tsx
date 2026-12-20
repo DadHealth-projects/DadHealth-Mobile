@@ -110,7 +110,9 @@ export default function DashboardScreen({
     return () => subscription.remove();
   }, []);
 
-  useEffect(() => { if (openWeeklyReport || requestedCheckIn) setActiveSection('HOME'); }, [openWeeklyReport, requestedCheckIn]);
+  useEffect(() => {
+    if (openWeeklyReport || requestedCheckIn || openScoreDetail) setActiveSection('HOME');
+  }, [openWeeklyReport, requestedCheckIn, openScoreDetail]);
 
   if (!user?.id) return null;
 
@@ -395,7 +397,10 @@ useEffect(() => {
   useEffect(() => {
     // Retain the request while another native modal is visible. No forced dismissal.
     if (!isFocused || !openWeeklyReport || checkInModalOpen || checkInNativePresented || scoreSheetOpen || scoreNativePresented || openScoreDetail || pendingBiometricEnrollment) return;
-    if (isReportWeek(openWeeklyReport)) {
+    if (openWeeklyReport === 'latest') {
+      setReportWeek(undefined);
+      setReportOpen(true);
+    } else if (isReportWeek(openWeeklyReport)) {
       setReportWeek(openWeeklyReport); setReportOpen(true);
     }
     onWeeklyReportRequestConsumed?.();

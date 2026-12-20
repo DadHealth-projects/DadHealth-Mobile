@@ -131,7 +131,7 @@ test('Moment 5 follows Body progress context and keeps the canonical score row f
   assert.match(body, /<DashboardSectionHeading title="Body"[^>]*data=\{data\} highlight="body"/);
   assert.ok(bodyScoreRow.includes('body_score: data?.bodyScore ?? null'));
   assert.ok(bodyScoreRow.includes('trend: data?.bodyWeekChange'));
-  assert.ok(bodyScoreRow.includes('scoreUnavailable={Boolean(data?.scoreError)}'));
+  assert.ok(bodyScoreRow.includes('scoreUnavailable={signedIn && (!data || Boolean(data.scoreError))}'));
   assert.ok(bodyScoreRow.includes('baselineBuilding={Boolean(data && !data.scoreError && !data.baselineAvailable)}'));
   assert.doesNotMatch(bodyScoreRow, /useEntitlement|trendsAccess/);
   const stats = body.indexOf('Activity overview');

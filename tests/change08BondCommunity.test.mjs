@@ -78,6 +78,8 @@ test('Present Dad content keeps first-use, timer, completion, and honest Focus b
   const bond = await read('screens/BondScreen.tsx');
   assert.match(bond, /navigation\.navigate\('Tabs', \{\s*screen: 'Home',\s*params: \{ openScoreDetail: true \}/);
   assert.match(bond, /onViewBondScore=\{onViewBondScore\}/);
+  assert.match(bond, /onViewReport=\{\(\) => navigation\.navigate\('Tabs', \{ screen: 'Home', params: \{ openWeeklyReport: 'latest' \}/);
+  assert.doesNotMatch(bond, /onPress=\{onViewBondScore\}/);
   assert.match(bond, /Log a Bond activity below to start contributing to your score\./);
 });
 

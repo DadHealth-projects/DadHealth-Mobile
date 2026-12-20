@@ -24,6 +24,7 @@ const reactMock = { ...react, default: react };
 const theme = { colors: { lime: '#C8F55A', text: '#FFFFFF', olive: '#8FA66A', track: '#262626', textDisabled: '#6B6B6B',
   textSecondary: '#A3A3A3', surface: '#161616', warningTint: 'rgba(184, 74, 66, 0.2)', dark: '#0A0A0A' } };
 theme.pillarColors = { mind: theme.colors.lime, body: theme.colors.text, bond: theme.colors.olive };
+theme.colors.oliveTint = '#2A3318';
 const scorePresentation = load('lib/scorePresentation.ts', {});
 const scoreTrends = load('lib/scoreTrends.js', {});
 const V4 = scorePresentation.DAILY_HEALTH_V4_MODEL;
@@ -63,18 +64,26 @@ test('missing and zero scores draw the track only; V4 reaches a full ring at 95 
   assert.equal(full.length, 1); assert.equal(full[0].props.strokeDashoffset, 0);
 });
 
-test('highlight keeps canonical ring colours without changing their progress', () => {
-  const drawn = arcs(ScoreRings({ size: 160, values: { mind: 60, body: 60, bond: 60 }, highlight: 'mind' }));
-  assert.deepEqual(drawn.map(arc => arc.props.stroke), ['#C8F55A', '#FFFFFF', '#8FA66A']);
-  const plain = arcs(ScoreRings({ size: 160, values: { mind: 60, body: 60, bond: 60 } }));
-  assert.deepEqual(drawn.map(a => a.props.strokeDashoffset), plain.map(a => a.props.strokeDashoffset));
+test('Today highlights only the weakest tile, preserving all three arcs and warning priority', () => {
+  const scores = items([77, 42, 67]);
+  const render = () => TodayScoreRings({ score: 62, items: scores });
+  const plain = arcs(render());
+  scores[1].highlighted = true;
+  const tree = render();
+  assert.deepEqual(arcs(tree).map(a => a.props.stroke), ['#C8F55A', '#FFFFFF', '#8FA66A']);
+  assert.deepEqual(arcs(tree).map(a => a.props.strokeDashoffset), plain.map(a => a.props.strokeDashoffset));
+  const highlighted = nodes(tree).filter(n => n.props.style?.backgroundColor === theme.colors.oliveTint);
+  assert.equal(highlighted.length, 1);
+  assert.ok(texts(highlighted[0]).includes('Body'));
+  scores[1].warning = true;
+  assert.ok(warned(render()));
 });
 
 let ringValues = null;
 const TodayScoreRings = load('components/dashboard/TodayScoreRings.tsx', {
   react: reactMock, 'react-native': { Pressable: 'Pressable', Text: 'Text', View: 'View', useWindowDimensions: () => ({ width: 390, fontScale: 1 }) },
   '@expo/vector-icons': { Feather: 'Feather' },
-  '../ui/ScoreRings': { __esModule: true, default: (props) => { ringValues = props.values; return { type: 'ScoreRings', props }; } },
+  '../ui/ScoreRings': { __esModule: true, default: (props) => { ringValues = props.values; return ScoreRings(props); } },
   '../../lib/scorePresentation': scorePresentation, '../../lib/scoreTrends': scoreTrends,
   '../../lib/analytics': { trackEvent() {} }, '../../theme': theme,
 }).default;
@@ -244,22 +253,130 @@ test('scroll clearance grows with a wrapped tab notice and includes device safe 
   assert.ok(layout.useTabBarClearance() >= 34 + 68 + 14 + 56 + 16, 'initial native bar estimate cannot hide the Log button');
 });
 
-test('Dashboard section summaries preserve zero, missing scores, server version and unavailable state', () => {
+function sectionHarness() {
   const utils = load('lib/dashboard.utils.ts', { './calendarWeek': {} });
   const Heading = load('components/dashboard/DashboardSectionHeading.tsx', {
     react: reactMock, 'react-native': { Text: 'Text', View: 'View' },
     '../../lib/dashboard.utils': utils,
-    '../ui/Surface': { __esModule: true, default: 'Surface' },
-    './TodayScoreRings': { __esModule: true, default: 'Score' },
+    './TodayScoreRings': { __esModule: true, default: TodayScoreRings },
   }).default;
+  const render = (highlight, data, signedIn = true, props = {}) => Heading({ title: 'Section', subtitle: '', data, highlight, signedIn, ...props });
+  return { render };
+}
+const tracks = tree => nodes(tree).filter(n => n.type === 'Circle' && !n.props.strokeLinecap);
+
+test('Dashboard section summaries preserve zero, missing scores, server version and unavailable state', () => {
+  const { render } = sectionHarness();
   const data = { totalScore: 0, mindScore: 0, bodyScore: null, bondScore: 0,
     scoreModelVersion: V4, scoreError: null, baselineAvailable: false };
-  const props = nodes(Heading({ title: 'Body', subtitle: 'Today', data, highlight: 'body' })).find(n => n.type === 'Score').props;
-  assert.equal(props.score, 0); assert.equal(props.highlight, 'body');
-  assert.equal(props.items[0].value, 0); assert.equal(props.items[1].value, null);
-  assert.equal(props.scoreModelVersion, V4); assert.equal(props.baselineBuilding, true);
-  const missing = nodes(Heading({ title: 'Mind', subtitle: '', data: null })).find(n => n.type === 'Score').props;
-  assert.equal(missing.score, null); assert.ok(missing.items.every(item => item.value === null));
-  const failed = nodes(Heading({ title: 'Bond', subtitle: '', data: { ...data, scoreError: 'Failed' } })).find(n => n.type === 'Score').props;
-  assert.equal(failed.scoreUnavailable, true); assert.equal(failed.baselineBuilding, false);
+  assert.ok(texts(render(undefined, data)).includes('0'));
+  assert.ok(texts(render('mind', data)).includes('0'));
+  assert.equal(arcs(render('mind', { ...data, mindScore: 95 }))[0].props.strokeDashoffset, 0);
+  const missing = render('body', data);
+  assert.equal(tracks(missing).length, 3);
+  assert.equal(arcs(missing).length, 0);
+  assert.ok(texts(missing).includes('No score'));
+  const selected = nodes(missing).find(n => n.props.style?.backgroundColor === theme.colors.oliveTint);
+  assert.deepEqual(texts(selected), ['Body', 'No score']);
+  const failed = render('bond', { ...data, bondScore: 70, scoreError: 'Failed' });
+  assert.equal(arcs(failed).length, 0);
+  assert.ok(texts(failed).includes('Unavailable'));
+  assert.doesNotMatch(texts(failed).join(' '), /70|Building first/);
+});
+
+test('each tab matches Today and highlights only its own arc and row', () => {
+  const { render } = sectionHarness();
+  const data = { totalScore: 72, mindScore: 77.6, bodyScore: 71, bondScore: 69,
+    mindWeekChange: 6, bodyWeekChange: -4, bondWeekChange: 0, baselineAvailable: true };
+  const today = texts(TodayScoreRings({ score: 72, items: items([78, 71, 69], [6, -4, 0]) }));
+  for (const [label, value, trend] of [['Mind', '78', 'up 6'], ['Body', '71', 'down 4'], ['Bond', '69', 'steady']]) {
+    const key = label.toLowerCase();
+    const tree = render(key, data);
+    assert.equal(tracks(tree).length, 3);
+    assert.deepEqual(arcs(tree).map(a => a.props.stroke), Object.values(theme.pillarColors));
+    for (const arc of arcs(tree)) {
+      assert.equal(arc.props.strokeOpacity, arc.props.stroke === theme.pillarColors[key] ? 1 : 0.4);
+    }
+    const rows = nodes(tree).filter(n => n.props.style?.opacity != null);
+    assert.equal(rows.length, 3);
+    assert.deepEqual(rows.map(row => texts(row)[1]), ['78', '71', '69']);
+    const active = rows.filter(row => row.props.style.backgroundColor === theme.colors.oliveTint);
+    assert.equal(active.length, 1);
+    assert.deepEqual(texts(active[0]), [label, value, trend]);
+    for (const row of rows) assert.equal(row.props.style.opacity, row === active[0] ? 1 : 0.4);
+    assert.ok(today.includes(value + '%') && texts(tree).includes('72'));
+    const firstWeek = texts(render(key, { ...data, baselineAvailable: false }));
+    assert.ok(firstWeek.includes(value) && firstWeek.includes('Building first 7 day trend'));
+    assert.doesNotMatch(firstWeek.join(' '), /pts|↑|↓|→|up |down |steady/);
+  }
+});
+
+test('Community keeps all arcs and rows equally bright around the overall score', () => {
+  const { render } = sectionHarness();
+  const data = { totalScore: 73, mindScore: 78, bodyScore: 71, bondScore: 69, baselineAvailable: true };
+  const tree = render(undefined, data);
+  assert.equal(tracks(tree).length, 3);
+  assert.deepEqual(arcs(tree).map(a => a.props.strokeOpacity), [1, 1, 1]);
+  assert.equal(tracks(tree)[0].props.r, tracks(render('mind', data))[0].props.r);
+  assert.ok(texts(tree).includes('73'));
+  const rows = nodes(tree).filter(n => n.props.style?.opacity != null);
+  assert.deepEqual(rows.map(texts), [['Mind', '78'], ['Body', '71'], ['Bond', '69']]);
+  assert.ok(rows.every(n => n.props.style.opacity === 1 && !n.props.style.backgroundColor));
+  const missing = render(undefined, { ...data, totalScore: null });
+  assert.ok(texts(missing).includes('Not scored yet'));
+  assert.equal(arcs(missing).length, 3);
+});
+
+test('Bond offers a separate report button inside the card without making the rings tappable', () => {
+  let taps = 0;
+  const { render } = sectionHarness();
+  const tree = render('bond', { totalScore: 50 }, true, { onViewReport: () => taps++ });
+  const card = nodes(tree).find(n => n.props.className?.includes('bg-surface'));
+  assert.ok(card && !card.props.accessible && !card.props.onPress);
+  assert.equal(tracks(card).length, 3);
+  const buttons = nodes(tree).filter(n => n.props.onPress);
+  assert.equal(buttons.length, 1);
+  assert.equal(card.props.children.at(-1), buttons[0]);
+  assert.match(buttons[0].props.className, /\bself-center\b/);
+  assert.equal(buttons[0].props.accessibilityRole, 'button');
+  assert.deepEqual(texts(buttons[0]), ['View your report']);
+  const chevrons = nodes(tree).filter(n => n.props.name === 'chevron-right');
+  assert.equal(chevrons.length, 1);
+  assert.ok(nodes(buttons[0]).includes(chevrons[0]));
+  assert.equal(tracks(buttons[0]).length, 0);
+  buttons[0].props.onPress();
+  assert.equal(taps, 1);
+});
+
+test('Community presence sits beside the title outside the score card', () => {
+  const titleRight = react.createElement('Text', {}, '1 member online');
+  const tree = sectionHarness().render(undefined, {}, true, { titleRight });
+  const row = nodes(tree).find(n => n.props.children?.includes(titleRight));
+  assert.ok(row?.props.className.includes('flex-row'));
+  assert.equal(row.props.children[0].props.accessibilityRole, 'header');
+  assert.equal(tracks(row).length, 0);
+  assert.match(read('screens/CommunityScreen.tsx'), /titleRight=\{hasUser \? \([\s\S]*?ml-auto[\s\S]*?'member' : 'members'\} online/);
+});
+
+test('member tab rings are read-only without navigation cues, guests keep their hero', () => {
+  const { render } = sectionHarness();
+  for (const key of ['mind', 'body', 'bond', undefined]) {
+    for (const isPro of [false, true]) {
+      const tree = render(key, { totalScore: 50, isPro });
+      assert.equal(tracks(tree).length, 3);
+      assert.equal(nodes(tree).some(n => n.type === 'Pressable' || n.props.onPress ||
+        n.props.accessibilityRole === 'button' || n.props.name === 'chevron-right'), false);
+      const card = nodes(tree).find(n => n.props.accessibilityLabel?.includes('Dad Health Score: 50'));
+      assert.ok(card?.props.accessible);
+      assert.doesNotMatch(card.props.accessibilityLabel, /open score details/i);
+    }
+  }
+  const guest = render('mind', null, false);
+  assert.equal(tracks(guest).length, 3);
+  assert.equal(nodes(guest).some(n => n.props.onPress), false);
+  const offline = render('mind', null);
+  assert.equal(tracks(offline).length, 3);
+  assert.ok(texts(offline).includes('Unavailable'));
+  assert.equal(nodes(offline).some(n => n.props.onPress || n.props.name === 'chevron-right'), false);
+  assert.match(read('screens/DashboardScreen.tsx'), /requestedCheckIn \|\| openScoreDetail\) setActiveSection\('HOME'\)/);
 });

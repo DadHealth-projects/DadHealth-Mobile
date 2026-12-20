@@ -13,6 +13,7 @@ export type TodayScoreItem = {
   label: string;
   value: number | null;
   trend?: number | null;
+  highlighted?: boolean;
   warning?: boolean;
   showNeutralTrend?: boolean;
 };
@@ -29,10 +30,11 @@ type TodayScoreRingsProps = {
   proTeaseLocked?: boolean;
   userId?: string;
   onInsightsPress?: () => void;
+  onViewReport?: () => void;
   onPillarPress?: (pillar: RingPillar) => void;
   accessibilityLabel?: string;
-  /** hero: Today (centred rings, pillar tiles). compact: Score details (ring left, pillar rows right; mockup 03). */
-  layout?: 'hero' | 'compact';
+  /** Today hero, full score details, or compact tab summary. */
+  layout?: 'hero' | 'compact' | 'section';
   highlight?: RingPillar;
 };
 
@@ -49,6 +51,7 @@ function TodayScoreRings({
   proTeaseLocked = false,
   userId,
   onInsightsPress,
+  onViewReport,
   onPillarPress,
   accessibilityLabel,
   layout = 'hero',
@@ -93,6 +96,68 @@ function TodayScoreRings({
     </Text>
   ) : null;
 
+  if (layout === 'section') {
+    // Leave room for the screen gutters, card padding, gap and scaled score rows.
+    const ringSpace = width - 102 - 168 * Math.max(1, fontScale);
+    const stacked = fontScale > 1.3 || ringSpace < 84;
+    const size = stacked ? 124 : Math.round(Math.min(128, ringSpace));
+    return (
+      <View
+        className="rounded-[24px] border border-track bg-surface"
+        style={{ paddingHorizontal: 20, paddingVertical: 16, gap: 12 }}
+      >
+        <Text className="font-heading-bold text-lime text-[15px] tracking-[1.5px] uppercase">Dad Health Score</Text>
+        <View accessible
+          accessibilityLabel={[`Dad Health Score: ${shownScore}`,
+            ...items.map(item => [item.label, valueText(item.value), trendText(item)].filter(Boolean).join(' ')),
+          ].filter(Boolean).join('. ')}
+          className={stacked ? 'items-center gap-sm' : 'flex-row items-center gap-[12px]'}>
+          <ScoreRings size={size} values={values} scoreModelVersion={scoreModelVersion} highlight={highlight}>
+            <Text numberOfLines={scoreMissing ? 2 : 1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}
+              style={{ maxWidth: size * 0.5, fontSize: scoreMissing ? 10 : size * 0.3 }}
+              className={scoreMissing ? 'text-center font-body text-subtle' : 'font-heading text-white'}>
+              {shownScore}
+            </Text>
+          </ScoreRings>
+          <View className={stacked ? 'w-full gap-xs' : 'flex-1 gap-xs'}>
+            {items.map(item => {
+              const pillar = pillarKey(item.label);
+              const selected = highlight === pillar;
+              const value = values[pillar];
+              const trend = !baselineBuilding && value !== null && item.trend != null
+                ? formatScoreTrend(item.trend) : null;
+              return (
+                <View key={pillar} className="flex-row items-center gap-[8px] rounded-[12px] px-[8px] min-h-[38px]"
+                  style={{ backgroundColor: selected ? colors.oliveTint : undefined, opacity: highlight && !selected ? 0.4 : 1 }}>
+                  <View className="h-[8px] w-[8px] rounded-full" style={{ backgroundColor: pillarColors[pillar] }} />
+                  <Text className="min-w-[42px] font-heading-bold text-white text-[14px] tracking-[1px] uppercase">{item.label}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit className={value === null
+                    ? 'flex-shrink font-body text-subtle text-[12px]' : 'min-w-[28px] font-heading text-white text-[24px]'}>
+                    {value ?? valueText(null)}
+                  </Text>
+                  {trend && trend.change !== null ? (
+                    <Text numberOfLines={1} adjustsFontSizeToFit className="flex-shrink font-body text-[13px]"
+                      style={{ color: highlight && !selected ? colors.text : colors.lime }}>
+                      {trend.change === 0 ? 'steady' : `${trend.arrow === '↑' ? 'up' : 'down'} ${trend.change}`}
+                    </Text>
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
+        </View>
+        {status}
+        {onViewReport && (
+          <Pressable accessibilityRole="button" accessibilityLabel="View your report" onPress={onViewReport}
+            className="self-center min-h-[44px] flex-row items-center gap-xs px-xs active:opacity-70">
+            <Text className="font-heading-bold text-subtle text-[13px] tracking-[2px] uppercase">View your report</Text>
+            <Feather name="chevron-right" size={15} color={colors.textSecondary} />
+          </Pressable>
+        )}
+      </View>
+    );
+  }
+
   if (layout === 'compact') {
     const compactSize = Math.round(Math.min(156, Math.max(124, width * 0.35)));
     const stacked = fontScale > 1.3 || width < 390;
@@ -100,7 +165,7 @@ function TodayScoreRings({
       <View className="gap-md">
         <View className={stacked ? 'items-center gap-md' : 'flex-row items-center gap-[18px]'}>
           <View accessible accessibilityLabel={summary}>
-            <ScoreRings size={compactSize} values={values} scoreModelVersion={scoreModelVersion} highlight={highlight}>
+            <ScoreRings size={compactSize} values={values} scoreModelVersion={scoreModelVersion}>
               <Text
                 numberOfLines={scoreMissing ? 2 : 1}
                 adjustsFontSizeToFit
@@ -219,6 +284,7 @@ function TodayScoreRings({
           const showTrend = !baselineBuilding && !scoreUnavailable && item.value !== null
             && (item.trend != null || item.showNeutralTrend);
           const showWarning = !baselineBuilding && !scoreUnavailable && item.warning;
+          const isWeakest = !scoreUnavailable && item.value !== null && item.highlighted;
           const Tile = onPillarPress ? Pressable : View;
           return (
             <Tile
@@ -232,7 +298,7 @@ function TodayScoreRings({
                 borderCurve: 'continuous',
                 backgroundColor: showWarning
                   ? colors.warningTint
-                  : highlight === pillar
+                  : highlight === pillar || isWeakest
                     ? colors.oliveTint
                     : colors.surface,
               }}

@@ -373,8 +373,8 @@ test('Today uses Rings surfaces and warns only for real critical pillar scores',
   assert.ok(screen.includes("warning: allPillarsCritical && weakest === 'bond'"));
   assert.ok(theme.includes("warningTint: 'rgba(184, 74, 66, 0.2)'"));
   assert.ok(score.includes('const showWarning = !baselineBuilding && !scoreUnavailable && item.warning'));
-  assert.match(score, /backgroundColor: showWarning\s*\? colors.warningTint\s*: highlight === pillar\s*\? colors.oliveTint\s*: colors.surface/);
-  assert.equal(score.includes('highlighted'), false);
+  assert.match(score, /backgroundColor: showWarning\s*\? colors.warningTint\s*: highlight === pillar \|\| isWeakest\s*\? colors.oliveTint\s*: colors.surface/);
+  assert.ok(score.includes('const isWeakest = !scoreUnavailable && item.value !== null && item.highlighted'));
   assert.equal(focus.includes("import Card from '../Card'"), false);
   assert.equal(streak.includes("import Card from '../Card'"), false);
   assert.equal(challenge.includes("import Card from '../Card'"), false);

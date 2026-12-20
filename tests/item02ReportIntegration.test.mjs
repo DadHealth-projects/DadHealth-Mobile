@@ -298,6 +298,13 @@ test('queued saved-week request waits for native dismissal and focus before bein
   state.checkInModalOpen=false;run();assert.equal(effects.length,0);
   state.checkInNativePresented=false;state.isFocused=false;run();assert.equal(effects.length,0);
   state.isFocused=true;run();assert.deepEqual(effects,[['week','2026-11-09'],['open',true],['consumed']]);
+  effects.length=0;
+  state.openWeeklyReport='latest';
+  state.scoreNativePresented=true;run();assert.deepEqual(effects,[]);
+  state.scoreNativePresented=false;run();
+  assert.deepEqual(effects,[['week',undefined],['open',true],['consumed']]);
+  effects.length=0;
+  state.openWeeklyReport='invalid';run();assert.deepEqual(effects,[['consumed']]);
 });
 
 

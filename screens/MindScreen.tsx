@@ -177,7 +177,7 @@ export default function MindScreen({
       {crisisOpen ? <CrisisSupportSheet onClose={() => setCrisisOpen(false)} /> : null}
 
       <FadeInView>
-        <DashboardSectionHeading title="Mind" subtitle="Opening up about feelings and seeking help is not a sign of weakness, but of strength." data={data} highlight="mind" />
+        <DashboardSectionHeading title="Mind" subtitle="Opening up about feelings and seeking help is not a sign of weakness, but of strength." data={data} highlight="mind" signedIn={Boolean(user?.id)} />
       </FadeInView>
 
       <FadeInView delay={80}>

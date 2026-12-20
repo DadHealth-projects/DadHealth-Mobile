@@ -228,17 +228,18 @@ export default function CommunityScreen({
         feed.error !== 'We could not load the Community feed. Please try again.' &&
         feed.error !== 'We could not load all Community activity. Please try again.' ? <RetryRow onPress={() => void feed.refresh()} /> : null}
       <FadeInView>
-        <DashboardSectionHeading title="Community" subtitle="Find dads going through the same chapter as you." data={data} />
-        {hasUser ? (
-          <View className="flex-row items-center" style={{ marginTop: 14, gap: 8 }}>
-            <View className="h-[7px] w-[7px] rounded-full bg-lime" />
-            <Text className="font-heading-bold text-lime text-[11px] uppercase">
-              {onlinePresence.status === 'available'
-                ? `${onlinePresence.count} ${onlinePresence.count === 1 ? 'member' : 'members'}`
-                : onlinePresence.status === 'loading' ? 'Members online' : 'Online count unavailable'}
-            </Text>
-          </View>
-        ) : null}
+        <DashboardSectionHeading title="Community" subtitle="Find dads going through the same chapter as you." data={data} signedIn={Boolean(user?.id)}
+          titleRight={hasUser ? (
+            <View className="ml-auto flex-row items-center gap-xs">
+              <View className="h-[7px] w-[7px] rounded-full bg-lime" />
+              <Text className="font-heading-bold text-lime text-[12px] uppercase">
+                {onlinePresence.status === 'available'
+                  ? `${onlinePresence.count} ${onlinePresence.count === 1 ? 'member' : 'members'} online`
+                  : onlinePresence.status === 'loading' ? 'Members online' : 'Online count unavailable'}
+              </Text>
+            </View>
+          ) : null}
+        />
       </FadeInView>
 
       <FadeInView delay={90}>

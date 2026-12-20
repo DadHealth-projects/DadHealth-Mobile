@@ -238,7 +238,7 @@ export default function FitnessScreen({
     >
 
       <FadeInView>
-        <DashboardSectionHeading title="Body" subtitle="Build strength, stay active and fuel your body with the right nutrition." data={data} highlight="body" />
+        <DashboardSectionHeading title="Body" subtitle="Build strength, stay active and fuel your body with the right nutrition." data={data} highlight="body" signedIn={Boolean(user?.id)} />
       </FadeInView>
 
 

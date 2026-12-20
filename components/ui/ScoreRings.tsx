@@ -12,17 +12,15 @@ const RING_ORDER: RingPillar[] = ['mind', 'body', 'bond'];
 
 type ScoreRingsProps = {
   size: number;
-  /** Canonical pillar scores; null draws the track only, never a fake zero arc. */
+  /** A null score still draws its empty track. */
   values: Record<RingPillar, number | null>;
-  scoreModelVersion?: string | null;
-  /** Dims the other rings so one pillar reads as selected. */
   highlight?: RingPillar;
-  /** Centre content (overall score). */
+  scoreModelVersion?: string | null;
   children?: React.ReactNode;
 };
 
-/** Three concentric progress rings drawn with SVG arcs and round caps. Presentation only. */
-function ScoreRings({ size, values, scoreModelVersion, children }: ScoreRingsProps) {
+/** Draw the three pillars in canonical order, with an optional tab emphasis. */
+function ScoreRings({ size, values, scoreModelVersion, highlight, children }: ScoreRingsProps) {
   const stroke = size * 0.065;
   const step = stroke + size * 0.018;
   const centre = size / 2;
@@ -43,6 +41,7 @@ function ScoreRings({ size, values, scoreModelVersion, children }: ScoreRingsPro
                   cy={centre}
                   r={radius}
                   stroke={colour}
+                  strokeOpacity={highlight && highlight !== pillar ? 0.4 : 1}
                   strokeWidth={stroke}
                   fill="none"
                   strokeLinecap="round"

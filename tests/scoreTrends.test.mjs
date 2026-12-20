@@ -99,8 +99,8 @@ test('all score consumers read the canonical pillar fields and share one trend f
     assert.ok(heading.includes(key + '_score: data?.' + key + 'Score ?? null'));
     assert.ok(heading.includes("label: '" + name + "', value: breakdown." + key + ', trend: data?.' + key + 'WeekChange'));
   }
-  assert.ok(heading.includes('<TodayScoreRings layout="hero" highlight={highlight} score={getDashboardScore(raw, true)}'));
-  assert.ok(heading.includes('scoreUnavailable={Boolean(data?.scoreError)}'));
+  assert.ok(heading.includes("<TodayScoreRings layout={signedIn ? 'section' : 'hero'} highlight={highlight} score={getDashboardScore(raw, signedIn)}"));
+  assert.ok(heading.includes('scoreUnavailable={signedIn && (!data || Boolean(data.scoreError))}'));
   assert.ok(bondCard.includes('${formattedTrend.change} pts'));
   assert.match(history, /mind_has_data: boolean;[\s\S]*body_has_data: boolean;[\s\S]*bond_has_data: boolean/);
   assert.match(history, /fetchProInsight<DadScoreHistoryResponse>\('score-history', undefined, userId\)/);

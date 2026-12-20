@@ -1,7 +1,6 @@
 import { confirmNotificationPresentation } from '../lib/pushNotifications';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { ScrollView, Text, View } from 'react-native';
 import { useNavigation, useRoute, useIsFocused, type NavigationProp, type RouteProp } from '@react-navigation/native';
 import type { BottomTabsParamList } from '../navigation/BottomTabNavigator';
 
@@ -16,7 +15,6 @@ import PillarScreen from '../components/PillarScreen';
 import PillarSkeleton from '../components/skeleton/PillarSkeleton';
 import { useAuth } from '../contexts/AuthContext';
 import { useDashboard } from '../hooks/useDashboard';
-import { colors } from '../theme';
 import type { AppStackParamList } from '../navigation/AppNavigator';
 
 export default function BondScreen({
@@ -103,19 +101,9 @@ export default function BondScreen({
     >
       <GlobalErrorToastReporter message={!data ? error : null} />
       <FadeInView>
-        <DashboardSectionHeading title="Bond" subtitle="Built for dads, by dads. Kill the old version of you." data={data} highlight="bond" />
-      </FadeInView>
-
-      <FadeInView delay={90}>
-        <Pressable
-          onPress={onViewBondScore}
-          accessibilityRole="button"
-          accessibilityLabel="View your report"
-          className="self-center flex-row items-center gap-xs min-h-[44px] justify-center active:opacity-70"
-        >
-          <Text className="font-heading-bold text-subtle text-[13px] tracking-[1.5px] uppercase">View your report</Text>
-          <Feather name="chevron-right" size={15} color={colors.textSecondary} />
-        </Pressable>
+        <DashboardSectionHeading title="Bond" subtitle="Built for dads, by dads. Kill the old version of you." data={data} highlight="bond" signedIn={Boolean(user?.id)}
+          onViewReport={() => navigation.navigate('Tabs', { screen: 'Home', params: { openWeeklyReport: 'latest' } })}
+        />
         {data && !data.scoreError && (bondScore == null || bondScore === 0) ? (
           <Text className="font-body text-muted-text text-[14px] leading-[18px] mt-sm">
             Log a Bond activity below to start contributing to your score.
