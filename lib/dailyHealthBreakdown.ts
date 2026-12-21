@@ -11,7 +11,7 @@ export type DailyHealthBreakdown = {
   imported_source: string | null;
   manual_minutes: number;
   workout_minutes: number;
-  effective_minutes: number;
+  effective_minutes: number | null;
   movement_points: number;
   sleep_points: number;
   activity_points: number;
@@ -86,17 +86,20 @@ export function parseDailyHealthBreakdown(
       throw new Error('invalid_health_breakdown');
     }
 
+    const imported = nullableNumeric(row.imported_minutes);
+    const effective = numeric(row.effective_minutes);
     return {
       activity_date: date,
       steps: nullableNumeric(row.steps),
       steps_source: source(row.steps_source),
       sleep_hours: nullableNumeric(row.sleep_hours, 24),
       sleep_source: source(row.sleep_source),
-      imported_minutes: nullableNumeric(row.imported_minutes),
+      imported_minutes: imported,
       imported_source: source(row.imported_source),
       manual_minutes: numeric(row.manual_minutes),
       workout_minutes: numeric(row.workout_minutes),
-      effective_minutes: numeric(row.effective_minutes),
+      // Empty generated days have zero totals. An actual imported reading can be zero.
+      effective_minutes: effective === 0 && imported == null ? null : effective,
       movement_points: numeric(row.movement_points, 2),
       sleep_points: numeric(row.sleep_points, 2),
       activity_points: numeric(row.activity_points, 4),

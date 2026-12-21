@@ -28,7 +28,7 @@ function HealthSnapshotCard({ rows, todayDate, error, onSeeAll }: HealthSnapshot
   const metrics = [
     { key: 'sleep', label: 'Sleep', value: formatSleepDuration(row?.sleep_hours), icon: <Feather name="moon" size={20} color={colors.lime} /> },
     { key: 'steps', label: 'Steps', value: row?.steps == null ? 'Not recorded' : row.steps.toLocaleString(), icon: <MaterialCommunityIcons name="shoe-print" size={20} color={colors.lime} /> },
-    { key: 'exercise', label: 'Exercise', value: row ? `${row.effective_minutes} min` : 'Not recorded', icon: <Feather name="activity" size={20} color={colors.lime} /> },
+    { key: 'exercise', label: 'Exercise', value: row?.effective_minutes == null ? 'Not recorded' : `${row.effective_minutes} min`, icon: <Feather name="activity" size={20} color={colors.lime} /> },
   ];
 
   return (
