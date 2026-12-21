@@ -18,11 +18,11 @@ export function tabBarBottomOffset(insetBottom: number) {
  * Bottom padding a tab's scroll content needs so its last item can scroll clear
  * of the floating bar and the Log button that sits above it.
  */
-export function useTabBarClearance() {
+export function useTabBarClearance(showLog = true) {
   const measuredHeight = useContext(BottomTabBarHeightContext);
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   const labelGrowth = Math.max(0, Math.min(fontScale, TAB_LABEL_MAX_SCALE) - 1) * 14;
-  const minimumHeight = TAB_BAR_HEIGHT + labelGrowth + TAB_BAR_FAB_GAP + TAB_BAR_FAB_SIZE;
+  const minimumHeight = TAB_BAR_HEIGHT + labelGrowth + (showLog ? TAB_BAR_FAB_GAP + TAB_BAR_FAB_SIZE : 0);
   return tabBarBottomOffset(insets.bottom) + Math.max(measuredHeight ?? 0, minimumHeight) + 16;
 }

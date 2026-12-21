@@ -1,3 +1,7 @@
+import GuestBody from '../screens/guest/GuestBody';
+import GuestBond from '../screens/guest/GuestBond';
+import GuestMind from '../screens/guest/GuestMind';
+import { useAuth } from '../contexts/AuthContext';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Modal, View, Text, Pressable } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -43,6 +47,7 @@ const TAB_META: Record<keyof BottomTabsParamList, TabMeta> = {
 const INACTIVE = colors.textSecondary;
 
 function MockupTabBar({ state, navigation, insets }: BottomTabBarProps) {
+  const { user } = useAuth();
   const reportHeight = useContext(BottomTabBarHeightCallbackContext);
   const bottomSpacing = tabBarBottomOffset(insets.bottom);
   const [logSheetOpen, setLogSheetOpen] = useState(false);
@@ -107,6 +112,7 @@ function MockupTabBar({ state, navigation, insets }: BottomTabBarProps) {
   const renderTab = (route: (typeof state.routes)[number], index: number) => {
     const meta = TAB_META[route.name as keyof BottomTabsParamList];
     const focused = state.index === index;
+    const tint = focused ? colors.lime : INACTIVE;
     const onPress = () => {
       const event = navigation.emit({
         type: 'tabPress',
@@ -132,11 +138,7 @@ function MockupTabBar({ state, navigation, insets }: BottomTabBarProps) {
           style={{ borderCurve: 'continuous', borderRadius: 22, overflow: 'hidden' }}
           className={`flex-1 items-center justify-center gap-[3px] rounded-[22px] px-[2px] ${focused ? 'bg-olive-tint' : ''}`}
         >
-          <Feather
-            name={meta.icon}
-            size={22}
-            color={focused ? colors.lime : INACTIVE}
-          />
+          <Feather name={meta.icon} size={22} color={tint} />
           <Text
             numberOfLines={1}
             adjustsFontSizeToFit
@@ -158,27 +160,29 @@ function MockupTabBar({ state, navigation, insets }: BottomTabBarProps) {
       onLayout={({ nativeEvent }) => reportHeight?.(nativeEvent.layout.height)}
       pointerEvents="box-none"
     >
-      <View className="mb-[10px] flex-row items-end justify-end gap-[12px] px-[8px]" pointerEvents="box-none">
-        <Pressable
-          onPress={openLogSheet}
-          accessibilityRole="button"
-          accessibilityLabel="LOG"
-          accessibilityHint="Log a workout, Bond time or Mind activity"
-          className="items-center justify-center rounded-full bg-lime active:opacity-85"
-          style={{
-            width: TAB_BAR_FAB_SIZE,
-            height: TAB_BAR_FAB_SIZE,
-            marginBottom: 4,
-            shadowColor: '#555555',
-            shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.45,
-            shadowRadius: 6,
-            elevation: 8,
-          }}
-        >
-          <Feather name="plus" size={28} color={colors.dark} />
-        </Pressable>
-      </View>
+      {user?.id ? (
+        <View className="mb-[10px] flex-row items-end justify-end gap-[12px] px-[8px]" pointerEvents="box-none">
+          <Pressable
+            onPress={openLogSheet}
+            accessibilityRole="button"
+            accessibilityLabel="LOG"
+            accessibilityHint="Log a workout, Bond time or Mind activity"
+            className="items-center justify-center rounded-full bg-lime active:opacity-85"
+            style={{
+              width: TAB_BAR_FAB_SIZE,
+              height: TAB_BAR_FAB_SIZE,
+              marginBottom: 4,
+              shadowColor: '#555555',
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.45,
+              shadowRadius: 6,
+              elevation: 8,
+            }}
+          >
+            <Feather name="plus" size={28} color={colors.dark} />
+          </Pressable>
+        </View>
+      ) : null}
       <View
         style={{ minHeight: TAB_BAR_HEIGHT, borderCurve: 'continuous', borderRadius: 34 }}
         className="flex-row rounded-[34px] border border-track bg-surface p-[6px]"
@@ -187,7 +191,7 @@ function MockupTabBar({ state, navigation, insets }: BottomTabBarProps) {
       </View>
 
       <Modal
-        visible={logSheetOpen}
+        visible={!!user?.id && logSheetOpen}
         transparent
         animationType="none"
         statusBarTranslucent
@@ -267,6 +271,7 @@ function MockupTabBar({ state, navigation, insets }: BottomTabBarProps) {
 }
 
 export default function BottomTabNavigator() {
+  const { user } = useAuth();
   return (
     <Tab.Navigator
       initialRouteName="Home"
@@ -285,9 +290,9 @@ export default function BottomTabNavigator() {
       tabBar={(props) => <MockupTabBar {...props} />}
     >
       <Tab.Screen name="Home" component={HomeTabScreen} />
-      <Tab.Screen name="Mind" component={MindScreen} />
-      <Tab.Screen name="Fit" component={FitnessScreen} />
-      <Tab.Screen name="Bond" component={BondScreen} />
+      <Tab.Screen name="Mind" component={user?.id ? MindScreen : GuestMind} />
+      <Tab.Screen name="Fit" component={user?.id ? FitnessScreen : GuestBody} />
+      <Tab.Screen name="Bond" component={user?.id ? BondScreen : GuestBond} />
       <Tab.Screen name="Squad" component={CommunityScreen} />
     </Tab.Navigator>
   );
