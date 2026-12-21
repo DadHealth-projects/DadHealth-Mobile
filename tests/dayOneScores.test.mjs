@@ -58,7 +58,7 @@ const texts = (tree) => nodes(tree).filter((n) => n.type === 'Text')
   .filter(Boolean);
 const bars = (tree) => nodes(tree).filter((n) => typeof n.props?.style?.width === 'string').map((n) => n.props.style.width);
 const items = (values, trends = [null, null, null], warning = false) => ['Mind', 'Body', 'Bond'].map((label, i) => ({
-  label, value: values[i], trend: trends[i], showNeutralTrend: true, warning: warning && i === 0,
+  label, value: values[i], trend: trends[i], warning: warning && i === 0,
 }));
 
 test('day one: total and pillar scores, and their bars, show while only trends wait for the baseline', () => {
@@ -107,8 +107,8 @@ test('canonical scores are never value-locked; Pro gating stays on insights, not
   const today = read('screens/DashboardScreen.tsx'), sheet = read('components/dashboard/ScoreDetailSheet.tsx');
   const rings = read('components/dashboard/TodayScoreRings.tsx');
   for (const source of [today, sheet, rings]) assert.doesNotMatch(source, /lockedValues/);
-  assert.match(sheet, /entitlementKnown \? <LockedPreview title="See your score history" onUpgrade=\{onUpgrade\} \/> : null/);
-  assert.match(sheet, /entitlementKnown \? <LockedPreview title="Your monthly report" onUpgrade=\{onUpgrade\} \/> : null/);
+  assert.match(sheet, /entitlementKnown \? <LockedPreview title="See your score history" preview="Compare weekly scores side by side to see when your score rose or dipped." onUpgrade=\{onUpgrade\} \/> : null/);
+  assert.match(sheet, /entitlementKnown \? <LockedPreview title="Your monthly report" preview="Review workouts and journal entries alongside average sleep and mood." onUpgrade=\{onUpgrade\} \/> : null/);
   // Locked insights are signposted with a lock, never by hiding the score.
   const tree = DadScoreCard({ score: 34, baselineBuilding: true, items: items([40, 22, 40]), proTease: 'Your insights', proTeaseLocked: true, onInsightsPress() {} });
   assert.ok(texts(tree).includes('34'));

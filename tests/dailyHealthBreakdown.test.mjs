@@ -87,6 +87,9 @@ test('health breakdown preserves missing and recorded zero', () => {
 
   rows[0].steps = 0;
   rows[0].steps_source = 'manual';
+  rows[0].imported_minutes = 0;
+  rows[0].imported_source = 'apple_health';
+  rows[2].manual_minutes = rows[2].effective_minutes = 15;
 
   const result = parse(rows);
 
@@ -94,6 +97,9 @@ test('health breakdown preserves missing and recorded zero', () => {
   assert.equal(result[0].steps, 0);
   assert.equal(result[1].steps, null);
   assert.equal(result[0].sleep_hours, null);
+  assert.equal(result[0].effective_minutes, 0);
+  assert.equal(result[1].effective_minutes, null);
+  assert.equal(result[2].effective_minutes, 15);
 });
 
 test('health breakdown accepts valid server numeric values', () => {
