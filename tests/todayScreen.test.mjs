@@ -239,8 +239,8 @@ test('Today score card and detail sheet use canonical values for Free and Pro', 
   assert.ok(screen.includes("highlighted: weakest === 'bond'"));
   assert.ok(screen.includes('const trends = [data?.mindWeekChange, data?.bodyWeekChange, data?.bondWeekChange]'));
   assert.ok(scoreCard.includes('formatScoreTrend(item.trend)'));
-  assert.ok(screen.includes('trend: trends[0] ?? null, showNeutralTrend: true'));
-  assert.ok(screen.includes('trend: trends[1] ?? null, showNeutralTrend: true'));
+  assert.ok(screen.includes('trend: trends[0] ?? null'));
+  assert.ok(screen.includes('trend: trends[1] ?? null'));
   assert.ok(screen.includes('trend: trends[2] ?? null'));
   assert.ok(screen.includes('const scoreDetailItems = scoreItems'));
   assert.equal(screen.includes('selectTodayFocus'), false);

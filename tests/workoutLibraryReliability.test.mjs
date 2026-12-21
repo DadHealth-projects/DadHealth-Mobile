@@ -24,11 +24,12 @@ function harness() {
       return [slots[i], (value) => { slots[i] = typeof value === 'function' ? value(slots[i]) : value; }]; },
     useRef(initial) { const i = cursor++; return slots[i] ??= { current: initial }; },
     useCallback(callback, deps) { const i = cursor++; if (!depsEqual(slots[i]?.deps, deps)) slots[i] = { callback, deps }; return slots[i].callback; },
-    useEffect(callback, deps) { const i = cursor++; if (!depsEqual(effects[i]?.deps, deps)) pending.push(() => {
-      effects[i]?.cleanup?.(); effects[i] = { deps, cleanup: callback() };
-    }); },
+    useEffect(callback, deps) { const i = cursor++; if (!depsEqual(effects[i]?.deps, deps)) pending.push({ i, deps, callback }); },
   };
+  let week = '2027-03-22';
   const mocks = {
+    './useContentWeek': { useContentWeek: () => week },
+    '../lib/calendarWeek': { londonWeekStart: () => week },
     react, 'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) } },
     '@react-navigation/native': { useFocusEffect() {} },
     '../contexts/NetworkContext': { useNetworkStatus: () => ({ isOffline: offline }) },
@@ -45,8 +46,10 @@ function harness() {
   vm.runInNewContext(compile(read('hooks/useFitnessLibrary.ts')), { exports, require: (name) => {
     assert.ok(name in mocks, name); return mocks[name];
   } });
-  const h = { replies, result: null, render() { cursor = 0; pending = []; h.result = exports.useFitnessLibrary(owner); pending.forEach((effect) => effect()); return h.result; },
+  const h = { replies, result: null, render() { cursor = 0; pending = []; h.result = exports.useFitnessLibrary(owner); pending.forEach(({ i }) => effects[i]?.cleanup?.());
+    pending.forEach(({ i, deps, callback }) => { effects[i] = { deps, cleanup: callback() }; }); return h.result; },
     async settle() { await tick(); h.render(); },
+    week(value) { week = value; h.render(); },
     owner(value) { owner = value; h.render(); }, offline(value) { offline = value; h.render(); },
     unmount() { effects.forEach((effect) => effect?.cleanup?.()); },
   };
@@ -238,5 +241,21 @@ test('first unresolved or offline assignment never becomes confirmed empty', asy
   assert.equal(h.result.loading, false);
   release({ data: null, error: null }); await h.settle();
   assert.equal(h.result.assignmentKnown, false);
+  h.unmount();
+});
+
+test('offline Monday drops expired workout assignment and reconnect picks up new week', async () => {
+  const h = harness();
+  await h.settle();
+  assert.equal(h.result.weeklyWorkout.id, 'weekly');
+  h.offline(true);
+  h.week('2027-03-29');
+  await h.settle();
+  assert.equal(h.result.weeklyWorkout, null);
+  assert.equal(h.result.assignmentKnown, false);
+  h.replies.assignment.data.workout_id = 'other';
+  h.offline(false);
+  await h.settle();
+  assert.equal(h.result.weeklyWorkout.id, 'other');
   h.unmount();
 });
