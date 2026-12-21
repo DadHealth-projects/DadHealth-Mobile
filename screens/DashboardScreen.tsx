@@ -293,13 +293,12 @@ export function DashboardScreenContent({
       .every((value) => value === 5 || value === 10);
     const trends = [data?.mindWeekChange, data?.bodyWeekChange, data?.bondWeekChange];
     return [
-      { label: 'Mind', value: breakdown.mind, trend: trends[0] ?? null, showNeutralTrend: true, highlighted: weakest === 'mind', warning: allPillarsCritical && weakest === 'mind' },
-      { label: 'Body', value: breakdown.body, trend: trends[1] ?? null, showNeutralTrend: true, highlighted: weakest === 'body', warning: allPillarsCritical && weakest === 'body' },
+      { label: 'Mind', value: breakdown.mind, trend: trends[0] ?? null, highlighted: weakest === 'mind', warning: allPillarsCritical && weakest === 'mind' },
+      { label: 'Body', value: breakdown.body, trend: trends[1] ?? null, highlighted: weakest === 'body', warning: allPillarsCritical && weakest === 'body' },
       {
         label: 'Bond',
         value: breakdown.bond,
         trend: trends[2] ?? null,
-        showNeutralTrend: true,
         highlighted: weakest === 'bond',
         warning: allPillarsCritical && weakest === 'bond',
       },
@@ -314,7 +313,8 @@ export function DashboardScreenContent({
   );
 
   const [permissionEligible, setPermissionEligible] = useState(false);
-const [permissionPresented, setPermissionPresented] = useState(false);
+  const [permissionPresented, setPermissionPresented] = useState(false);
+  const [permissionHandledFor, setPermissionHandledFor] = useState<string | null>(null);
 
 useEffect(() => {
   if (!isFocused || isOffline || permissionEligible) return;
@@ -602,6 +602,32 @@ useEffect(() => {
   });
 }
   }, [buildMyPlanAccess, data?.checkedInToday, entitlement.isPro, entitlement.loading, entitlement.trialActive, navigation, requestMoment, route.key, user.id]);
+
+  // Let the existing permission prompt and native sheets finish first.
+  useEffect(() => {
+    if (!isFocused || activeSection !== 'HOME' || isOffline || pushModalBusy || crisisOpen
+      || requestedCheckIn || openWeeklyReport || openScoreDetail || permissionHandledFor !== user.id
+      || checkedInToday !== true || checkingIn || dashboardError || syncError || data?.entitlementReadFailed !== false
+      || entitlement.loading || entitlement.isPro !== false || entitlement.trialActive !== false
+      || scoreInsightsAccess !== false) return;
+
+    let current = true;
+    const key = 'dadhealth_score_prompt_v1.' + user.id;
+    void AsyncStorage.getItem(key).then(seen => {
+      if (!current || seen !== null) return;
+      const shown = requestMoment({
+        id: 'score', trigger: 'automatic', screen: route.key, feature: 'score_insights',
+        userId: user.id, lockTapped: false, hasCompletedAction: checkedInToday,
+        isPro: entitlement.isPro, trialActive: entitlement.trialActive,
+        loading: entitlement.loading, featureAccess: scoreInsightsAccess,
+      });
+      if (shown) return AsyncStorage.setItem(key, 'shown');
+    }).catch(() => { /* Storage unavailable. The manager still caps this session. */ });
+    return () => { current = false; };
+  }, [isFocused, activeSection, isOffline, pushModalBusy, crisisOpen, requestedCheckIn,
+    openWeeklyReport, openScoreDetail, permissionHandledFor, user.id, checkedInToday, checkingIn,
+    dashboardError, syncError, data?.entitlementReadFailed, entitlement.loading, entitlement.isPro, entitlement.trialActive,
+    scoreInsightsAccess, requestMoment, route.key]);
 
   const openFocus = useCallback(() => {
     if (todayFocus === 'checkin') {
@@ -920,6 +946,7 @@ useEffect(() => {
         eligible={permissionEligible && isFocused && !tourBusy && !checkInModalOpen && !checkInNativePresented
           && !reportOpen && !reportNativePresented && !scoreSheetOpen && !scoreNativePresented
           && !pendingBiometricEnrollment && !requestedCheckIn && !openWeeklyReport}
+        onAlreadyHandled={setPermissionHandledFor}
         onPresentationChange={setPermissionPresented}
       />
       <FirstRunTour

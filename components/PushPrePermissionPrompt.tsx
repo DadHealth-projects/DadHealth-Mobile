@@ -17,7 +17,7 @@ function prePermissionKey(userId: string) {
   return `${PRE_PERMISSION_KEY}.${userId}`;
 }
 
-export default function PushPrePermissionPrompt({ eligible, onPresentationChange }: { eligible: boolean; onPresentationChange: (shown: boolean) => void }) {
+export default function PushPrePermissionPrompt({ eligible, onPresentationChange, onAlreadyHandled }: { eligible: boolean; onAlreadyHandled?: (owner: string) => void; onPresentationChange: (shown: boolean) => void }) {
   const { user, onboardingComplete } = useAuth();
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -33,10 +33,12 @@ export default function PushPrePermissionPrompt({ eligible, onPresentationChange
       return () => { active = false; };
     }
     void SecureStore.getItemAsync(prePermissionKey(user.id)).then((state) => {
-      if (active) setVisible(state == null);
+      if (!active) return;
+      setVisible(state == null);
+      if (state != null) onAlreadyHandled?.(user.id);
     }).catch(() => { if (active) setVisible(false); });
     return () => { active = false; };
-  }, [eligible, onboardingComplete, user?.id]);
+  }, [eligible, onboardingComplete, user?.id, onAlreadyHandled]);
 
   useEffect(() => {
     if (visible) onPresentationChange(true);
