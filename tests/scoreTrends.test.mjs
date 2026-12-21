@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { formatScoreTrend, hasScoreHistory } from '../lib/scoreTrends.js';
-import { getCurrentWeekDayKeys, toLocalDateKey } from '../lib/calendarWeek.js';
+import { londonWeekStart, nextLondonMonday, getCurrentWeekDayKeys, toLocalDateKey } from '../lib/calendarWeek.js';
 
 const root = new URL('../', import.meta.url);
 
@@ -104,4 +104,15 @@ test('all score consumers read the canonical pillar fields and share one trend f
   assert.ok(bondCard.includes('${formattedTrend.change} pts'));
   assert.match(history, /mind_has_data: boolean;[\s\S]*body_has_data: boolean;[\s\S]*bond_has_data: boolean/);
   assert.match(history, /fetchProInsight<DadScoreHistoryResponse>\('score-history', undefined, userId\)/);
+});
+
+test('UK editorial rollover uses the offset after the clock change', () => {
+  for (const [saturday, boundary, monday] of [
+    ['2027-03-27', '2027-03-28T23:00:00Z', '2027-03-29'],
+    ['2027-10-30', '2027-11-01T00:00:00Z', '2027-11-01'],
+  ]) {
+    assert.equal(nextLondonMonday(new Date(saturday)), Date.parse(boundary));
+    assert.notEqual(londonWeekStart(new Date(Date.parse(boundary) - 1)), monday);
+    assert.equal(londonWeekStart(new Date(boundary)), monday);
+  }
 });

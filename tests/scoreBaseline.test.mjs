@@ -45,7 +45,7 @@ test('baseline state shows valid scores from day one and hides only trends', asy
   assert.ok(card.includes('ringSize = Math.round(Math.min(244, Math.max(164, width * 0.54)))'));
   assert.ok(card.includes('compactSize = Math.round(Math.min(156, Math.max(124, width * 0.35)))'));
   assert.match(card, /adjustsFontSizeToFit/);
-  assert.match(card, /!baselineBuilding && !scoreUnavailable && item\.value !== null\s+&& \(item\.trend != null \|\| item\.showNeutralTrend\)/);
+  assert.match(card, /!baselineBuilding && !scoreUnavailable && item\.value !== null\s+&& item\.trend != null/);
   assert.match(card, /!baselineBuilding && !scoreUnavailable && item\.warning/);
   assert.match(card, /if \(!scoreUnavailable\) items\.forEach\(\(item\) => \{ values\[pillarKey\(item\.label\)\] = item\.value; \}\)/);
   assert.match(card, /formatScoreTrend\(item\.trend\)/);
