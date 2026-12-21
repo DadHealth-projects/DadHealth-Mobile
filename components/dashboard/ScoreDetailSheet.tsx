@@ -194,7 +194,7 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVe
                     ) : null}
                   </View>
                 ) : <Text className="font-body text-subtle text-[15px] leading-[21px]">Your score history will appear after you have a week with logged activity.</Text>
-              ) : entitlementKnown ? <LockedPreview title="See your score history" onUpgrade={onUpgrade} /> : null}
+              ) : entitlementKnown ? <LockedPreview title="See your score history" preview="Compare weekly scores side by side to see when your score rose or dipped." onUpgrade={onUpgrade} /> : null}
             </Surface>
 
             <Surface className="gap-md">
@@ -210,7 +210,7 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVe
                     ))}
                   </View>
                 )
-              ) : entitlementKnown ? <LockedPreview title="Your monthly report" onUpgrade={onUpgrade} /> : null}
+              ) : entitlementKnown ? <LockedPreview title="Your monthly report" preview="Review workouts and journal entries alongside average sleep and mood." onUpgrade={onUpgrade} /> : null}
             </Surface>
 
             <Surface className="gap-md">
@@ -274,13 +274,13 @@ function PillarSource({ name, detail }: { name: string; detail: string }) {
   );
 }
 
-function LockedPreview({ title, onUpgrade }: { title: string; onUpgrade: () => void }) {
+function LockedPreview({ title, preview, onUpgrade }: { title: string; preview: string; onUpgrade: () => void }) {
   return (
     <View className="flex-row items-center gap-md">
       <View className="h-[40px] w-[40px] items-center justify-center rounded-full bg-surface-raised">
         <Feather name="lock" size={17} color={colors.textSecondary} />
       </View>
-      <Text className="flex-1 font-body text-subtle text-[15px] leading-[21px]">{title} is included with Dad Health Pro.</Text>
+      <Text className="flex-1 font-body text-subtle text-[15px] leading-[21px]">{preview}</Text>
       <Pressable onPress={onUpgrade} accessibilityRole="button" accessibilityLabel={`Unlock ${title}`} className="min-h-[44px] justify-center px-xs active:opacity-70">
         <Text className="font-heading-bold text-lime text-[13px] tracking-[1.5px] uppercase">Unlock</Text>
       </Pressable>

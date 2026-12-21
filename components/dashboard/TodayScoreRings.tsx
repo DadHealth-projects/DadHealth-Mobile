@@ -15,7 +15,6 @@ export type TodayScoreItem = {
   trend?: number | null;
   highlighted?: boolean;
   warning?: boolean;
-  showNeutralTrend?: boolean;
 };
 
 type TodayScoreRingsProps = {
@@ -81,7 +80,7 @@ function TodayScoreRings({
   const Ring = onInsightsPress ? Pressable : View;
   const trendText = (item: TodayScoreItem) => {
     const showTrend = !baselineBuilding && !scoreUnavailable && item.value !== null
-      && (item.trend != null || item.showNeutralTrend);
+      && item.trend != null;
     if (!showTrend) return null;
     const trend = formatScoreTrend(item.trend);
     return `${trend.arrow}${trend.change == null ? '' : ` ${trend.change} pts`}`;
@@ -282,7 +281,7 @@ function TodayScoreRings({
           const pillar = pillarKey(item.label);
           const trend = formatScoreTrend(item.trend);
           const showTrend = !baselineBuilding && !scoreUnavailable && item.value !== null
-            && (item.trend != null || item.showNeutralTrend);
+            && item.trend != null;
           const showWarning = !baselineBuilding && !scoreUnavailable && item.warning;
           const isWeakest = !scoreUnavailable && item.value !== null && item.highlighted;
           const Tile = onPillarPress ? Pressable : View;
