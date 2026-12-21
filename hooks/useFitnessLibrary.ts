@@ -1,3 +1,5 @@
+import { useContentWeek } from './useContentWeek';
+import { londonWeekStart } from '../lib/calendarWeek';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -96,7 +98,7 @@ async function fetchFitnessLibrary(userId?: string): Promise<FitnessLibrarySnaps
 }
 
 async function loadFitnessLibrary(userId: string | undefined, forceFresh: boolean): Promise<FitnessLibrarySnapshot> {
-  const key = userId ?? 'public';
+  const key = (userId ?? 'public') + ':' + londonWeekStart();
   const activeRequest = fitnessLibraryRequests.get(key);
   if (activeRequest) {
     const activeResult = await activeRequest;
@@ -121,6 +123,8 @@ export function useFitnessLibrary(
   focusRefreshEnabled = enabled,
 ) {
   const { isOffline } = useNetworkStatus();
+  const week = useContentWeek();
+  const retainedWeek = useRef(week);
   const [workouts, setWorkouts] = useState<FitnessWorkout[]>([]);
   const [weeklyWorkout, setWeeklyWorkout] = useState<FitnessWorkout | null>(null);
   const [assignmentKnown, setAssignmentKnown] = useState(false);
@@ -138,6 +142,13 @@ export function useFitnessLibrary(
 
   const load = useCallback(async (forceFresh: boolean) => {
     const requestId = ++latestRequest.current;
+    if (retainedWeek.current !== week) {
+      retainedWeek.current = week;
+      setWeeklyWorkout(null);
+      setAssignmentKnown(false);
+      setAssignmentError(null);
+      hasFocused.current = false;
+    }
     if (retainedOwner.current !== userId) {
       retainedOwner.current = userId;
       setContentOwner(userId);
@@ -184,10 +195,11 @@ export function useFitnessLibrary(
     } finally {
       if (requestId === latestRequest.current && currentOwner.current === userId) setLoading(false);
     }
-  }, [enabled, isOffline, userId]);
+  }, [enabled, isOffline, userId, week]);
 
   const refresh = useCallback(() => load(true), [load]);
   const refreshAutomatically = useCallback((source: 'focus' | 'resume') => {
+    if (retainedWeek.current !== londonWeekStart()) return;
     void automaticRefreshGate(source, () => load(true));
   }, [automaticRefreshGate, load]);
 
