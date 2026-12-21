@@ -8,7 +8,7 @@ type CircleCardProps = {
   leading: React.ReactNode;
   name: string;
   description: string | null;
-  membersCount: number | null;
+  membersCount?: number | null;
   joined: boolean;
   visibility?: 'public' | 'private';
   onOpen: (id: string) => void;
@@ -35,10 +35,12 @@ function CircleCard({ id, leading, name, description, membersCount, joined, visi
         <Feather name="chevron-right" size={20} color={colors.lime} />
       </View>
       {description ? <Text className="font-body text-muted-text" style={{ fontSize: 14, lineHeight: 22 }}>{description}</Text> : null}
-      <View className="flex-row flex-wrap items-center border-t border-track" style={{ paddingTop: 12, gap: 12 }}>
-        <Text className="font-heading-bold text-tertiary-text text-[11px] tracking-[0.5px] uppercase">{membersCount ?? 0} {(membersCount ?? 0) === 1 ? 'dad' : 'dads'}</Text>
-        {joined ? <Text className="font-heading-bold text-lime uppercase" style={{ fontSize: 11, lineHeight: 16 }}>Joined ✓</Text> : null}
-      </View>
+      {membersCount !== undefined && (
+        <View className="flex-row flex-wrap items-center border-t border-track" style={{ paddingTop: 12, gap: 12 }}>
+          <Text className="font-heading-bold text-tertiary-text text-[11px] tracking-[0.5px] uppercase">{membersCount ?? 0} {(membersCount ?? 0) === 1 ? 'dad' : 'dads'}</Text>
+          {joined ? <Text className="font-heading-bold text-lime uppercase" style={{ fontSize: 11, lineHeight: 16 }}>Joined ✓</Text> : null}
+        </View>
+      )}
     </Pressable>
   );
 }

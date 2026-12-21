@@ -32,9 +32,21 @@ const QUICK_FIXES: Array<{ key: QuickFix; icon: keyof typeof Feather.glyphMap; t
 
 const RECORDING_OPTIONS = { ...RecordingPresets.LOW_QUALITY, directory: 'cache' as const };
 
-export default function MindQuickFixes({ rings = false }: { rings?: boolean }) {
+export default function MindQuickFixes({ rings = false, onRequireSignIn }: {
+  rings?: boolean;
+  onRequireSignIn?: () => void;
+}) {
+  const { user } = useAuth();
   const [selected, setSelected] = useState<TimedQuickFix | null>(null);
+  useEffect(() => {
+    setSelected(null);
+  }, [user?.id]);
+
   const openFix = useCallback(async (key: QuickFix) => {
+    if (!user?.id || onRequireSignIn) {
+      onRequireSignIn?.();
+      return;
+    }
     if (key === 'text-mate') {
       const body = encodeURIComponent(TEXT_A_MATE_DRAFT);
       const url = `sms:${Platform.OS === 'ios' ? '&' : '?'}body=${body}`;
@@ -46,7 +58,7 @@ export default function MindQuickFixes({ rings = false }: { rings?: boolean }) {
       return;
     }
     setSelected(key);
-  }, []);
+  }, [user?.id, onRequireSignIn]);
 
   return (
     <View className={rings ? 'gap-sm rounded-[24px] bg-surface p-[20px]' : 'gap-sm'}>
@@ -68,7 +80,7 @@ export default function MindQuickFixes({ rings = false }: { rings?: boolean }) {
           </Pressable>
         ))}
       </View>
-      {selected ? <QuickFixSession rings={rings} key={selected} kind={selected} onClose={() => setSelected(null)} /> : null}
+      {user?.id && !onRequireSignIn && selected ? <QuickFixSession rings={rings} key={selected} kind={selected} onClose={() => setSelected(null)} /> : null}
     </View>
   );
 }
@@ -164,6 +176,7 @@ function QuickFixSession({ kind, onClose, rings = false }: { kind: TimedQuickFix
   }, [deleteRecording, kind, user?.id]);
 
   const start = useCallback(async () => {
+    if (!user?.id) return;
     setError(null);
     setNotice(null);
     setSecondsLeft(kind === 'body-reset' ? 30 : 60);
@@ -202,7 +215,7 @@ function QuickFixSession({ kind, onClose, rings = false }: { kind: TimedQuickFix
       }
     }
     setState('running');
-  }, [deleteRecording, kind, recorder]);
+  }, [deleteRecording, kind, recorder, user?.id]);
 
   const keepDraft = useCallback(async () => {
     const trimmed = draft.trim();
@@ -275,9 +288,9 @@ function QuickFixSession({ kind, onClose, rings = false }: { kind: TimedQuickFix
                   <View className="gap-md">
                     {kind === 'brain-dump' ? (
                       <>
-                        <Text className="font-body text-white text-[14px] leading-[21px]">Keep this draft in your Journal, or discard it.</Text>
+                        <Text className="font-body text-white text-[14px] leading-[21px]">{user ? 'Keep this draft in your Journal, or discard it.' : 'Your draft is private and unsaved.'}</Text>
                         <MultilineTextInput value={draft} onChangeText={setDraft} placeholder="Your draft" placeholderTextColor="rgba(255,255,255,0.6)" textAlignVertical="top" accessibilityLabel="Brain dump draft to keep or discard" className="min-h-[240px] rounded-[20px] border border-track bg-surface p-md font-body text-white text-[15px] leading-[22px]" />
-                        {user ? <Button label="Keep in Journal" loadingLabel="Saving…" loading={saving} disabled={!draft.trim()} onPress={() => void keepDraft()} /> : <Button label="Log in to keep in Journal" onPress={onClose} />}
+                        {user ? <Button label="Keep in Journal" loadingLabel="Saving…" loading={saving} disabled={!draft.trim()} onPress={() => void keepDraft()} /> : <Text className="font-body text-subtle text-[15px]">This draft stays here until you close it. Sign in before writing to save future entries.</Text>}
                         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Discard brain dump" className="min-h-[44px] items-center justify-center"><Text className="font-heading-bold text-muted-text uppercase">Discard</Text></Pressable>
                       </>
                     ) : <Button label="Done" onPress={onClose} />}
