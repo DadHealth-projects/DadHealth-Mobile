@@ -1,3 +1,4 @@
+import GuestCommunity from './guest/GuestCommunity';
 import DashboardSectionHeading from '../components/dashboard/DashboardSectionHeading';
 import { communityRevision, reconcileCommunityVisibility, subscribeCommunityModeration } from '../lib/communityModeration';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -208,6 +209,10 @@ export default function CommunityScreen({
 
   useEffect(() => { void loadCircles(); }, [loadCircles]);
   useEffect(() => { void loadLiveSessions(); }, [loadLiveSessions]);
+
+  if (!hasUser) {
+    return <GuestCommunity loading={circlesLoading} circles={communityCircles} offline={isOffline} error={circleError} retry={() => void loadCircles()} />;
+  }
 
   return (
     <PillarScreen
