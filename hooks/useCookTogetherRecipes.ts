@@ -1,3 +1,4 @@
+import { useContentWeek } from './useContentWeek';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useNetworkStatus } from '../contexts/NetworkContext';
@@ -115,6 +116,7 @@ export async function loadRecipeDetails(recipeId: string): Promise<CookTogetherR
 
 export function useCookTogetherRecipes(userId?: string, weeklyOnly = false) {
   const { isOffline } = useNetworkStatus();
+  const week = useContentWeek();
   const [allRecipes, setAllRecipes] = useState<CookTogetherRecipeSummary[]>([]);
   const [weeklyRecipe, setWeeklyRecipe] = useState<CookTogetherRecipeSummary | null>(null);
   const [pageSize, setPageSize] = useState(RECIPE_PAGE_SIZE);
@@ -205,9 +207,14 @@ export function useCookTogetherRecipes(userId?: string, weeklyOnly = false) {
   }, [isOffline, userId, weeklyOnly, filters]);
 
   useEffect(() => {
+    setWeeklyRecipe(null);
+    setAssignmentKnown(false);
+  }, [userId, week]);
+
+  useEffect(() => {
     void refresh();
     return () => { requestVersion.current += 1; };
-  }, [refresh]);
+  }, [refresh, week]);
 
   const loadMore = useCallback(async () => {
     if (weeklyOnly || isOffline || loading || !hasMore || pageLock.current) return;

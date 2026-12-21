@@ -1,3 +1,4 @@
+import { useContentWeek } from '../../hooks/useContentWeek';
 import ButtonLoadingLine from '../../components/ui/ButtonLoadingLine';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -60,6 +61,7 @@ export default function WeeklyChallengeScreen() {
   const route = useRoute<RouteProp<AppStackParamList, 'WeeklyChallenge'>>();
   const { user } = useAuth();
   const { isOffline, showOfflineAction } = useNetworkStatus();
+  const week = useContentWeek();
   const [challenge, setChallenge] = useState<WeeklyChallenge | null>(null);
   const [participationState, setParticipationState] = useState<ParticipationState>('not_joined');
   const [loading, setLoading] = useState(true);
@@ -90,7 +92,7 @@ export default function WeeklyChallengeScreen() {
       readChallengeSecret(participationKey(user.id, challengeId)).catch(() => null),
     ]);
     if (!isCurrent()) return false;
-    const cachedChallenge = dashboard?.challenge?.id === challengeId ? dashboard.challenge : null;
+    const cachedChallenge = dashboard?.contentWeek === week && dashboard.challenge?.id === challengeId ? dashboard.challenge : null;
     if (cachedChallenge) {
       setChallenge({
         id: cachedChallenge.id,
@@ -109,7 +111,7 @@ export default function WeeklyChallengeScreen() {
       locallyStarted: locallyStarted === 'true',
     }));
     return Boolean(cachedChallenge);
-  }, [route.params.challengeId, user?.id]);
+  }, [route.params.challengeId, user?.id, week]);
 
   const load = useCallback(async (showLoading = true) => {
     const requestId = ++loadRequestIdRef.current;
@@ -132,7 +134,8 @@ export default function WeeklyChallengeScreen() {
     }
 
     if (isOffline) {
-      await loadCachedState(isCurrent);
+      const restored = await loadCachedState(isCurrent);
+      if (isCurrent() && !restored) setChallenge(null);
       if (isCurrent()) setLoading(false);
       return;
     }
