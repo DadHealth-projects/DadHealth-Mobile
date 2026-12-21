@@ -1,3 +1,5 @@
+import { useContentWeek } from './useContentWeek';
+import { londonWeekStart } from '../lib/calendarWeek';
 import { analyticsOccurrence } from '../lib/analyticsOccurrence';
 import { checkInDate, parseCheckInCalendar, type CheckInCalendar } from '../lib/checkInCalendar';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -16,7 +18,7 @@ import {
 import { isRetryableOfflineError, PartialDailyCheckInSaveError, persistDailyCheckIn } from '../lib/offlineSync';
 import { supabase } from '../lib/supabase';
 import { loadNativeSubscriptionStatus, rememberSubscriptionStatus, beginSubscriptionSnapshotRead } from '../lib/nativeSubscriptions';
-import { getCurrentWeekDayKeys, toLocalDateKey } from '../lib/dashboard.utils';
+import { availableScores, getCurrentWeekDayKeys, toLocalDateKey } from '../lib/dashboard.utils';
 import { buildBodyWeekSeries } from '../lib/bodyActivityWeek';
 import { refreshAfterInFlight } from '../lib/refreshAfterInFlight';
 import { subscribeHealthDataChanges } from '../lib/healthDataChanges';
@@ -37,29 +39,31 @@ const DASHBOARD_SCORE_COLUMNS =
 async function fetchDashboardScore(userId: string) {
   const result = await supabase
     .from('dad_score_view')
-    .select(`${DASHBOARD_SCORE_COLUMNS},score_model_version`)
+    .select(`${DASHBOARD_SCORE_COLUMNS},score_model_version,mind_has_data,body_has_data,bond_has_data`)
     .eq('user_id', userId)
     .maybeSingle();
 
-  // Older backend deployments do not expose model metadata.
+  // Older deployments omit availability flags or model metadata.
   // Never retry permission, network or unrelated database errors.
-  const missingModelColumn =
+  const missingScoreColumn =
     (result.error?.code === '42703' ||
       result.error?.code === 'PGRST204') &&
-    result.error.message.includes('score_model_version');
+    /score_model_version|(?:mind|body|bond)_has_data/.test(result.error.message);
 
-  if (!missingModelColumn) return result;
+  if (!missingScoreColumn) {
+    return { ...result, data: result.data ? availableScores(result.data) : null };
+  }
 
   const legacy = await supabase
     .from('dad_score_view')
-    .select(DASHBOARD_SCORE_COLUMNS)
+    .select('*')
     .eq('user_id', userId)
     .maybeSingle();
 
   return {
     ...legacy,
     data: legacy.data
-      ? { ...legacy.data, score_model_version: null }
+      ? { ...legacy.data, score_model_version: legacy.data.score_model_version ?? null }
       : null,
   };
 }
@@ -146,6 +150,7 @@ export type DashboardData = {
   checkedInToday: boolean | null;
   checkInCalendar?: CheckInCalendar | null;
   reminders: Reminder[];
+  contentWeek?: string;
   challenge: {
     id: string;
     title: string;
@@ -186,6 +191,7 @@ export type DashboardData = {
   badges: BadgeItem[];
   /** True when earned badges could not be read; an empty list then means unknown, not none. */
   badgesReadFailed?: boolean;
+  entitlementReadFailed?: boolean;
 };
 
 type DashboardError = { code?: string; message?: string; details?: string; hint?: string };
@@ -321,6 +327,7 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
   const calendarResult = await supabase.rpc('get_scoring_calendar');
   const checkInCalendar = calendarResult.error ? null : parseCheckInCalendar(calendarResult.data);
   const accountDate = checkInDate(checkInCalendar);
+  const contentWeek = londonWeekStart();
   const today = todayKey();
   const currentWeekDayKeys = getCurrentWeekDayKeys();
   const weekStart = currentWeekDayKeys[0];
@@ -530,6 +537,7 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
     },
     data: {
     badgesReadFailed: Boolean(badgesResult.error),
+    entitlementReadFailed: subscriptionStatusResult.failed,
     displayName: profile?.display_name ?? (typeof dashboard?.display_name === 'string' ? dashboard.display_name : null),
     goals: Array.isArray(profile?.goals) ? profile.goals.filter((goal): goal is string => typeof goal === 'string') : [],
     mindScore: nullableScore(scoresResult.data?.mind_score),
@@ -558,6 +566,7 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
     checkInCalendar,
     checkedInToday: moodsResult.error || !accountDate ? null : moodLogs.some((log) => log.date === accountDate),
     reminders,
+    contentWeek,
     challenge: challengeResult.error ? null : challengeResult.data ?? null,
     streak: streakResult.error
       ? null
@@ -795,6 +804,7 @@ export function refreshDashboardIfIdle(userId: string): Promise<void> {
   const current = store.userId === userId ? store.data : null;
   if (
     current
+    && current.contentWeek === londonWeekStart()
     && isDashboardFresh({
       userId,
       day: todayKey(),
@@ -813,6 +823,7 @@ export function refreshDashboardIfIdle(userId: string): Promise<void> {
 
 export function useDashboard(userId: string | undefined) {
   const { isOffline } = useNetworkStatus();
+  const week = useContentWeek();
   const [snapshot, setSnapshot] = useState<StoreState>(store);
   const [checkingIn, setCheckingIn] = useState(false);
   const checkInLock = useRef(false);
@@ -896,7 +907,16 @@ export function useDashboard(userId: string | undefined) {
   }), [isOffline, userId]);
 
   // Never hand a screen another account's cached rows.
-  const snapshotData = snapshot.userId === userId ? snapshot.data : null;
+  const ownedData = snapshot.userId === userId ? snapshot.data : null;
+  const snapshotData = ownedData?.challenge && ownedData.contentWeek !== week
+    ? { ...ownedData, challenge: null } : ownedData;
+  useEffect(() => {
+    if (userId && !isOffline && store.userId === userId && store.data?.contentWeek
+      && store.data.contentWeek < week) {
+      void refreshAfterInFlight(inFlightByUser, userId, owner =>
+        store.data?.contentWeek === week ? Promise.resolve() : loadDashboard(owner));
+    }
+  }, [userId, isOffline, week]);
   const data = isOffline && snapshotData
     ? { ...snapshotData, freezeUsedThisWeek: null, freezesRemaining: null }
     : snapshotData;

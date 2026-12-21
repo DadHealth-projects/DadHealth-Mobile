@@ -20,6 +20,23 @@ export type MoodLog = {
   mood_value: number;
 };
 
+/** Legacy views omit participation flags. Only explicit absence hides a recorded value. */
+export function availableScores<T extends Record<string, unknown>>(row: T) {
+  const empty = row.mind_has_data === false && row.body_has_data === false && row.bond_has_data === false;
+  return {
+    ...row,
+    mind_score: row.mind_has_data === false ? null : row.mind_score,
+    body_score: row.body_has_data === false ? null : row.body_score,
+    bond_score: row.bond_has_data === false ? null : row.bond_score,
+    total_score: empty ? null : row.total_score,
+    weakest_pillar: empty ||
+      (row.weakest_pillar === 'mind' && row.mind_has_data === false) ||
+      (row.weakest_pillar === 'body' && row.body_has_data === false) ||
+      (row.weakest_pillar === 'bond' && row.bond_has_data === false)
+      ? null : row.weakest_pillar,
+  };
+}
+
 export function getDashboardScore(
   dashboard: DashboardScoreSource | null | undefined,
   hasUser: boolean,
