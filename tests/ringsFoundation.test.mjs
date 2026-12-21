@@ -88,7 +88,7 @@ const TodayScoreRings = load('components/dashboard/TodayScoreRings.tsx', {
   '../../lib/analytics': { trackEvent() {} }, '../../theme': theme,
 }).default;
 const items = (values, trends = [null, null, null], warning = false) => ['Mind', 'Body', 'Bond'].map((label, i) => ({
-  label, value: values[i], trend: trends[i], showNeutralTrend: true, warning: warning && i === 0,
+  label, value: values[i], trend: trends[i], warning: warning && i === 0,
 }));
 const warned = (tree) => nodes(tree).some((n) => n.props?.style?.backgroundColor === 'rgba(184, 74, 66, 0.2)');
 
@@ -106,7 +106,9 @@ test('after the baseline, point trends and the warning return', () => {
   const tree = TodayScoreRings({ score: 34, baselineBuilding: false, missingScore: '—', items: items([40, 22, 40], [3, -2, null], true) });
   const shown = texts(tree);
   assert.ok(!shown.includes('Building first 7 day trend'));
-  assert.ok(shown.includes('↑ 3 pts')); assert.ok(shown.includes('↓ 2 pts')); assert.ok(shown.includes('→'));
+  assert.ok(shown.includes('↑ 3 pts')); assert.ok(shown.includes('↓ 2 pts')); assert.ok(!shown.includes('→'));
+  const steady = TodayScoreRings({ score: 34, items: items([40, 22, 40], [0, null, null]) });
+  assert.ok(texts(steady).includes('→ 0 pts'));
   assert.ok(warned(tree));
 });
 
@@ -251,6 +253,27 @@ test('scroll clearance grows with a wrapped tab notice and includes device safe 
   assert.ok(layout.useTabBarClearance() > initial);
   height = 20;
   assert.ok(layout.useTabBarClearance() >= 34 + 68 + 14 + 56 + 16, 'initial native bar estimate cannot hide the Log button');
+});
+
+test('score participation hides only absent values and preserves legacy and recorded zeros', () => {
+  const { availableScores } = load('lib/dashboard.utils.ts', { './calendarWeek': {} });
+  const row = { total_score: 0, mind_score: 0, body_score: 0, bond_score: 0, weakest_pillar: 'mind' };
+  assert.equal(availableScores(row).total_score, 0);
+  const empty = { ...row, mind_has_data: false, body_has_data: false, bond_has_data: false };
+  assert.equal(availableScores(empty).total_score, null);
+  assert.equal(availableScores(empty).weakest_pillar, null);
+  assert.equal(availableScores({
+    ...empty, body_has_data: true
+  }).weakest_pillar, null);
+
+  assert.equal(availableScores({
+    ...empty, body_has_data: true, weakest_pillar: 'body'
+  }).weakest_pillar, 'body');
+
+  assert.equal(availableScores(row).weakest_pillar, 'mind');
+
+  const partial = availableScores({ ...empty, body_has_data: true });
+  assert.deepEqual([partial.total_score, partial.mind_score, partial.body_score, partial.bond_score], [0, null, 0, null]);
 });
 
 function sectionHarness() {

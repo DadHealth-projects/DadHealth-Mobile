@@ -169,7 +169,7 @@ test('Moment 6 uses canonical positive score-point movement and labels it in poi
   assert.ok(details.includes(': PRO_MOMENTS.score.cta'));
   assert.ok(details.includes('onPress={onUpgrade}'));
   assert.ok(details.includes('history = useDadScoreHistory(isPro ? sheetUserId : undefined)'));
-  assert.ok(details.includes('<LockedPreview title="Your monthly report" onUpgrade={onUpgrade} />'));
+  assert.ok(details.includes('<LockedPreview title="Your monthly report" preview="Review workouts and journal entries alongside average sleep and mood." onUpgrade={onUpgrade} />'));
   assert.equal(moments.includes('score by ${rounded}% this week.'), false);
 });
 
