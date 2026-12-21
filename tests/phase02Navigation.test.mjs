@@ -35,7 +35,7 @@ function providerHarness(handoff = loadOnboardingHandoff()) {
  const mocks={react,'@react-navigation/native':{StackActions:{push:(name,params)=>({name,params})}},'../components/ProPromptModal':{default:'Prompt'},'../lib/proMoments':{PRO_MOMENTS:{weeklyReport:{body:'Weekly report'}}},'../lib/upgradeMomentManager':{createUpgradeMomentSession},'../lib/analytics':{trackEvent:(...a)=>h.events.push(a)},'./AuthContext':{useAuth:()=>({user:h.owner?{id:h.owner}:null})},'../lib/onboardingHandoff':handoff};
   const query={select:()=>query,eq:()=>query,order:()=>query,limit:()=>query,maybeSingle:async()=>({data:{date:'2026-01-01'}})};
   mocks['../lib/supabase']={supabase:{from:()=>query,rpc:async()=>({data:{timezone:'UTC'}})}};
-  mocks['../lib/checkInCalendar']={parseCheckInCalendar:data=>data,checkInDate:()=> '2026-01-04'};
+  mocks['../lib/checkInCalendar']={parseCheckInCalendar:data=>data,checkInDate:()=> h.today ?? '2026-01-04'};
   mocks['react-native']={AppState:{addEventListener:()=>({remove(){}})}};
   h.settle=async()=>{await new Promise(resolve=>setImmediate(resolve));h.render();};
  const exports={};vm.runInNewContext(compile(read('contexts/UpgradeMomentContext.tsx')),{exports,require:n=>{assert.ok(n in mocks,n);return mocks[n];}});
@@ -198,4 +198,56 @@ test('Dad Days permits three free searches and gates the fourth attempt',()=>{
  assert.equal(vm.runInNewContext(formula+'; limitReached',{allowanceVisible:false,dadDaysAccess:false,FREE_LIMIT:3,searchesUsed:3,accessReady:true,isPro:false}),false);
  assert.doesNotMatch(source, /<ProUpgradeSection/);
  assert.match(source, /if \(limitReached\) \{\s*requestMoment\(\{ id: 'dadDaysCounter'/);
+});
+
+test('automatic score offer starts on account day three and stays capped after dismissal', async () => {
+  const h = providerHarness();
+  const score = { ...request, id: 'score', feature: 'score_insights', trigger: 'automatic', lockTapped: false };
+  h.today = '2026-01-02';
+  await h.settle();
+  assert.equal(h.request(score), false);
+  h.today = '2026-01-03';
+  assert.equal(h.request(score), true);
+  h.render();
+  assert.equal(h.events.some(([name]) => name === 'lock_tapped'), false);
+  h.modal.props.onDismiss();
+  h.render();
+  h.modal.props.onDismissed();
+  assert.equal(h.request(score), false);
+  assert.equal(h.request({ ...score, trigger: 'explicit' }), true);
+  h.unmount();
+});
+
+test('Today records only accepted automatic offers and isolates receipts by account', async () => {
+  const source = read('screens/DashboardScreen.tsx');
+  const trigger = source.indexOf("trigger: 'automatic'");
+  assert.ok(trigger >= 0);
+  const start = source.lastIndexOf('useEffect(() => {', trigger);
+  const end = source.indexOf('}, [', trigger);
+  assert.ok(start >= 0 && end > trigger);
+  const seen = new Map(), requests = [];
+  const context = {
+    isFocused: true, activeSection: 'HOME', isOffline: false, pushModalBusy: false,
+    crisisOpen: false, requestedCheckIn: false, openWeeklyReport: false, openScoreDetail: false,
+    checkedInToday: true, checkingIn: false, dashboardError: null, syncError: null,
+    data: { entitlementReadFailed: false }, entitlement: { loading: false, isPro: false, trialActive: false },
+    scoreInsightsAccess: false, route: { key: 'today' },
+    AsyncStorage: { getItem: async key => seen.get(key) ?? null, setItem: async (key, value) => seen.set(key, value) },
+    useEffect: effect => effect(), requestMoment: request => { requests.push(request); return requests.length > 1; },
+  };
+  const show = async owner => {
+    vm.runInNewContext(source.slice(start, end) + '})', { ...context, user: { id: owner }, permissionHandledFor: owner });
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  context.data.entitlementReadFailed = true;
+  await show('a');
+  assert.equal(requests.length, 0);
+  context.data.entitlementReadFailed = false;
+  await show('a');
+  assert.equal(seen.size, 0);
+  await show('a');
+  await show('a');
+  await show('b');
+  assert.deepEqual(requests.map(item => item.userId), ['a', 'a', 'b']);
+  assert.equal(seen.size, 2);
 });

@@ -151,7 +151,11 @@ test('Mind entry stays static and usable for verified, checking, failed and offl
 });
 test('dashboard unknown plan entry opens verification sheet instead of an upgrade',()=>{
  const source=read('screens/DashboardScreen.tsx');
- const handler=source.slice(source.indexOf('  const openCheckInPlan ='),source.indexOf('  const openFocus ='));
+ const start = source.indexOf('  const openCheckInPlan =');
+ assert.ok(start >= 0, 'missing plan handler');
+ const end = source.indexOf(']);', start);
+ assert.ok(end > start, 'missing end of plan callback');
+ const handler = source.slice(start, end + 3);
  const js=ts.transpileModule(handler+'\nglobalThis.open=openCheckInPlan;',{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
  for(const buildMyPlanAccess of [null,true,false]){
   const calls=[];const ctx={useCallback:fn=>fn,buildMyPlanAccess,requestMoment:()=>calls.push('upgrade'),route:{key:'today'},user:{id:'a'},
