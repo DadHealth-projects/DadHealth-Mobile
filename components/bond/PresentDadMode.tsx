@@ -1,3 +1,4 @@
+import PillarSkeleton from '../skeleton/PillarSkeleton';
 import PillButton from '../ui/PillButton';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
@@ -258,7 +259,7 @@ export default function PresentDadMode({ rings = false, userId, onScoreRefresh, 
               </Pressable>
             </View>
 
-            {phase === 'loading' ? <View className="flex-1 items-center justify-center"><Text className="font-body text-muted-text">Loading session…</Text></View> : null}
+            {phase === 'loading' ? <View className="flex-1 justify-center"><PillarSkeleton cards={1} /></View> : null}
 
             {phase === 'error' ? (
               <View className="flex-1 justify-center gap-md">
