@@ -91,3 +91,8 @@ export function writeOwnerSecret(owner: string, key: string, value: string, isCu
     if (isCurrent()) await SecureStore.setItemAsync(key, value);
   });
 }
+
+// Queue behind any last choice write. Other secrets and the account remain active.
+export function clearOnboardingDraft(owner: string) {
+  return serializeOwnerStorage(() => SecureStore.deleteItemAsync(`dadhealth.setup.${owner}`));
+}
