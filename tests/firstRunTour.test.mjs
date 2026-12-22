@@ -50,10 +50,32 @@ test('Today shows the tour before any other prompt and ends on the first check-i
   assert.match(screen, /const \[tourVisible, setTourVisible\] = useState\(\(\) => firstRunTourPending\(user\.id\)\);/);
   assert.match(screen, /const tourBusy = tourVisible \|\| tourNativePresented;/);
   assert.match(screen, /!tourBusy && !checkInModalOpen && !requestedCheckIn && !scoreSheetOpen/, 'automatic check-in waits for the tour');
-  assert.match(screen, /const pushModalBusy = tourBusy \|\| checkInModalOpen/, 'push permission and other sheets wait too');
-  assert.match(screen, /eligible=\{permissionEligible && isFocused && !tourBusy && !checkInModalOpen/);
-  assert.match(screen, /if \(tourBusy \|\| !startCheckInAfterTour\.current\) return;\s*startCheckInAfterTour\.current = false;\s*if \(checkedInToday === false\) openDailyCheckIn\(\);/,
-    'the check-in opens only after the tour sheet has fully gone');
+  assert.match(screen, /eligible=\{permissionPresented \|\| \(permissionEligible && !manualModalBlocked/);
+  assert.match(screen, /const manualModalBlocked = pushModalBusy/);
+  assert.match(screen, /visible=\{tourVisible && !biometricPresented\}/);
+  const gate = screen.indexOf('const dashboardModalBusy =');
+  const gateEnd = screen.indexOf(';', screen.indexOf('const pushModalBusy =', gate));
+  const begin = screen.indexOf('if (!startCheckInAfterTour.current');
+  const end = screen.indexOf('}, [pushModalBusy', begin);
+  assert.ok(gate >= 0 && gateEnd > gate && begin > gateEnd && end > begin);
+  const run = state => vm.runInNewContext('(function(){' + screen.slice(gate, gateEnd + 1) + screen.slice(begin, end) + '})()', state);
+  let opened = 0;
+  const state = { startCheckInAfterTour: { current: true }, isFocused: true, loading: false,
+    checkedInToday: false, openDailyCheckIn: () => opened++ };
+  const blockers = ['tourBusy','checkInModalOpen','checkInNativePresented','reportOpen','reportNativePresented',
+    'scoreSheetOpen','scoreNativePresented','permissionPresented','pendingBiometricEnrollment','crisisOpen',
+    'openWeeklyReport','openScoreDetail','requestedCheckIn'];
+  for (const key of blockers) state[key] = false;
+  for (const key of blockers) {
+    state[key] = true;
+    run(state);
+    assert.equal(opened, 0, key);
+    assert.equal(state.startCheckInAfterTour.current, true, key);
+    state[key] = false;
+  }
+  run(state); run(state);
+  assert.equal(opened, 1);
+  assert.equal(state.startCheckInAfterTour.current, false);
   assert.match(screen, /onDismiss=\{\(\) => setTourNativePresented\(false\)\}/);
   assert.match(screen, /finishFirstRunTour\(user\.id\);\s*startCheckInAfterTour\.current = startCheckIn;\s*setTourVisible\(false\);/);
 });

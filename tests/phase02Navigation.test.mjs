@@ -51,9 +51,17 @@ test('account change cancels old callbacks and resets only that account session'
 });
 test('unmounted prompt cannot navigate from a late dismissal',async()=>{const h=providerHarness();await h.settle();assert.equal(h.request(request),true);h.render();h.modal.props.onUpgrade();h.render();const finish=h.modal.props.onDismissed;h.unmount();finish();assert.equal(h.actions.length,0);});
 function navigationHarness(handoff = loadOnboardingHandoff()) {
- const h={handoff,events:[],actions:[],state:{key:'stack-a',index:0,routes:[{key:'origin',name:'Tabs'}]},listeners:new Set(),auth:new Set()};
+ const h={handoff,events:[],actions:[],state:{key:'stack-a',index:0,routes:[{key:'origin',name:'Tabs'}]},listeners:new Set(),auth:new Set(),timers:new Map()};
  const nav={getParent:()=>undefined,getState:()=>h.state,addListener:(_,fn)=>{h.listeners.add(fn);return()=>h.listeners.delete(fn);},dispatch:a=>h.actions.push(a)};
- const exports={};vm.runInNewContext(compile(read('lib/proNavigation.ts')),{exports,require:n=>{
+ let timerId = 0;
+ const exports={};vm.runInNewContext(compile(read('lib/proNavigation.ts')),{
+  exports,
+  setTimeout: (fn, delay) => {
+    h.timers.set(++timerId, {fn, delay});
+    return timerId;
+  },
+  clearTimeout: id => h.timers.delete(id),
+  require:n=>{
   if(n==='@react-navigation/native')return {StackActions:{push:(name,params)=>({name,params})}};
   if(n==='./onboardingHandoff')return handoff;
   if(n==='./supabase')return {supabase:{auth:{onAuthStateChange:fn=>{h.auth.add(fn);return {data:{subscription:{unsubscribe:()=>h.auth.delete(fn)}}};}}}};
@@ -76,6 +84,23 @@ test('Pro navigation is blocked during onboarding for that owner only',()=>{
  assert.equal(h.open('a'),false);assert.equal(h.actions.length,0);
  handoff.setupOwner('a',true);assert.notEqual(h.open('a'),false);assert.equal(h.actions.length,1);
 });
+test('explicit Pro navigation works after onboarding while initial check-in is pending', () => {
+  const handoff = loadOnboardingHandoff();
+  handoff.setupOwner('a', false);
+  handoff.beginInitialCheckIn('a');
+  handoff.setupOwner('a', true);
+
+  const h = navigationHarness(handoff);
+
+  assert.equal(handoff.initialCheckInPending('a'), true);
+  assert.equal(h.open('a'), true);
+  assert.equal(h.actions.length, 1);
+  h.showPro();
+
+  assert.equal(handoff.initialCheckInPending('a'), true);
+  assert.equal(handoff.setupBlocksUpgrade('a'), true);
+});
+
 test('unrelated state events cannot release pending Pro navigation; Back allows another entry',()=>{
  const h=navigationHarness();h.open();h.emit();h.emit();h.open();
  assert.equal(h.actions.length,1);assert.equal(h.listeners.size,1);assert.equal(h.auth.size,1);
@@ -85,6 +110,30 @@ test('unrelated state events cannot release pending Pro navigation; Back allows 
  h.state={...h.state,index:0,routes:[h.state.routes[0]]};h.emit();h.open();assert.equal(h.actions.length,2);h.showPro();
  assert.equal(h.listeners.size,0);assert.equal(h.auth.size,0);
 });
+test('unobserved Pro navigation expires and allows a deliberate retry', () => {
+  const h = navigationHarness();
+
+  assert.equal(h.open(), true);
+  assert.equal(h.open(), false);
+  assert.equal(h.actions.length, 1);
+  assert.equal(h.timers.size, 1);
+
+  for (const [id, timer] of [...h.timers]) {
+    h.timers.delete(id);
+    timer.fn();
+  }
+
+  assert.equal(h.listeners.size, 0);
+  assert.equal(h.auth.size, 0);
+  assert.equal(h.open(), true);
+  assert.equal(h.actions.length, 2);
+
+  h.showPro();
+  assert.equal(h.timers.size, 0);
+  assert.equal(h.listeners.size, 0);
+  assert.equal(h.auth.size, 0);
+});
+
 test('navigator reset releases pending lock and removes listeners',()=>{
  for(const change of [{key:'stack-b'},{routes:[{key:'replacement',name:'Tabs'}]}]) {
   const h=navigationHarness();h.open();h.state={...h.state,...change};h.emit();assert.equal(h.listeners.size,0);assert.equal(h.auth.size,0);h.open();assert.equal(h.actions.length,2);h.showPro();
