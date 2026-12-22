@@ -53,6 +53,7 @@ function harness() {
   const q={select:()=>q,eq:()=>q,maybeSingle:()=>new Promise(resolve=>h.requests.push(resolve))};return q;
  }};
  const mod=load('contexts/AuthContext.tsx',{react,
+  '../lib/accountPrivacyCleanup':{clearOnboardingDraft:async owner=>(h.cleared??=[]).push(owner)},
   'react-native': {
     Alert: { alert() {} },
     AppState: {
@@ -74,7 +75,7 @@ function harness() {
   },
   '../lib/supabase':{supabase},'../lib/biometric':{},
  '../lib/analytics':{analyticsLifecycle:()=>()=>{}},
- '../lib/onboardingHandoff':load('lib/onboardingHandoff.ts',{}),
+ '../lib/onboardingHandoff':h.handoff=load('lib/onboardingHandoff.ts',{}),
  '../components/settings/AccountPrivacySheet':{AccountPrivacyRecovery:()=>null},
  '../lib/onboarding':load('lib/onboarding.ts',{}),'../lib/offlineSync':{pauseAndClearOfflineUser:async()=>{}},'../lib/healthSyncCore':{invalidateHealthSyncs(){}}});
  h.render=()=>{h.index=0;h.dirty=false;h.value=mod.AuthProvider({children:null}).value;h.effects.splice(0).forEach(f=>f());};
@@ -89,6 +90,46 @@ function harness() {
   h.signIn=id=>{h.auth('SIGNED_IN',id?{user:{id}}:null);h.render();};h.render();return h;
 }
 const complete={data:{goals:['health'],custody_pattern:'daily'},error:null};
+
+test('verified save starts the tour immediately despite a stalled refresh, and its stale result cannot undo completion',async()=>{
+ const h=harness();h.signIn('a');
+ (await h.nextRequest())({data:null,error:null});await h.flush();
+ const saved={user_id:'a',goals:['goal'],custody_pattern:'daily',kids_ages:['toddler_0_4'],onboarding_complete:true};
+ const refresh=h.value.refreshOnboarding();
+ const resolveOld=await h.nextRequest();await h.flush();
+ assert.equal(h.value.onboardingLoading,true);
+ const reads=h.availabilityCalls;
+ const accept=h.value.acceptSavedOnboarding;
+ assert.equal(accept(saved),true);
+ await h.flush();
+ assert.equal(h.value.onboardingComplete,true);
+ assert.equal(h.value.onboardingLoading,false);
+ assert.equal(h.handoff.firstRunTourPending('a'),true);
+ assert.equal(h.handoff.initialCheckInPending('a'),true);
+ assert.equal(h.availabilityCalls,reads);
+ assert.equal(h.requests.length,0);
+ resolveOld({data:{goals:[],custody_pattern:null},error:null});await refresh;await h.flush();
+ assert.equal(h.value.onboardingComplete,true);
+ assert.deepEqual(h.cleared,['a']);
+ h.handoff.finishInitialCheckIn('a');
+ assert.equal(accept(saved),true);assert.equal(h.value.acceptSavedOnboarding(saved),true);
+ assert.equal(h.handoff.initialCheckInPending('a'),false);
+});
+
+test('incomplete, foreign and stale profile receipts cannot complete setup for another account',async()=>{
+ const h=harness();h.signIn('a');(await h.nextRequest())({data:null,error:null});await h.flush();
+ const accept=h.value.acceptSavedOnboarding;
+ const saved={user_id:'a',goals:['goal'],custody_pattern:'daily',onboarding_complete:true};
+ for(const change of [{user_id:'other'},{goals:[]},{custody_pattern:null},{onboarding_complete:false}]) {
+   assert.equal(accept({...saved,...change}),false);
+ }
+ assert.equal(h.handoff.firstRunTourPending('a'),false);
+ h.signIn('b');
+ assert.equal(accept(saved),false);
+ (await h.nextRequest())({data:null,error:null});await h.flush();
+ assert.equal(h.value.onboardingComplete,false);
+ assert.equal(h.handoff.firstRunTourPending('b'),false);
+});
 
 test('deletion-hidden profile never becomes fresh onboarding; unknown barrier fails closed',async()=>{
  for(const availability of [{data:false,error:null},{data:null,error:{code:'network'}}]) {
@@ -164,4 +205,71 @@ test('Apple Health initial sync waits for idle and cleanup cancels it; foregroun
  },{requestIdleCallback:f=>{idle=f;return 7;},cancelIdleCallback:id=>cancelled=id});
  mod.default();const cleanup=effect();assert.equal(syncs,0);idle();assert.equal(syncs,1);
  foreground('active');assert.equal(syncs,2);assert.equal(options.length,2);assert.ok(options.every(o=>o?.force===true&&o.days===undefined));cleanup();assert.equal(cancelled,7);assert.equal(removed,true);
+});
+
+test('foreground confirmation before the write response hands off exactly once',async()=>{
+ const h=harness();h.signIn('a');
+ (await h.nextRequest())({data:null,error:null});await h.flush();
+ const accept=h.value.acceptSavedOnboarding;
+ const saved={user_id:'a',goals:['goal'],custody_pattern:'daily',onboarding_complete:true};
+ const refresh=h.value.refreshOnboarding();
+ (await h.nextRequest())({data:saved,error:null});await refresh;await h.flush();
+ assert.equal(h.handoff.firstRunTourPending('a'),true);
+ assert.equal(h.handoff.initialCheckInPending('a'),true);
+ h.handoff.finishFirstRunTour('a');h.handoff.finishInitialCheckIn('a');
+ assert.equal(accept(saved),true);await h.flush();
+ assert.equal(h.handoff.firstRunTourPending('a'),false);
+ assert.equal(h.handoff.initialCheckInPending('a'),false);
+});
+
+test('locked iOS session resumes on foreground without clearing credentials',async()=>{
+ const listeners=new Set();
+ const AppState={currentState:'background',addEventListener(_,fn){
+  listeners.add(fn);return {remove:()=>listeners.delete(fn)};
+ }};
+ const values=new Map([['session.__active_v2','a'],['session.v2.a.__count','1'],['session.v2.a.0','saved']]);
+ const reads=[];
+ const {SecureStoreAdapter}=load('lib/secureStore.ts',{
+  'react-native':{Platform:{OS:'ios'},AppState},
+  'expo-secure-store':{WHEN_UNLOCKED_THIS_DEVICE_ONLY:1,getItemAsync:async(key,options)=>{
+   assert.equal(options.keychainAccessible,1);
+   reads.push(key);
+   if(AppState.currentState!=='active')throw Error('User interaction is not allowed.');
+   return values.get(key)??null;
+  }},
+ });
+ const pending=SecureStoreAdapter.getItem('session');
+ await new Promise(r=>setImmediate(r));
+ assert.equal(listeners.size,1);
+ listeners.forEach(fn=>fn('inactive'));
+ assert.equal(reads.length,1);
+ AppState.currentState='active';listeners.forEach(fn=>fn('active'));
+ assert.equal(await pending,'saved');
+ assert.equal(listeners.size,0);
+ assert.equal(reads.filter(k=>k==='session.__active_v2').length,2);
+});
+
+test('unrelated and persistent Keychain errors remain visible without retry loops',async()=>{
+ for(const [message,count] of [['Invalid key',1],['User interaction is not allowed.',2]]){
+  let calls=0;
+  const {SecureStoreAdapter}=load('lib/secureStore.ts',{
+   'react-native':{Platform:{OS:'ios'},AppState:{currentState:'active'}},
+   'expo-secure-store':{getItemAsync:async()=>{calls++;throw Error(message);}},
+  });
+  await assert.rejects(SecureStoreAdapter.getItem('session'),{message});
+  assert.equal(calls,count);
+ }
+});
+
+test('foreground refresh start and stop handle asynchronous lifecycle failures',async()=>{
+ let change;
+ const calls=[];
+ const fail=async action=>{calls.push(action);throw Error('native failure');};
+ load('lib/supabase.ts',{
+  'react-native-url-polyfill/auto':{},'react-native':{AppState:{addEventListener:(_,fn)=>change=fn}},
+  '@supabase/supabase-js':{createClient:()=>({auth:{startAutoRefresh:()=>fail('start'),stopAutoRefresh:()=>fail('stop')}})},
+  './secureStore':{SecureStoreAdapter:{}},'./analyticsOccurrence':{},
+ },{process:{env:{EXPO_PUBLIC_SUPABASE_URL:'https://example.invalid',EXPO_PUBLIC_SUPABASE_ANON_KEY:'test-only'}}});
+ await change('background');await change('active');
+ assert.deepEqual(calls,['stop','start']);
 });
