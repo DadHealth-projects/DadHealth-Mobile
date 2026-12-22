@@ -255,6 +255,7 @@ test('cached data renders before background refresh and dashboard requests stay 
 });
 
 test('network-backed feature loaders stop waiting immediately in airplane mode', async () => {
+  assert.doesNotMatch(await source('screens/HomeScreen.tsx'), /usePublicHome|supabase|fetch\(/);
   const paths = [
     'hooks/useFitnessSummary.ts',
     'hooks/useFitnessLibrary.ts',

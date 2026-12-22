@@ -42,15 +42,9 @@ test('font-loading errors show a branded retry action that retries font loading'
   assert.match(app, /<Pressable\s+onPress=\{onRetry\}[\s\S]*?>[\s\S]*?Try again/);
 });
 
-test('public Home renders fallback content immediately and reserves its skeleton for manual refresh', async () => {
-  const [home, hook] = await Promise.all([
-    source('screens/HomeScreen.tsx'),
-    source('hooks/usePublicHome.ts'),
-  ]);
-
-  assert.match(home, /refreshing \? \([\s\S]*?<PublicHomeSkeleton \/>/);
-  assert.doesNotMatch(home, /if \(loading\)/);
-  assert.match(hook, /useState\(false\)/);
-  assert.match(hook, /void load\(false\)/);
-  assert.match(hook, /const refresh = useCallback\(\(\) => load\(true\)/);
+test('guest Today works immediately without fetching counts or showing a skeleton', async () => {
+  const home = await source('screens/HomeScreen.tsx');
+  assert.match(home, /Start free/);
+  assert.match(home, /GuestSupport/);
+  assert.doesNotMatch(home, /usePublicHome|Skeleton|RefreshControl|supabase|TodayScoreRings/);
 });
