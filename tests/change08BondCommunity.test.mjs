@@ -112,7 +112,7 @@ test('Community uses Admin-managed descriptions and the approved subtitle', asyn
   // The member count copy moved into the card ("dad"/"dads", asserted next); the screen passes the count.
   assert.match(mobile, /membersCount=\{circle\.members_count\}/);
   assert.match(card, /\(membersCount \?\? 0\) === 1 \? 'dad' : 'dads'/);
-  assert.match(home, /data\.dadsCount === 1 \? 'dad' : 'dads'/);
+  assert.doesNotMatch(home, /dadsCount|members_count|already improving/);
   assert.match(migration, /add column if not exists description text/);
   assert.match(official, /Every Kind of Dad/);
   for (const source of [mobile, card, official]) assert.doesNotMatch(source, /Teen Dad Club/i);

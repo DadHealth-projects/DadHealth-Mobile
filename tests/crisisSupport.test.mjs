@@ -74,7 +74,9 @@ test('returning from cancelled composer claims no delivery and keeps sheet open'
 });
 test('logged-out tabs expose Mind and support sheet is not session gated', () => {
   assert.match(read('contexts/RootNavigator.tsx'), /!session \?[^]*?initialRouteName="Tabs"/);
-  assert.match(read('navigation/BottomTabNavigator.tsx'), /<Tab.Screen name="Mind" component=\{MindScreen\}/);
+  assert.ok(read('navigation/BottomTabNavigator.tsx').includes('<Tab.Screen name="Mind" component={user?.id ? MindScreen : GuestMind}'));
+  assert.match(read('screens/guest/GuestMind.tsx'), /<GuestSupport/);
+  assert.match(read('components/guest/GuestPage.tsx'), /<CrisisSupportSheet/);
   assert.match(read('screens/MindScreen.tsx'), /\{crisisOpen \? <CrisisSupportSheet/);
   assert.doesNotMatch(read('components/CrisisSupportSheet.tsx'), /useAuth|useEntitlement|requestPermissions|geolocation/);
 });
