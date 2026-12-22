@@ -8,7 +8,7 @@ import type { NavigationContainerRef } from '@react-navigation/native';
 
 import { useAuth } from './AuthContext';
 import AppNavigator, { type AppStackParamList } from '../navigation/AppNavigator';
-import BiometricEnrollmentModal from '../components/BiometricEnrollmentModal';
+import BiometricEnrollmentModal, { BiometricPresentationContext } from '../components/BiometricEnrollmentModal';
 import DeepLinkManager from '../components/DeepLinkManager';
 import Splash from '../components/Splash';
 import GlobalConnectivityToast from '../components/GlobalConnectivityToast';
@@ -91,10 +91,18 @@ export default function RootNavigator({
     accountDeletionPending, finishingDeletion,
   ]);
 
+  const [dashboardBusy, setDashboardBusy] = useState(false);
+  const [biometricOwner, setBiometricOwner] = useState<string | null>(null);
   const isOnboarding = onboardingComplete === false;
   const waitingForSession =
   loading ||
   (session && onboardingLoading && onboardingComplete === null);
+  const owner = session?.user.id;
+  const biometricVisible = Boolean(owner && pendingBiometricEnrollment && !waitingForSession
+    && !showDeletionNotice && onboardingComplete === true && !dashboardBusy
+    && (!biometricOwner || biometricOwner === owner));
+  // A completed enrollment can still own the native presentation during dismissal.
+  const modalOwner = biometricOwner ?? (biometricVisible ? owner : null);
   return (
     <UpgradeMomentProvider navigationRef={navigationRef}>
     <MindResetProvider key={session?.user.id ?? 'signed-out'} owner={session?.user.id}>
@@ -138,20 +146,23 @@ export default function RootNavigator({
           <DeepLinkManager navigationRef={navigationRef} />
         </>
       ) : (
-        <>
+        <BiometricPresentationContext.Provider value={{ presented: Boolean(modalOwner), setDashboardBusy }}>
           <AppNavigator
             key={`${session.user.id}:${isOnboarding ? 'onboarding' : 'tabs'}`}
             initialRouteName={isOnboarding ? 'Welcome' : 'Tabs'}
           />
           <DeepLinkManager navigationRef={navigationRef} />
-
-          {pendingBiometricEnrollment && <BiometricEnrollmentModal />}
-        </>
+        </BiometricPresentationContext.Provider>
       )}
       {session && !waitingForSession && !showDeletionNotice && onboardingComplete === true ? <MindResetControls navigationRef={navigationRef} /> : null}
       <GlobalConnectivityToast />
     </View>
     </MindResetProvider>
+      {modalOwner && (
+        <BiometricEnrollmentModal key={modalOwner} visible={biometricVisible}
+          onShow={() => setBiometricOwner(modalOwner)}
+          onDismiss={() => setBiometricOwner(current => current === modalOwner ? null : current)} />
+      )}
     </UpgradeMomentProvider>
   );
 }

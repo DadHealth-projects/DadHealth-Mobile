@@ -1,5 +1,6 @@
 import { Alert, AppState } from 'react-native';
-import { setupOwner } from '../lib/onboardingHandoff';
+import { clearOnboardingDraft } from '../lib/accountPrivacyCleanup';
+import { beginInitialCheckIn, setupOwner } from '../lib/onboardingHandoff';
 import React, {
   createContext,
   useCallback,
@@ -18,7 +19,7 @@ import {
   isBiometricAvailable,
   hasBiometricCredentials,
 } from '../lib/biometric';
-import { isOnboardingComplete } from '../lib/onboarding';
+import { isOnboardingComplete, type OnboardingProfile } from '../lib/onboarding';
 import { analyticsLifecycle } from '../lib/analytics';
 import { pauseAndClearOfflineUser } from '../lib/offlineSync';
 import { invalidateHealthSyncs } from '../lib/healthSyncCore';
@@ -47,6 +48,7 @@ interface AuthContextType {
   accountDeletionPending: boolean;
   /** Re-fetch onboarding status and report whether the new flow is complete. */
   refreshOnboarding: () => Promise<boolean>;
+  acceptSavedOnboarding: (profile: OnboardingProfile & { user_id: string }) => boolean;
   signUp: (email: string, password: string, fullName?: string) => Promise<AuthResult>;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   /** Send a password-reset email (same behaviour as the web AuthModal). */
@@ -73,6 +75,7 @@ const AuthContext = createContext<AuthContextType>({
   onboardingLoading: true,
   accountDeletionPending: false,
   refreshOnboarding: async () => false,
+  acceptSavedOnboarding: () => false,
   signUp: async () => ({ error: null }),
   signIn: async () => ({ error: null }),
   resetPassword: async () => ({ error: null }),
@@ -135,6 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const lastAuthenticatedUserId = useRef<string | null>(null);
   const [onboarding, setOnboarding] = useState<{ owner: string; complete: boolean | null; loading: boolean } | null>(null);
   const onboardingRequest = useRef(0);
+  const verifiedCompletion = useRef<boolean | null>(null);
   const [deletionPendingOwner, setDeletionPendingOwner] =
     useState<string | null>(null);
   const accountDeletionPending =
@@ -161,6 +165,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         void pauseAndClearOfflineUser(previousUserId).catch(() => undefined);
       }
       onboardingRequest.current++;
+      verifiedCompletion.current = null;
       setOnboarding(null);
       setDeletionPendingOwner(null);
       // Discard any native health read or upload started by the previous account.
@@ -181,6 +186,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return () => { onboardingRequest.current++; subscription.unsubscribe(); };
 }, []);
+
+  // A foreground read can confirm the save before the upsert response arrives.
+  const applyOnboarding = useCallback((owner: string, complete: boolean) => {
+    if (complete && verifiedCompletion.current === false) beginInitialCheckIn(owner);
+    verifiedCompletion.current = complete;
+    setOnboarding({ owner, complete, loading: false });
+  }, []);
 
   // Fetch onboarding status whenever the signed-in user changes. Kept separate
   // from the auth listener so it's a profile read, not an auth round-trip.
@@ -237,8 +249,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
       const complete = isOnboardingComplete(data);
-
-      setOnboarding({ owner: userId, complete, loading: false });
+      applyOnboarding(userId, complete);
       return complete;
     } catch {
       // A failed read is not evidence of incomplete onboarding. Retain only
@@ -248,7 +259,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }));
       return false;
     }
-  }, []);
+  }, [applyOnboarding]);
 
   useEffect(() => {
     const userId = user?.id;
@@ -276,6 +287,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user?.id) return false;
     return loadOnboarding(user.id);
   }, [user?.id, loadOnboarding]);
+
+  useEffect(() => {
+    if (user?.id && onboardingComplete === true) {
+      // Cleanup is serialized with draft writes and never blocks navigation.
+      void clearOnboardingDraft(user.id).catch(() => {});
+    }
+  }, [user?.id, onboardingComplete]);
+
+  const acceptSavedOnboarding = useCallback((profile: OnboardingProfile & { user_id: string }) => {
+    const owner = user?.id;
+    if (!owner || owner !== lastAuthenticatedUserId.current || profile.user_id !== owner ||
+        accountDeletionPending || onboardingComplete === null ||
+        profile.onboarding_complete !== true || !isOnboardingComplete(profile)) return false;
+
+    if (verifiedCompletion.current === true) return true;
+    if (verifiedCompletion.current !== false) return false;
+    // The returned row is newer than any profile read started before this save.
+    onboardingRequest.current++;
+    applyOnboarding(owner, true);
+    return true;
+  }, [user?.id, accountDeletionPending, onboardingComplete, applyOnboarding]);
 
   const signUp = useCallback(async (email: string, password: string, fullName?: string): Promise<AuthResult> => {
     const { data, error } = await supabase.auth.signUp({
@@ -350,7 +382,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const creds = pendingEnrollment;
 
       if (!enable || !creds) {
-        setPendingEnrollment(null);
+        setPendingEnrollment(current => current === creds ? null : current);
         return { error: null };
       }
 
@@ -366,7 +398,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return { error: result.error ?? 'Biometric login could not be enabled. Please try again.' };
         }
 
-        setPendingEnrollment(null);
+        setPendingEnrollment(current => current === creds ? null : current);
         return { error: null };
       } catch {
         return { error: 'Biometric login could not be enabled right now. Please try again.' };
@@ -417,6 +449,7 @@ const value: AuthContextType = {
   onboardingLoading,
   accountDeletionPending,
   refreshOnboarding,
+  acceptSavedOnboarding,
   signUp,
   signIn,
   resetPassword,
