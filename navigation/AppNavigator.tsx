@@ -3,6 +3,10 @@ import ImportedWorkoutsScreen from '../screens/subscreens/ImportedWorkoutsScreen
 import BlockedAccountsScreen from '../screens/subscreens/BlockedAccountsScreen';
 import NotificationsScreen from '../screens/subscreens/NotificationsScreen';
 import React from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import {
+  OnboardingProgressProvider,
+} from '../contexts/OnboardingProgressContext';
 import { View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { NavigatorScreenParams } from '@react-navigation/native';
@@ -11,9 +15,7 @@ import BottomTabNavigator, { type BottomTabsParamList } from './BottomTabNavigat
 import LoginScreen from '../screens/subscreens/LoginScreen';
 import ProfileScreen from '../screens/subscreens/ProfileScreen';
 import SettingsScreen from '../screens/subscreens/SettingsScreen';
-import WelcomeScreen from '../screens/subscreens/WelcomeScreen';
-import OnboardingGoalsScreen from '../screens/subscreens/OnboardingGoalsScreen';
-import OnboardingCustodyScreen from '../screens/subscreens/OnboardingCustodyScreen';
+import OnboardingFlowScreen from '../screens/subscreens/OnboardingFlowScreen';
 import LegacyScoreRedirect from '../screens/subscreens/ProgressScreen';
 import ActiveWorkoutScreen from '../screens/subscreens/ActiveWorkoutScreen';
 import AIWorkoutScreen from '../screens/subscreens/AIWorkoutScreen';
@@ -44,12 +46,12 @@ import { colors } from '../theme';
 
 export type AppStackParamList = {
   Tabs: NavigatorScreenParams<BottomTabsParamList> | undefined;
-  Login: undefined;
+  Login: { mode: 'signup' } | undefined;
   Profile: undefined;
   Settings: undefined;
   Welcome: undefined;
   OnboardingGoals: undefined;
-  OnboardingCustody: { goals: string[] } | undefined;
+  OnboardingCustody: undefined;
   Progress: undefined;
   ActiveWorkout: { workoutId?: string; notificationOperation?: string } | undefined;
   AIWorkout: { workoutId?: string } | undefined;
@@ -100,7 +102,10 @@ export default function AppNavigator({
 }: {
   initialRouteName?: keyof AppStackParamList;
 }) {
+  const { user } = useAuth();
+  const setupOwner = initialRouteName === 'Welcome' ? user?.id : undefined;
   return (
+    <OnboardingProgressProvider owner={setupOwner}>
     <Stack.Navigator
       layout={stackLayout}
       initialRouteName={initialRouteName}
@@ -112,9 +117,13 @@ export default function AppNavigator({
         },
       }}
     >
-      <Stack.Screen name="Welcome" component={WelcomeScreen} />
-      <Stack.Screen name="OnboardingGoals" component={OnboardingGoalsScreen} />
-      <Stack.Screen name="OnboardingCustody" component={OnboardingCustodyScreen} />
+      {initialRouteName === 'Welcome' ? (
+        <>
+          <Stack.Screen name="Welcome" component={OnboardingFlowScreen} options={{ animation: 'none', gestureEnabled: false }} />
+          <Stack.Screen name="TermsPrivacy" component={TermsPrivacyScreen} options={{ presentation: 'card' }} />
+        </>
+      ) : (
+      <>
       <Stack.Screen
         name="Progress"
         component={LegacyScoreRedirect}
@@ -300,6 +309,9 @@ export default function AppNavigator({
           gestureEnabled: true,
         }}
       />
+      </>
+      )}
     </Stack.Navigator>
+    </OnboardingProgressProvider>
   );
 }

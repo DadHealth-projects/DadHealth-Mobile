@@ -25,7 +25,8 @@ import {
 } from '../../lib/biometric';
 import { isAppleAuthAvailable, signInWithApple, signInWithGoogle } from '../../lib/oauth';
 import { colors } from '../../theme';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import type { AppStackParamList } from '../../navigation/AppNavigator';
 
 type LoadingKind =
   | 'in'
@@ -79,7 +80,8 @@ export default function LoginScreen() {
 } = useAuth();
   const navigation = useNavigation<any>();
 
-  const [isCreatingAccount, setIsCreatingAccount] = useState(false);
+  const route = useRoute<RouteProp<AppStackParamList, 'Login'>>();
+  const [isCreatingAccount, setIsCreatingAccount] = useState(route.params?.mode === 'signup');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [emailError, setEmailError] = useState<string | null>(null);
