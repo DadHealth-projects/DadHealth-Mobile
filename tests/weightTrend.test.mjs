@@ -103,6 +103,7 @@ test('Body guests and unknown access skip history, Free uses the existing lock a
   assert.equal(h.render(null),null);
   const locked = h.render(false);
   assert.equal(locked.type,'Locked');
+  assert.equal(locked.props.previewKind,'weight');
   assert.equal(locked.props.buttonLabel,'Unlock weight trends');
   locked.props.onUnlock();
   assert.deepEqual(h.upgrade.slice(1),['progressTrends','Weight trend','a','lock','trends']);
