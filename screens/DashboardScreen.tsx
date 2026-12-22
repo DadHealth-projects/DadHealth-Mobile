@@ -3,7 +3,7 @@ import FirstRunTour from '../components/onboarding/FirstRunTour';
 import { useNotificationPresentation } from '../contexts/NotificationInboxContext';
 import { confirmNotificationPresentation, notificationOperationFamily } from '../lib/pushNotifications';
 import { checkInDate } from '../lib/checkInCalendar';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
   KeyboardAvoidingView,
@@ -46,6 +46,7 @@ import WeeklyReportSheet from '../components/dashboard/WeeklyReportSheet';
 import { createReportFocusGate, reportFocus } from '../lib/weeklyReportPresentation';
 import { useStreakStatus } from '../hooks/useStreakStatus';
 import WeeklyReportCard from '../components/dashboard/WeeklyReportCard';
+import { BiometricPresentationContext } from '../components/BiometricEnrollmentModal';
 import { useAuth } from '../contexts/AuthContext';
 import { refreshDashboardForUser, useDashboard } from '../hooks/useDashboard';
 import { useDailyHealthBreakdown } from '../hooks/useDailyHealthBreakdown';
@@ -174,7 +175,9 @@ export function DashboardScreenContent({
   openDailyCheckIn?: boolean;
   onDailyCheckInRequestConsumed?: () => void;
 }) {
-  const { pendingBiometricEnrollment } = useAuth();
+  const { pendingBiometricEnrollment: enrollment } = useAuth();
+  const { presented: biometricPresented, setDashboardBusy } = useContext(BiometricPresentationContext);
+  const pendingBiometricEnrollment = Boolean(enrollment) || biometricPresented;
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const isFocused = useIsFocused();
   const route = useRoute();
@@ -221,11 +224,19 @@ export function DashboardScreenContent({
   const startCheckInAfterTour = useRef(false);
   const tourBusy = tourVisible || tourNativePresented;
   const [scoreNativePresented, setScoreNativePresented] = useState(false);
-  useEffect(() => { if (checkInModalOpen && Platform.OS === 'ios') setCheckInNativePresented(true); }, [checkInModalOpen]);
-  useEffect(() => { if (scoreSheetOpen && Platform.OS === 'ios') setScoreNativePresented(true); }, [scoreSheetOpen]);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportNativePresented, setReportNativePresented] = useState(false);
-  useEffect(() => { if (reportOpen && Platform.OS === 'ios') setReportNativePresented(true); }, [reportOpen]);
+  const [permissionPresented, setPermissionPresented] = useState(false);
+
+  // Give same-render requests a single presenter, including taps racing a storage read.
+  const canPresentSheet = !biometricPresented && !tourBusy && !permissionPresented;
+  const reportVisible = canPresentSheet && !scoreNativePresented && !checkInNativePresented && reportOpen;
+  const checkInVisible = canPresentSheet && !reportOpen && !reportNativePresented && !scoreNativePresented && checkInModalOpen;
+  const scoreVisible = canPresentSheet && !reportOpen && !reportNativePresented
+    && !checkInModalOpen && !checkInNativePresented && scoreSheetOpen && Boolean(data);
+  useEffect(() => { if (reportVisible && Platform.OS === 'ios') setReportNativePresented(true); }, [reportVisible]);
+  useEffect(() => { if (checkInVisible && Platform.OS === 'ios') setCheckInNativePresented(true); }, [checkInVisible]);
+  useEffect(() => { if (scoreVisible && Platform.OS === 'ios') setScoreNativePresented(true); }, [scoreVisible]);
   const [reportWeek, setReportWeek] = useState<string | undefined>();
   const reportUpgradePending = useRef<string | null>(null);
   const reportFocusGate = useRef(createReportFocusGate(user.id));
@@ -245,14 +256,16 @@ export function DashboardScreenContent({
   const [refreshing, setRefreshing] = useState(false);
   const todayDate = checkInDate(data?.checkInCalendar);
   const promptDecisionKey = `${user.id}:${todayDate}:${foregroundSessionId}`;
-  const promptPresentation = useRef({ key: promptDecisionKey, visible: checkInModalOpen });
-  promptPresentation.current = { key: promptDecisionKey, visible: checkInModalOpen };
+  const promptPresentation = useRef({ key: promptDecisionKey, visible: checkInVisible });
+  promptPresentation.current = { key: promptDecisionKey, visible: checkInVisible };
   const dailyCheckInStorageKey = `dadhealth.daily-check-in-prompt.v2.${user.id}`;
   const checkedInToday = todayDate && data?.checkedInToday !== null
     ? data?.moodLogs.some(log => log.date === todayDate) ?? null : null;
   const waitForPromptDecision = Boolean(
     isFocused && activeSection === 'HOME' && checkedInToday === false &&
-    !tourBusy && !checkInModalOpen && !requestedCheckIn && !scoreSheetOpen && !reportOpen && !reportNativePresented && !openWeeklyReport && !openScoreDetail && !pendingBiometricEnrollment &&
+    !tourBusy && !checkInModalOpen && !requestedCheckIn && !scoreSheetOpen && !scoreNativePresented &&
+    !checkInNativePresented && !reportOpen && !reportNativePresented && !openWeeklyReport &&
+    !openScoreDetail && !pendingBiometricEnrollment &&
     !attemptedCheckInPromptSessions.has(promptDecisionKey) &&
     promptDecisionReadyKey !== promptDecisionKey,
   );
@@ -313,7 +326,6 @@ export function DashboardScreenContent({
   );
 
   const [permissionEligible, setPermissionEligible] = useState(false);
-  const [permissionPresented, setPermissionPresented] = useState(false);
   const [permissionHandledFor, setPermissionHandledFor] = useState<string | null>(null);
 
 useEffect(() => {
@@ -355,20 +367,26 @@ useEffect(() => {
     return result;
   }, [saveCheckIn]);
 
-  const pushModalBusy = tourBusy || checkInModalOpen || checkInNativePresented || reportOpen || reportNativePresented
-    || scoreSheetOpen || scoreNativePresented || Boolean(pendingBiometricEnrollment) || permissionPresented;
+  const dashboardModalBusy = tourBusy || checkInModalOpen || checkInNativePresented || reportOpen || reportNativePresented
+    || scoreSheetOpen || scoreNativePresented || permissionPresented || crisisOpen;
+  const pushModalBusy = dashboardModalBusy || pendingBiometricEnrollment;
+  // A late enrollment request must wait for a sheet already presented by Today.
+  useLayoutEffect(() => {
+    setDashboardBusy(dashboardModalBusy && !biometricPresented);
+    return () => setDashboardBusy(false);
+  }, [dashboardModalBusy, biometricPresented, setDashboardBusy]);
   useEffect(() => {
     setPushModalBlocked(pushModalBusy);
   }, [pushModalBusy]);
   useEffect(() => () => setPushModalBlocked(false), []);
   useEffect(() => {
-    if (!requestedCheckIn || !isFocused || pushModalBusy || loading || checkedInToday === null) return;
+    if (!requestedCheckIn || openWeeklyReport || !isFocused || pushModalBusy || loading || checkedInToday === null) return;
     onDailyCheckInRequestConsumed?.();
     if (checkedInToday === false) {
       pendingPrompt.current = null;
       setCheckInModalOpen(true);
     }
-  }, [requestedCheckIn, isFocused, pushModalBusy, loading, checkedInToday, onDailyCheckInRequestConsumed]);
+  }, [requestedCheckIn, openWeeklyReport, isFocused, pushModalBusy, loading, checkedInToday, onDailyCheckInRequestConsumed]);
 
   const todayFocus = useMemo(() => {
     if (data?.checkedInToday === null && data?.recommendedAction === 'checkin') return null;
@@ -396,7 +414,7 @@ useEffect(() => {
   useEffect(() => { if (checkedInToday) void liveStreak.refresh(); }, [checkedInToday, liveStreak.refresh]);
   useEffect(() => {
     // Retain the request while another native modal is visible. No forced dismissal.
-    if (!isFocused || !openWeeklyReport || checkInModalOpen || checkInNativePresented || scoreSheetOpen || scoreNativePresented || openScoreDetail || pendingBiometricEnrollment) return;
+    if (!isFocused || !openWeeklyReport || pushModalBusy) return;
     if (openWeeklyReport === 'latest') {
       setReportWeek(undefined);
       setReportOpen(true);
@@ -404,7 +422,7 @@ useEffect(() => {
       setReportWeek(openWeeklyReport); setReportOpen(true);
     }
     onWeeklyReportRequestConsumed?.();
-  }, [isFocused, openWeeklyReport, checkInModalOpen, checkInNativePresented, scoreSheetOpen, scoreNativePresented, openScoreDetail, pendingBiometricEnrollment, onWeeklyReportRequestConsumed]);
+  }, [isFocused, openWeeklyReport, pushModalBusy, onWeeklyReportRequestConsumed]);
 
   // Read today's persisted pillar answers and legacy Stress for follow-up.
   const checkedInMood = useMemo(() => {
@@ -437,22 +455,28 @@ useEffect(() => {
   }, [navigation, user.id]);
 
   const scoreDetailRequestHandled = useRef(false);
-  const openScoreInsights = useCallback(() => setScoreSheetOpen(true), []);
+  const manualModalBlocked = pushModalBusy || !isFocused || requestedCheckIn || !!openWeeklyReport || openScoreDetail;
+  const openScoreInsights = useCallback(() => {
+    if (!manualModalBlocked) setScoreSheetOpen(true);
+  }, [manualModalBlocked]);
 
   const openDailyCheckIn = useCallback(() => {
-    if (reportOpen || reportNativePresented) return;
+    if (manualModalBlocked) return;
     pendingPrompt.current = null;
     setPromptDecisionReadyKey(promptDecisionKey);
     setReminderMessage(null);
     setCheckInModalOpen(true);
-  }, [promptDecisionKey, reportOpen, reportNativePresented]);
+  }, [promptDecisionKey, manualModalBlocked]);
 
   // "Start my check-in" opens it once the tour has fully closed; Skip leaves the ordinary first prompt to open it.
   useEffect(() => {
-    if (tourBusy || !startCheckInAfterTour.current) return;
+    if (!startCheckInAfterTour.current || pushModalBusy || crisisOpen
+      || !isFocused || loading || checkedInToday === null
+      || openWeeklyReport || openScoreDetail || requestedCheckIn) return;
     startCheckInAfterTour.current = false;
     if (checkedInToday === false) openDailyCheckIn();
-  }, [tourBusy, checkedInToday, openDailyCheckIn]);
+  }, [pushModalBusy, crisisOpen, isFocused, loading, checkedInToday,
+    openWeeklyReport, openScoreDetail, requestedCheckIn, openDailyCheckIn]);
 
   const confirmCheckInShown = useCallback(() => {
     if (!reportMounted.current || !promptPresentation.current.visible
@@ -482,7 +506,7 @@ useEffect(() => {
   }, [data?.moodLogs, todayDate]);
 
   useEffect(() => {
-    if (!todayDate || !isFocused || activeSection !== 'HOME' || !data || checkedInToday === null || loading) return undefined;
+    if (tourBusy || crisisOpen || !todayDate || !isFocused || activeSection !== 'HOME' || !data || checkedInToday === null || loading) return undefined;
 
     if (checkedInToday) {
       finishInitialCheckIn(user.id);
@@ -495,7 +519,7 @@ useEffect(() => {
       return undefined;
     }
 
-    if (reportOpen || reportNativePresented || checkInNativePresented || openWeeklyReport || scoreSheetOpen || pendingBiometricEnrollment || openScoreDetail || permissionPresented || requestedCheckIn) {
+    if (reportOpen || reportNativePresented || checkInNativePresented || openWeeklyReport || scoreSheetOpen || scoreNativePresented || pendingBiometricEnrollment || openScoreDetail || permissionPresented || requestedCheckIn) {
       setPromptDecisionReadyKey(promptDecisionKey);
       return undefined;
     }
@@ -554,17 +578,17 @@ useEffect(() => {
       active = false;
       if (promptSessionRequestKey.current === promptDecisionKey) promptSessionRequestKey.current = null;
     };
-  }, [activeSection, checkInModalOpen, dailyCheckInStorageKey, data, checkedInToday, isFocused, loading, openScoreDetail, pendingBiometricEnrollment, promptDecisionKey, reportOpen, reportNativePresented, checkInNativePresented, openWeeklyReport, scoreSheetOpen, todayDate, user.id, permissionPresented, requestedCheckIn]);
+  }, [tourBusy, crisisOpen, scoreNativePresented, activeSection, checkInModalOpen, dailyCheckInStorageKey, data, checkedInToday, isFocused, loading, openScoreDetail, pendingBiometricEnrollment, promptDecisionKey, reportOpen, reportNativePresented, checkInNativePresented, openWeeklyReport, scoreSheetOpen, todayDate, user.id, permissionPresented, requestedCheckIn]);
 
   useEffect(() => {
-    if (openScoreDetail && !scoreDetailRequestHandled.current) {
+    if (openScoreDetail && data && !scoreDetailRequestHandled.current && isFocused && !pushModalBusy && !openWeeklyReport && !requestedCheckIn) {
       scoreDetailRequestHandled.current = true;
       setScoreSheetOpen(true);
       onScoreDetailRequestConsumed?.();
     } else if (!openScoreDetail) {
       scoreDetailRequestHandled.current = false;
     }
-  }, [onScoreDetailRequestConsumed, openScoreDetail]);
+  }, [onScoreDetailRequestConsumed, openScoreDetail, data, isFocused, pushModalBusy, openWeeklyReport, requestedCheckIn]);
 
   const closeScoreSheet = useCallback(() => {
     setScoreSheetOpen(false);
@@ -578,7 +602,8 @@ useEffect(() => {
   }, [user.id]);
 
   const finishScoreDismissal = useCallback(() => {
-    if (reportMounted.current) setScoreNativePresented(false);
+    if (!reportMounted.current) return;
+    setScoreNativePresented(false);
     if (!scoreUpgradePending.current) return;
     const owner = scoreUpgradePending.current;
     scoreUpgradePending.current = null;
@@ -638,7 +663,10 @@ useEffect(() => {
       if (weeklyWorkout?.id) navigation.navigate('ActiveWorkout', { workoutId: weeklyWorkout.id });
       else navigation.navigate('Tabs', { screen: 'Fit' });
     } else if (todayFocus === 'bond') {
-      navigation.navigate('Tabs', { screen: 'Bond' });
+      navigation.navigate('Tabs', {
+        screen: 'Bond',
+        params: { openPresentDad: String(Date.now()) }
+      });
     }
   }, [navigation, openDailyCheckIn, todayFocus, weeklyWorkout?.id]);
 
@@ -873,7 +901,7 @@ useEffect(() => {
                 <WeeklyReportCard
                   report={latestReport.report}
                   onOpen={() => {
-                    if (reportOpen || reportNativePresented || checkInModalOpen || checkInNativePresented || scoreSheetOpen || scoreNativePresented) return;
+                    if (manualModalBlocked) return;
                     setReportWeek(undefined);
                     setReportOpen(true);
                     if (!latestReport.loading) void latestReport.refresh();
@@ -893,7 +921,7 @@ useEffect(() => {
               ) : null}
 
               <ScoreDetailSheet
-                visible={scoreSheetOpen}
+                visible={scoreVisible}
                 onClose={closeScoreSheet}
                 score={score}
                 scoreUnavailable={Boolean(data.scoreError)}
@@ -913,7 +941,7 @@ useEffect(() => {
       <WeeklyReportSheet
         key={`weekly-report:${user.id}`}
         accountName={displayName === 'Dad' ? undefined : displayName}
-        visible={reportOpen}
+        visible={reportVisible}
         report={shownReport.report}
         loading={shownReport.loading || (weeklyReportAccess === null && loading)}
         error={shownReport.error}
@@ -943,15 +971,14 @@ useEffect(() => {
           else navigation.navigate('Tabs', { screen: 'Bond', params: { openPresentDad: String(Date.now()) } });
         }} />
       <PushPrePermissionPrompt
-        eligible={permissionEligible && isFocused && !tourBusy && !checkInModalOpen && !checkInNativePresented
-          && !reportOpen && !reportNativePresented && !scoreSheetOpen && !scoreNativePresented
-          && !pendingBiometricEnrollment && !requestedCheckIn && !openWeeklyReport}
+        eligible={permissionPresented || (permissionEligible && !manualModalBlocked
+          && !waitForPromptDecision && !startCheckInAfterTour.current && checkedInToday !== null && !loading)}
         onAlreadyHandled={setPermissionHandledFor}
         onPresentationChange={setPermissionPresented}
       />
       <FirstRunTour
         key={`first-run-tour:${user.id}`}
-        visible={tourVisible}
+        visible={tourVisible && !biometricPresented}
         onShow={() => { if (Platform.OS === 'ios') setTourNativePresented(true); }}
         onDismiss={() => setTourNativePresented(false)}
         onFinish={(startCheckIn) => {
@@ -962,7 +989,7 @@ useEffect(() => {
       />
       <DailyCheckInModal
         key={`daily-check-in:${user.id}`}
-        visible={checkInModalOpen}
+        visible={checkInVisible}
         reminderMessage={reminderMessage}
         initialAnswers={initialCheckInAnswers}
         saving={checkingIn}

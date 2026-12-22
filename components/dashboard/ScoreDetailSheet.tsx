@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import TodayScoreRings, { type TodayScoreItem } from './TodayScoreRings';
@@ -34,6 +34,13 @@ type Props = {
 };
 
 export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVersion, scoreUnavailable = false, baselineBuilding = false, items, isPro, entitlementKnown = true, userId, onUpgrade, onDismiss }: Props) {
+  const wasVisible = useRef(false);
+  useEffect(() => {
+    const dismissed = wasVisible.current && !visible;
+    wasVisible.current = visible;
+    if (Platform.OS !== 'ios' && dismissed) onDismiss?.();
+  }, [visible, onDismiss]);
+
   const isV4 = isDailyHealthV4(scoreModelVersion);
   const sheetUserId = visible ? userId : undefined;
   const report = useProgressReport(sheetUserId, isPro);
@@ -112,7 +119,7 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVe
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
+    <Modal visible={visible} transparent animationType={Platform.OS === 'ios' ? 'slide' : 'none'} onRequestClose={onClose} onDismiss={onDismiss}>
       <View style={{ flex: 1, justifyContent: "flex-end" }} className="bg-black/60">
         <Pressable accessibilityRole="button" accessibilityLabel="Close score details" onPress={onClose} style={{ flex: 1 }} />
         <SafeAreaView edges={['bottom']} style={{ height: "80%", maxHeight: "80%", flexShrink: 0, overflow: "hidden", borderCurve: "continuous" }} className="rounded-t-[28px] border-t border-track bg-dark">
