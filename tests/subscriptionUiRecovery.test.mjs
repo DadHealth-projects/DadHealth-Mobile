@@ -86,3 +86,47 @@ test('late old-account sync completion cannot show caught-up feedback',async()=>
   await h.online();h.owner='owner-b';h.render();resolve();await tick();
   assert.equal(h.caughtUp,0);h.unmount();
 });
+
+
+for (const [path, callback] of [
+  ['components/ProPromptModal.tsx', 'onDismissed'],
+  ['components/dashboard/ScoreDetailSheet.tsx', 'onDismiss'],
+]) {
+  test(path + ' completes Android dismissal exactly once', () => {
+    const source = read(path);
+    const start = source.indexOf('  const wasVisible = useRef(false);');
+
+    assert.ok(start >= 0, 'Missing visibility-based dismissal fallback');
+
+    const end = source.indexOf(']);', start);
+    assert.ok(end > start);
+
+    const effect = source.slice(start, end + 3);
+
+    for (const platform of ['android', 'ios']) {
+      let calls = 0;
+      const ref = { current: false };
+      const context = {
+        Platform: { OS: platform },
+        visible: false,
+        useRef: () => ref,
+        useEffect: fn => fn(),
+        [callback]: () => calls++,
+      };
+
+      for (const visible of [false, true, true, false, false]) {
+        context.visible = visible;
+        vm.runInNewContext(compile(effect), { ...context });
+      }
+
+      assert.equal(calls, platform === 'android' ? 1 : 0);
+    }
+  });
+}
+
+test('Score details uses non-animated native dismissal on Android', () => {
+  assert.ok(
+    read('components/dashboard/ScoreDetailSheet.tsx')
+      .includes("animationType={Platform.OS === 'ios' ? 'slide' : 'none'}")
+  );
+});

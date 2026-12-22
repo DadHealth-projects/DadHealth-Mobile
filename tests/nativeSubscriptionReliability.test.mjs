@@ -121,7 +121,7 @@ function hookHarness(initial = {}) {
       clearTimeout(id) { timers.delete(id); },
     });
   const changed = () => { h.changes++; };
-  h.render = () => { cursor = 0; pending = []; h.result = module.useNativeSubscriptions(owner, changed); pending.forEach((effect) => effect()); return h.result; };
+  h.render = () => { cursor = 0; pending = []; h.result = module.useNativeSubscriptions(owner, changed, h.recovery); pending.forEach((effect) => effect()); return h.result; };
   h.flush = async () => { await tick(); h.render(); await tick(); h.render(); };
   h.switch = (next) => { owner = next; h.render(); };
   h.unmount = () => { effects.forEach((effect) => effect?.cleanup?.()); };
@@ -260,8 +260,16 @@ test('new catalog generation discards a late eligibility result', async () => {
   const h = hookHarness(); await h.flush(); const gate = deferred();
   h.iap.isEligibleForIntroOfferIOS = () => gate.promise;
   const old = h.result.retry(); await tick();
+  h.advance(15000);
+  await old;
+  await h.flush();
+  assert.equal(h.result.catalogLoading, false);
+  assert.ok(h.result.catalogError);
+
   h.iap.isEligibleForIntroOfferIOS = async () => false;
-  await h.result.retry(); gate.resolve(true); await old; await h.flush();
+  await h.result.retry();
+  gate.resolve(true);
+  await h.flush();
   assert.equal(h.result.products[0].trialEligibility, 'ineligible'); h.unmount();
 });
 test('rapid taps and restore overlap dispatch only one purchase', async () => {
@@ -1466,4 +1474,189 @@ test('subscription screens do not render loading circles', () => {
   ]) {
     assert.doesNotMatch(read(path), /ActivityIndicator/);
   }
+});
+
+
+test('empty native catalogue reports unavailable subscription options', async () => {
+  const h = hookHarness({ catalog: [] });
+  await h.flush();
+
+  assert.equal(h.result.catalogLoading, false);
+  assert.equal(h.result.storeAvailable, false);
+  assert.equal(h.result.status.isPro, false);
+  assert.ok(h.result.catalogError);
+
+  h.unmount();
+});
+
+test('failed catalogue offers contextual recovery without purchasing', () => {
+  const h = screen({
+    products: [],
+    storeAvailable: false,
+    catalogError: 'Store unavailable',
+  });
+
+  const recovery = h.nodes.find(n =>
+    n.type === 'Pressable' &&
+    n.props.accessibilityLabel === 'Reload subscription options');
+
+  assert.ok(recovery);
+  recovery.props.onPress();
+  assert.deepEqual(h.actions, ['retry']);
+});
+
+test('unknown eligibility offers recovery without promising a trial', () => {
+  const h = screen({
+    products: [{
+      plan: 'annual',
+      displayPrice: 'GBP 49.99',
+      trialEligibility: 'unknown',
+    }],
+  });
+
+  assert.ok(h.nodes.some(n =>
+    n.props?.accessibilityLabel === 'Reload subscription options'));
+
+  assert.ok(!h.nodes.some(n =>
+    ['Start my 7-day free trial', 'Subscribe']
+      .includes(n.props?.accessibilityLabel)));
+});
+
+test('stalled catalogue fetch settles without publishing late products', async () => {
+  const h = hookHarness();
+  await h.flush();
+
+  const gate = deferred();
+  h.iap.fetchProducts = () => gate.promise;
+
+  const work = h.result.retry();
+  await tick();
+
+  h.advance(15000);
+  await h.flush();
+
+  assert.equal(h.result.catalogLoading, false);
+  assert.ok(h.result.catalogError);
+
+  gate.resolve(h.catalog);
+  await work;
+  await h.flush();
+
+  assert.equal(h.result.storeAvailable, false);
+  h.unmount();
+});
+
+
+test('concurrent catalogue refreshes share one store request', async () => {
+  const h = hookHarness();
+  await h.flush();
+
+  const gate = deferred();
+  let calls = 0;
+
+  h.iap.fetchProducts = async () => {
+    calls++;
+    return gate.promise;
+  };
+
+  const first = h.result.retry();
+  await tick();
+
+  const second = h.result.retry();
+  const third = h.result.retry();
+
+  h.resume('background');
+  h.resume('active');
+
+  await tick();
+  const callsWhilePending = calls;
+
+  gate.resolve(h.catalog);
+  await Promise.all([first, second, third]);
+  await h.flush();
+
+  assert.equal(callsWhilePending, 1);
+  assert.equal(h.result.catalogLoading, false);
+  assert.equal(h.result.storeAvailable, true);
+  assert.equal(h.result.catalogError, null);
+
+  await h.result.retry();
+  await h.flush();
+
+  assert.equal(calls, 2);
+  assert.equal(h.requests.length, 0);
+  assert.equal(h.prepares.length, 0);
+
+  h.unmount();
+});
+
+
+test('onboarding processes a returned receipt without waiting for a missing callback', async () => {
+  const h = hookHarness({ recovery: { current: false } }); await h.flush();
+  h.iap.requestPurchase = async request => { h.requests.push(request); return receipt(); };
+  await h.result.purchase('monthly'); await h.flush();
+  assert.equal(h.result.status.isPro, true);
+  assert.equal(h.result.statusConfirmed, true);
+  assert.equal(h.result.purchasing, false);
+  assert.equal(h.recovery.current, false);
+  assert.equal(h.verifies.length, 1);
+  h.update(receipt()); await h.flush();
+  assert.equal(h.verifies.length, 1);
+  h.unmount();
+});
+test('onboarding recovers through one store read if no native receipt callback arrives', async () => {
+  const h = hookHarness({ recovery: { current: false } }); await h.flush();
+  let reads = 0;
+  h.iap.getAvailablePurchases = async () => { reads++; return [receipt()]; };
+  await h.result.purchase('monthly'); await h.flush();
+  assert.equal(reads, 1); assert.equal(h.verifies.length, 1);
+  assert.equal(h.result.status.isPro, true); assert.equal(h.result.purchasing, false);
+  h.unmount();
+});
+test('onboarding missing receipt releases processing but blocks duplicate payment until reconciliation', async () => {
+  const h = hookHarness({ recovery: { current: false } }); await h.flush();
+  await h.result.purchase('monthly'); await h.flush();
+  assert.equal(h.result.purchasing, false); assert.equal(h.result.purchaseCheckRequired, true);
+  await h.result.purchase('monthly'); assert.equal(h.requests.length, 1);
+  h.available = [receipt()];
+  await h.result.restore(); await h.flush();
+  assert.equal(h.result.status.isPro, true); assert.equal(h.recovery.current, false);
+  h.unmount();
+});
+test('onboarding releases stalled native request and accepts a late verified receipt', async () => {
+  const h = hookHarness({ recovery: { current: false } }); await h.flush();
+  const gate = deferred(); h.iap.requestPurchase = () => gate.promise;
+  const work = h.result.purchase('monthly'); await tick();
+  h.advance(45000); await work; await h.flush();
+  assert.equal(h.result.purchasing, false); assert.equal(h.result.purchaseCheckRequired, true);
+  h.update(receipt()); await h.flush();
+  assert.equal(h.result.status.isPro, true); assert.equal(h.result.purchaseCheckRequired, false);
+  gate.resolve(); h.unmount();
+});
+test('onboarding verified purchase with stalled store finish releases the UI without repeating payment', async () => {
+  const h = hookHarness({ recovery: { current: false } }); await h.flush();
+  h.iap.requestPurchase = async () => receipt();
+  const finish = deferred(); h.iap.finishTransaction = () => finish.promise;
+  const work = h.result.purchase('monthly'); await tick();
+  h.advance(15000); await work; await h.flush();
+  assert.equal(h.result.status.isPro, true); assert.equal(h.result.purchasing, false);
+  assert.match(h.result.actionError, /completion/); assert.equal(h.recovery.current, false);
+  finish.resolve(); h.unmount();
+});
+test('onboarding stalled server verification releases the UI but retains the same in-flight receipt work', async () => {
+  const h = hookHarness({ recovery: { current: false } }); await h.flush();
+  const verify = deferred();
+  h.api.verifyNativePurchase = (purchase, account) => { h.verifies.push([purchase.id, account]); return verify.promise; };
+  h.iap.requestPurchase = async () => receipt();
+  const work = h.result.purchase('monthly'); await tick();
+  h.advance(45000); await work; await h.flush();
+  assert.equal(h.result.purchasing, false); assert.equal(h.result.purchaseCheckRequired, true);
+  await h.result.purchase('monthly'); assert.equal(h.verifies.length, 1);
+  h.available = [receipt()];
+  const restoring = h.result.restore(); await tick();
+  assert.equal(h.verifies.length, 1);
+  h.summary = pro; verify.resolve(pro); await restoring; await h.flush();
+  assert.equal(h.result.status.isPro, true); assert.equal(h.result.purchaseCheckRequired, false);
+  assert.equal(h.finishes.length, 1);
+  h.unmount();
 });
