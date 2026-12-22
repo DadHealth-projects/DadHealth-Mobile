@@ -34,3 +34,15 @@ This React Native / Expo app shares Supabase authentication and backend services
 ## Local records and distribution
 
 Local product references, workflow records and signing material are excluded from Git. Technical work must not depend on those records being present. For handoff ZIPs, explicitly exclude `/product/`, `/public/product/`, `/docs/ai-workflow/`, dependencies, credentials, environment secrets, signing material and diagnostic exports; Git ignore rules alone do not filter arbitrary ZIP tools. Review the archive file list before distribution.
+
+
+**Loading UX — mandatory Dad Health engineering rule**
+
+- Never render standalone loading messages during screen navigation or data fetching.
+- Use existing skeleton components for initial loading when no usable data exists.
+- Preserve genuine cached content during background refresh.
+- Render available content immediately without artificial delays.
+- Never block guest previews on authenticated data requests.
+- Preserve accessibility announcements, genuine errors, authentication safeguards and action-specific saving indicators.
+- Reuse existing loading components rather than introducing new loading abstractions.
+- Review loading behaviour and regressions before declaring any screen change complete.
