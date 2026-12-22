@@ -8,7 +8,7 @@ import * as Navigation from '@react-navigation/native';
 import { useNavigation } from '@react-navigation/native';
 import type { NavigationProp } from '@react-navigation/native';
 import type { BottomTabsParamList } from '../navigation/BottomTabNavigator';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Feather } from '@expo/vector-icons';
 
 import type { DashboardSection } from '../components/AccountSheet';
 import FadeInView from '../components/FadeInView';
@@ -19,6 +19,7 @@ import ManualActivitySection from '../components/manualActivities/ManualActivity
 import SectionHeader from '../components/dashboard/SectionHeader';
 import MindQuickFixes from '../components/mind/MindQuickFixes';
 import PersonalisedMindPlanSheet from '../components/mind/PersonalisedMindPlanSheet';
+import ProFeatureLockedCard from '../components/ProFeatureLockedCard';
 import MindPlanLockedCard from '../components/mind/MindPlanLockedCard';
 import StatTile from '../components/mockup/StatTile';
 import PillarScreen from '../components/PillarScreen';
@@ -88,6 +89,7 @@ export default function MindScreen({
   const planResult = mindPlan.view?.result ?? null;
   const planAccess = planResult?.state === 'locked' ? false : mindPlan.view?.verified ? true : null;
   const trendsAccess = entitlement.can('trends');
+  const openMoodTrends = () => navigateToProSubscription(navigation, 'trends', 'Mood trends', user?.id, 'lock');
   const sleepInsights = useProgressSleep(user?.id, trendsAccess === true);
   const refreshInFlight = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -363,7 +365,7 @@ export default function MindScreen({
             flat
             rings
             actionLabel={trendsAccess === false ? 'View mood trends' : undefined}
-            onAction={trendsAccess === false ? () => navigateToProSubscription(navigation, 'trends', 'Mood trends', user?.id, 'lock') : undefined}
+            onAction={trendsAccess === false ? openMoodTrends : undefined}
           />
         )}
       </FadeInView>
@@ -376,35 +378,17 @@ export default function MindScreen({
               <Text className="font-body text-muted-text text-[14px] leading-[21px]">{sleepInsights.pattern}</Text>
             </View>
           ) : trendsAccess === false ? (
-            <View className="">
-              <Pressable
-                onPress={() => navigateToProSubscription(navigation, 'trends', 'Mood trends', user.id, 'lock')}
-                accessibilityRole="button"
-                accessibilityLabel="View mood trends with Pro"
-                className="gap-md rounded-[24px] bg-surface p-[20px] active:opacity-75"
-              >
-                <View className="flex-row items-start justify-between gap-sm">
-                  <View className="flex-1 gap-xs">
-                    <Text className="font-heading-bold text-lime text-[10px] tracking-label uppercase">Mood trend</Text>
-                    <Text className="font-heading text-white text-[20px] leading-[23px] uppercase">See your patterns</Text>
-                  </View>
-                  <View
-                    accessible
-                    accessibilityLabel="Pro feature"
-                    className="min-h-[22px] flex-row items-center gap-[4px] rounded-full bg-lime px-sm"
-                  >
-                    <MaterialCommunityIcons name="crown" size={12} color={colors.dark} />
-                    <Text className="font-heading-bold text-dark text-[9px] tracking-[0.5px] uppercase">Pro</Text>
-                  </View>
-                </View>
-                <Text className="font-body text-muted-text text-[14px] leading-[18px]">
-                  Your mood over 4 weeks, and what moves it.
-                </Text>
-                <View className="min-h-[38px] items-center justify-center rounded-button border border-lime px-md">
-                  <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">View my trends →</Text>
-                </View>
-              </Pressable>
-            </View>
+            <Pressable accessible={false} onPress={openMoodTrends} className="active:opacity-75">
+              <ProFeatureLockedCard
+                eyebrow="Mood trend"
+                title="See your patterns"
+                description="Your mood over 4 weeks, and what moves it."
+                previewKind="mood"
+                previewLabel="Illustrative mood trend chart"
+                buttonLabel="Unlock mood trends"
+                onUnlock={openMoodTrends}
+              />
+            </Pressable>
           ) : null}
         </FadeInView>
       ) : null}

@@ -607,13 +607,17 @@ export default function FitnessScreen({
 
       {standalone && workoutLibraryAccess === false ? (
         <FadeInView delay={230}>
-          <ProUpgradeSection
-            moment={PRO_LOCKS.trainingPlans}
+          <BodyProLockedCard
+            eyebrow={PRO_LOCKS.trainingPlans.eyebrow}
+            title={PRO_LOCKS.trainingPlans.heading}
+            description={PRO_LOCKS.trainingPlans.body}
+            previewKind="training"
+            previewLabel="Illustrative workout schedule"
+            buttonLabel={PRO_LOCKS.trainingPlans.cta}
             source="workout_library"
             feature="workout_library"
             userId={user?.id}
-            onPress={() => navigateToProSubscription(navigation, 'workout_library', 'Workout library', user?.id, 'lock')}
-            size="sm"
+            onUnlock={() => navigateToProSubscription(navigation, 'workout_library', 'Workout library', user?.id, 'lock')}
           />
         </FadeInView>
       ) : null}
