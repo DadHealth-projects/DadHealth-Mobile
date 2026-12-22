@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 const CHUNK_SIZE = 1800;
 const MAX_CHUNKS = 128;
@@ -8,8 +8,26 @@ const options: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
 };
 
-const read = (key: string) =>
-  SecureStore.getItemAsync(key, options);
+async function read(key: string): Promise<string | null> {
+  try {
+    return await SecureStore.getItemAsync(key, options);
+  } catch (error) {
+    if (Platform.OS !== 'ios' || !/user interaction is not allowed/i.test(String(error))) {
+      throw error;
+    }
+    // A locked Keychain is not a missing session. Resume the same read on unlock.
+    if (AppState.currentState !== 'active') {
+      await new Promise<void>(resolve => {
+        const listener = AppState.addEventListener('change', state => {
+          if (state !== 'active') return;
+          listener.remove();
+          resolve();
+        });
+      });
+    }
+    return SecureStore.getItemAsync(key, options);
+  }
+}
 
 const write = (key: string, value: string) =>
   SecureStore.setItemAsync(key, value, options);

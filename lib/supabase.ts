@@ -40,12 +40,12 @@ export const supabase: SupabaseClient = createClient(supabaseUrl!, supabaseAnonK
 // Supabase recommends driving token auto-refresh off app foreground state:
 // refresh while active, pause in the background. Guarded so a transient toggle
 // failure can never crash the app.
-AppState.addEventListener('change', (state) => {
+AppState.addEventListener('change', async (state) => {
   try {
     if (state === 'active') {
-      supabase.auth.startAutoRefresh();
+      await supabase.auth.startAutoRefresh();
     } else {
-      supabase.auth.stopAutoRefresh();
+      await supabase.auth.stopAutoRefresh();
     }
   } catch {
     // A transient native lifecycle failure should not interrupt the user.
