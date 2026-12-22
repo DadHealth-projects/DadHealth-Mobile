@@ -403,3 +403,166 @@ test('member tab rings are read-only without navigation cues, guests keep their 
   assert.equal(nodes(offline).some(n => n.props.onPress || n.props.name === 'chevron-right'), false);
   assert.match(read('screens/DashboardScreen.tsx'), /requestedCheckIn \|\| openScoreDetail\) setActiveSection\('HOME'\)/);
 });
+
+function guestScreen(name, os = 'android') {
+  const state = [], routes = [];
+  let cursor = 0;
+  const runtime = { ...react,
+    useState(initial) {
+      const slot = cursor++;
+      return [state[slot] ?? initial, value => { state[slot] = value; }];
+    },
+    createElement(type, props, ...children) {
+      if (typeof type === 'function') return type({ ...props, children: children.length === 1 ? children[0] : children });
+      return { type, props: { ...props, children } };
+    },
+  };
+  const component = value => ({ __esModule: true, default: value });
+  const kit = {
+    react: { ...runtime, default: runtime },
+    'react-native': { Platform: { OS: os }, View: 'View', Text: 'Text', Pressable: 'Pressable', Image: 'Image',
+      ScrollView: 'Scroll', Modal: 'Modal', useWindowDimensions: () => ({ width: 320, fontScale: 1 }) },
+    '@react-navigation/native': { useNavigation: () => ({ navigate: (...args) => routes.push(args) }) },
+    '../ui/PillButton': component('Button'),
+  };
+  const shared = { ...kit, '../../theme': theme, '../theme': theme, '@expo/vector-icons': { Feather: 'Icon', MaterialCommunityIcons: 'Material' },
+    '../ui/ButtonLoadingLine': component('Loading'), './ui/PillButton': component('Button'), './LimeButton': component('Lime') };
+  const locked = load('components/ProFeatureLockedCard.tsx', { ...shared, './ProFeatureIllustration': component('Illustration') });
+  const page = load('components/guest/GuestPage.tsx', {
+    ...kit, 'react-native-safe-area-context': { SafeAreaView: 'Safe' },
+    '../../navigation/tabBarLayout': { useTabBarClearance: () => 90 },
+    '../CrisisSupportSheet': component('Support'),
+    '../BrandWordmark': component('Logo'),
+    '../../assets/02. DAD HEALTH LOGO_COLOR_Dark BG.png': 'wordmark',
+    '../../assets/DH LOGO_LimeWhite_DarkBG.png': 'badge',
+  });
+  const Screen = load(name === 'Today' ? 'screens/HomeScreen.tsx' : 'screens/guest/Guest' + name + '.tsx', {
+    ...kit, '../theme': theme, '../../theme': theme, '@expo/vector-icons': { Feather: 'Icon' },
+    'react-native-svg': { ...component('Svg'), Circle: 'Circle' },
+    '../components/guest/GuestPage': page, '../../components/guest/GuestPage': page,
+    '../components/ui/PillButton': component('Button'), '../../components/ui/PillButton': component('Button'),
+    '../../components/guest/GuestProPreview': load('components/guest/GuestProPreview.tsx', { ...kit, '../ProFeatureLockedCard': locked }),
+    '../components/ui/ScoreRings': component(ScoreRings),
+    '../components/ui/Surface': load('components/ui/Surface.tsx', kit),
+    '../../components/ui/Surface': load('components/ui/Surface.tsx', kit),
+    '../../components/ui/ListRow': load('components/ui/ListRow.tsx', shared),
+    '../../components/body/BodyActionCard': load('components/body/BodyActionCard.tsx', shared),
+    '../../components/mockup/CircleCard': load('components/mockup/CircleCard.tsx', shared),
+    '../../lib/dashboardIcons': { dashboardIcon: () => 'users' },
+    '../../components/mind/MindQuickFixes': component('QuickFixes'),
+    '../../components/ScreenErrorNotice': component('Error'),
+    '../../assets/body-ai-workout-blurred-preview.png': 1, '../../assets/body-meal-planner-blurred-preview.png': 2,
+    '../../assets/mind-plan-blurred-preview.png': 3,
+  }).default;
+  return { routes, render(props = {}) { cursor = 0; return nodes(Screen(props)); } };
+}
+const tapText = (tree, text) => tree.find(n => n.type === 'Pressable' && texts(n).includes(text)).props.onPress();
+const modal = tree => tree.find(n => n.type === 'Modal');
+
+test('guest headers use the full wordmark only on Today and preserve Sign in', () => {
+  for (const name of ['Today', 'Mind', 'Body', 'Bond', 'Community']) {
+    const { render, routes } = guestScreen(name);
+    const tree = render({ circles: [] });
+    assert.deepEqual(tree.filter(n => n.type === 'Logo').map(n => n.props.source), [name === 'Today' ? 'wordmark' : 'badge']);
+    tapText(tree, 'Sign in');
+    assert.deepEqual(routes, [['Login']]);
+  }
+});
+
+test('guest Today labels one example, routes to existing tabs and waits for iOS dismissal before login', () => {
+  const { render, routes } = guestScreen('Today', 'ios');
+  const home = render();
+  assert.equal(home.filter(n => n.type === 'Circle' && n.props.strokeLinecap === 'round').length, 3);
+  assert.equal(home.filter(n => n.type === 'Svg').length, 1);
+  assert.ok(home.some(n => n.type === 'Text' && texts(n).includes('Example')));
+  assert.ok(home.some(n => n.props.accessibilityLabel === 'Example score, 72'));
+  assert.ok(home.some(n => n.type === 'Text' && texts(n).includes('72')));
+  const progress = home.filter(n => n.type === 'Circle' && n.props.strokeLinecap === 'round');
+  assert.deepEqual(progress.map(n => n.props.stroke), Object.values(theme.pillarColors));
+  assert.ok(progress.every(n => n.props.strokeDashoffset > 0 && n.props.strokeDashoffset < 2 * Math.PI * n.props.r));
+  for (const label of ['Sign in', 'I already have an account', 'Mind', 'Body', 'Bond']) tapText(home, label);
+  assert.deepEqual(routes.splice(0), [['Login'], ['Login'], ['Mind'], ['Fit'], ['Bond']]);
+  home.find(n => n.props.label === 'Start free trial').props.onPress();
+  assert.ok(modal(render()).props.visible);
+  render().find(n => n.props.label === 'Continue to sign up').props.onPress();
+  assert.equal(routes.length, 0);
+  assert.equal(modal(render()).props.visible, false);
+  modal(render()).props.onDismiss();
+  assert.deepEqual(structuredClone(routes), [['Login', { mode: 'signup' }]]);
+  assert.ok(!modal(render()));
+});
+
+test('both urgent help buttons open and close crisis support without an account', () => {
+  for (const name of ['Today', 'Mind']) {
+    const { render, routes } = guestScreen(name);
+    tapText(render(), name === 'Mind' ? 'Get help now' : 'Need urgent help? Get support now');
+    render().find(n => n.type === 'Support').props.onClose();
+    assert.ok(!render().some(n => n.type === 'Support'));
+    assert.deepEqual(routes, []);
+  }
+});
+
+test('all three blurred Pro cards and their Unlock buttons open the dismissible shared prompt', () => {
+  for (const [name, count] of [['Mind', 1], ['Body', 2]]) {
+    const { render, routes } = guestScreen(name);
+    const cards = render().filter(n => n.type === 'Pressable' && n.props.accessible === false);
+    assert.equal(cards.length, count);
+    for (const card of cards) {
+      assert.ok(nodes(card).some(n => n.type === 'Image' && n.props.source === (name === 'Mind' ? 3 : cards.indexOf(card) + 1)));
+      card.props.onPress();
+      assert.ok(modal(render()).props.visible);
+      modal(render()).props.onRequestClose();
+      assert.ok(!modal(render()));
+      nodes(card).find(n => n.props.label === 'Unlock').props.onPress();
+      assert.ok(modal(render()).props.visible);
+      tapText(render(), 'Not now');
+      assert.ok(!modal(render()));
+    }
+    assert.deepEqual(routes, []);
+    cards[0].props.onPress();
+    tapText(render(), 'I already have an account');
+    assert.deepEqual(routes, [['Login']]);
+    assert.ok(!modal(render()));
+  }
+});
+
+test('guest tools keep calculator and Quick Fixes available and gate account-only activity', () => {
+  for (const name of ['Body', 'Mind', 'Bond']) {
+    const { render, routes } = guestScreen(name);
+    const tree = render();
+    if (name === 'Body') {
+      tapText(tree, 'Free this week');
+      tapText(tree, 'Calorie calculator');
+    }
+    if (name === 'Bond') {
+      tapText(tree, 'Sign in to start');
+      tapText(tree, 'Cook Together');
+    }
+    if (name === 'Mind') {
+      tapText(tree, 'Sign in to start reset');
+      assert.ok(tree.some(n => n.type === 'QuickFixes' && n.props.rings));
+      tree.find(n => n.props.accessibilityLabel === 'Sign in to journal').props.onPress();
+    }
+    assert.deepEqual(routes, [['Login'], [name === 'Body' ? 'TDEECalculator' : 'Login']]);
+    if (name === 'Bond') {
+      for (const label of ['Dad Days', 'Bond Milestones']) {
+        tapText(tree, label);
+        assert.ok(modal(render()).props.visible);
+        assert.doesNotMatch(JSON.stringify(render()), /session complete|session saved/i);
+        tapText(render(), 'Not now');
+      }
+    }
+  }
+});
+
+test('guest circles use returned IDs without counts or invented weekly content and handle failure', () => {
+  const { render, routes } = guestScreen('Community');
+  const circles = [1, 2, 3, 4].map(id => ({ id: String(id), name: 'Circle ' + id, members_count: 87654 }));
+  const tree = render({ circles });
+  assert.doesNotMatch(JSON.stringify(tree), /87654|weekly question|trending/i);
+  assert.ok(!tree.some(n => n.type === 'Text' && /^(?:0|87654) dads?$/.test(texts(n)[0])));
+  for (const circle of circles) tapText(tree, circle.name);
+  assert.deepEqual(JSON.parse(JSON.stringify(routes)), circles.map(c => ['CommunityFeed', { circleId: c.id }]));
+  assert.ok(!render({ circles: [], offline: true, error: 'failed' }).some(n => n.type === 'Error'));
+  assert.ok(render({ circles: [], offline: false, error: 'failed' }).some(n => n.type === 'Error'));
+});

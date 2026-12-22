@@ -90,7 +90,7 @@ test('daily check-in uses approved Mind, Body, Bond wording with optional Sleep'
   assert.ok(prompt.includes("Still haven't checked in today? Take a moment when you're ready."));
   assert.ok(screen.includes('if (checkInModalOpen)'));
   // f734767 widened the guard so the prompt never stacks on the report, score sheet or biometric prompt.
-  assert.ok(screen.includes('if (reportOpen || reportNativePresented || checkInNativePresented || openWeeklyReport || scoreSheetOpen || pendingBiometricEnrollment || openScoreDetail || permissionPresented || requestedCheckIn) {'));
+  assert.ok(screen.includes('if (reportOpen || reportNativePresented || checkInNativePresented || openWeeklyReport || scoreSheetOpen || scoreNativePresented || pendingBiometricEnrollment || openScoreDetail || permissionPresented || requestedCheckIn) {'));
   assert.ok(modal.includes('Skip for now'));
   assert.ok(modal.includes('{reminderMessage ??'));
   assert.ok(modal.includes("onRequestClose={close}"));
@@ -117,7 +117,8 @@ test('daily check-in uses approved Mind, Body, Bond wording with optional Sleep'
   assert.ok(modal.includes("setStage(stage === 'mind' ? 'body' : 'bond')"));
   assert.ok(modal.includes("setStage('mind')"));
   const publicHome = await source('screens/HomeScreen.tsx');
-  assert.ok(publicHome.includes('lowestLabel="Very low"'));
+  assert.match(publicHome, /<GuestSupport/);
+  assert.doesNotMatch(publicHome, /Very low|lowestLabel/);
   assert.ok(dashboard.includes('payload: { date, moodValue, energyLevel, connectionLevel, sleepHours }'));
   assert.ok(dashboard.includes('stress_level: log.stress_level ?? null'));
   assert.ok(dashboard.includes('const saveCheckIn = useCallback(async ('));
