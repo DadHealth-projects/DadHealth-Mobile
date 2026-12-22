@@ -69,6 +69,17 @@ export default function ProSubscriptionScreen() {
   useNotificationPresentation(!checking && Boolean(subscriptions.status) && !subscriptions.statusError, !checking && Boolean(subscriptions.statusError), 'plan');
   const displayError = subscriptions.actionError;
 
+  const showCatalogRecovery = Boolean(user)
+    && subscriptions.storeSupported
+    && !checking
+    && !subscriptions.loading
+    && !subscriptions.statusError
+    && !subscriptions.purchasing
+    && !subscriptions.restoring
+    && !subscriptions.managing
+    && !isOffline
+    && !optionReady;
+
   const planCopy = useMemo(() => ({
     monthly: {
       price: subscriptions.products.find((item) => item.plan === 'monthly')?.displayPrice ?? null,
@@ -261,6 +272,33 @@ export default function ProSubscriptionScreen() {
                 loading={subscriptions.purchasing}
                 loadingLabel="Processing…"
                 disabled={checking || Boolean(subscriptions.statusError) || subscriptions.managing || subscriptions.restoring || subscriptions.status?.canPurchase !== true} />
+            ) : null}
+            {showCatalogRecovery ? (
+              <View className="rounded-[20px] bg-surface p-md gap-sm">
+                <Text
+                  accessibilityLiveRegion="polite"
+                  className="font-body text-subtle text-[14px] leading-[21px] text-center"
+                >
+                  {subscriptions.catalogError
+                    ? 'Subscription options are temporarily unavailable.'
+                    : selectedProduct?.trialEligibility === 'unknown'
+                      ? 'We could not confirm your subscription offer.'
+                      : 'This subscription option is currently unavailable.'}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Reload subscription options"
+                  onPress={() => {
+                    if (isOffline) showOfflineAction('subscriptions');
+                    else void subscriptions.retry();
+                  }}
+                  className="min-h-[48px] items-center justify-center active:opacity-70"
+                >
+                  <Text className="font-heading-bold text-lime text-[14px] tracking-[1.5px] uppercase">
+                    Reload subscription options
+                  </Text>
+                </Pressable>
+              </View>
             ) : null}
             {user && optionReady && trialTerms ? (
               <Text className="font-body text-subtle text-[14px] leading-[20px] text-center">
