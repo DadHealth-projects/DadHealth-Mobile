@@ -18,7 +18,7 @@ test('screens never refresh automatically on focus and refresh indicators are pu
     readFile(new URL('components/bond/PresentDadMode.tsx', root), 'utf8'),
   ]);
 
-  for (const source of [mind, bond, fitness, community, communityFeed, home, dashboard]) {
+  for (const source of [mind, bond, fitness, community, communityFeed, dashboard]) {
     assert.match(source, /refreshing=\{refreshing\}/);
     assert.match(source, /refreshInFlight\.current/);
   }
@@ -64,7 +64,7 @@ test('pillar refresh preserves loaded content and retains first-load skeletons',
   assert.match(pillar, /<RefreshControl refreshing=\{refreshing\} onRefresh=\{handleRefresh\}/);
   assert.match(pillar, /showSkeleton && skeleton \? skeleton : children/);
   assert.match(dashboard, /const showHomeSkeleton =\s*!data && loading && !dashboardError/); // 07cd0d0
-  assert.match(home, /refreshing \? \([\s\S]*?<PublicHomeSkeleton \/>/);
+  assert.doesNotMatch(home, /RefreshControl|Skeleton|usePublicHome/);
   assert.match(communityFeed, /feed\.loading \|\| refreshing \?/);
   assert.doesNotMatch(pillar, /useFocusEffect/);
   // Today's focus refresh lives in the dashboard hook: skipped on first focus, then only when idle.
