@@ -1,4 +1,4 @@
-import { setupBlocksUpgrade } from './onboardingHandoff';
+import { setupBlocksExplicitUpgrade } from './onboardingHandoff';
 import { StackActions, type NavigationProp } from '@react-navigation/native';
 
 import type { AppStackParamList } from '../navigation/AppNavigator';
@@ -7,7 +7,8 @@ import { supabase } from './supabase';
 
 export type UpgradeSource = string;
 
-// Retain the claim until this push is observed, or its originating stack/account ends.
+// Retain the claim until navigation succeeds, its scope ends, or it expires.
+const NAVIGATION_CLAIM_TIMEOUT_MS = 5000;
 const pending = new WeakMap<object, { owner?: string; release: () => void }>();
 function claimNavigation(navigation: NavigationProp<AppStackParamList>, owner: string | undefined, source: string, context: string, feature: string) {
   let root = navigation;
@@ -21,9 +22,14 @@ function claimNavigation(navigation: NavigationProp<AppStackParamList>, owner: s
   let removeState = () => {};
   let removeAuth = () => {};
   let released = false;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
   const claim = { owner, release: () => {
     if (released) return;
     released = true;
+    if (expiry !== undefined) {
+      clearTimeout(expiry);
+      expiry = undefined;
+    }
     if (pending.get(root) === claim) pending.delete(root);
     removeState();
     removeAuth();
@@ -42,7 +48,11 @@ function claimNavigation(navigation: NavigationProp<AppStackParamList>, owner: s
     if (session?.user.id !== owner) claim.release();
   });
   removeAuth = () => subscription.unsubscribe();
-  if (released) removeAuth();
+  if (released) {
+    removeAuth();
+  } else {
+    expiry = setTimeout(claim.release, NAVIGATION_CLAIM_TIMEOUT_MS);
+  }
   return true;
 }
 
@@ -63,7 +73,7 @@ export function navigateToProSubscription(
   interaction: 'lock' | 'cta' | 'badge' = 'cta',
   feature: string = source,
 ) {
-  if (setupBlocksUpgrade(userId)) return false;
+  if (setupBlocksExplicitUpgrade(userId)) return false;
   if (!claimNavigation(navigation, userId, source, context, feature)) return false;
   if (interaction === 'lock' || interaction === 'badge') {
     trackEvent('lock_tapped', { feature, source }, userId);

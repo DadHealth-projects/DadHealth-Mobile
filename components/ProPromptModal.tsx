@@ -4,6 +4,7 @@ import {
   Animated,
   Easing,
   Modal,
+  Platform,
   Pressable,
   Text,
   View,
@@ -32,6 +33,13 @@ function ProPromptModal({
   onDismissed,
   lead,
 }: ProPromptModalProps) {
+  const wasVisible = useRef(false);
+  useEffect(() => {
+    const dismissed = wasVisible.current && !visible;
+    wasVisible.current = visible;
+    if (Platform.OS !== 'ios' && dismissed) onDismissed();
+  }, [visible, onDismissed]);
+
   const backdropOpacity = useRef(new Animated.Value(0)).current;
   const sheetTranslateY = useRef(new Animated.Value(60)).current;
 
