@@ -5,8 +5,8 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import {randomUUID} from 'node:crypto';
 const read=p=>readFileSync(p,'utf8');
-function load(p,mocks={}) { const exports={}; vm.runInNewContext(ts.transpileModule(read(p),{fileName:p,compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022,esModuleInterop:false}}).outputText,
- {exports,Date,AbortController,setTimeout,clearTimeout,require:n=>{assert.ok(n in mocks,n);return mocks[n];}});return exports; }
+function load(p,mocks={},globals={}) { const exports={}; vm.runInNewContext(ts.transpileModule(read(p),{fileName:p,compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022,esModuleInterop:false}}).outputText,
+ {exports,Date,AbortController,setTimeout,clearTimeout,...globals,require:n=>{assert.ok(n in mocks,n);return mocks[n];}});return exports; }
 const onboarding=load('lib/onboarding.ts');
 const handoff=load('lib/onboardingHandoff.ts');
 function renderHarness() {
@@ -33,7 +33,7 @@ test('progress restores profile/draft, preserves unknown saved ages and rejects 
  const h=renderHarness();let owner='a';const requests=[],writes=[];
  const q={select:()=>q,eq:()=>q,maybeSingle:()=>new Promise(resolve=>requests.push(resolve))};
  const hook=load('hooks/useOnboardingProgress.ts',{react:h.react,...restoreLifecycleMocks(),'../lib/supabase':{supabase:{from:()=>q}},'../lib/accountPrivacyCleanup':{
- readOwnerSecret:async id=>id==='a'?JSON.stringify({goals:['draft']}):null,
+ readOwnerSecret:async id=>id==='a'?JSON.stringify({goals:['draft'],revision:null}):null,
  writeOwnerSecret:async(...args)=>writes.push(args),
  }}).default;
  h.run=()=>hook(owner);h.render();requests.shift()({data:{goals:['saved'],custody_pattern:'split',kids_ages:['legacy-value']}});await h.flush();
@@ -76,27 +76,97 @@ test('consent switch remains default off until read; grant confirmation is owner
  owner='b';h.render();resolveWrite();await h.flush();resolveRead(true);await h.flush();assert.equal(grants.length,0);
 });
 test('family no-children save confirms empty ages before one check-in handoff, duplicate taps cannot submit twice',async()=>{
- const h=renderHarness();let owner='a',finish;const calls=[],nav=[];
- const q={upsert:p=>{calls.push(p);return q;},select:()=>q,single:()=>new Promise(r=>finish=r)};
- const choices={goals:['goal'],custody:'no_children',ages:['primary_5_11']};
+ const h=renderHarness();let owner='a',finish,refreshes=0;const calls=[],nav=[];
+ const q={upsert:p=>{calls.push(p);return q;},select:fields=>{assert.ok(fields.split(',').includes('user_id'));return q;},eq:()=>q,maybeSingle:async()=>({data:null}),abortSignal:()=>q,single:()=>new Promise(r=>finish=r)};
+ const choices={goals:[onboarding.GOALS[0].title],custody:'no_children',ages:['primary_5_11']};
  const C=load('screens/subscreens/OnboardingCustodyScreen.tsx',{
  react:h.react,'@expo/vector-icons':{Feather:'Feather'},'react-native':{View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView'},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
  '../../components/Card':{default:'Card'},'../../components/FadeInView':{default:'FadeInView'},'../../components/LimeButton':{default:'Button'},
- '../../contexts/AuthContext':{useAuth:()=>({user:{id:owner},refreshOnboarding:async()=>true})},'../../lib/onboarding':onboarding,
- '../../lib/onboardingHandoff':{beginInitialCheckIn:id=>nav.push(['handoff',id])},'../../hooks/useOnboardingProgress':{default:()=>({choices,ready:true,error:'',change(){}})},
+ '../../contexts/AuthContext':{useAuth:()=>({user:{id:owner},refreshOnboarding:()=>{refreshes++;return new Promise(()=>{});},acceptSavedOnboarding:row=>{nav.push(['handoff',row.user_id]);return true;}})},'../../lib/onboarding':onboarding,
+ '../../components/ui/StackHeader':{default:'Header'},'../../components/ui/PillButton':{default:'PillButton'},
  '../../lib/supabase':{supabase:{from:()=>q}},'../../theme':{colors:{dark:'#000'}}}).default;
- h.run=()=>C({navigation:{reset:v=>nav.push(['reset',v])},route:{params:{}}});h.render();
+ const pendingSaveOwner={current:null};
+ h.run=()=>C({navigation:{reset:v=>nav.push(['reset',v])},progress:{pendingSaveOwner,choices,ready:true,error:'',change(){}}});h.render();
  const press=nodes(h.value,'Button')[0].props.onPress;const first=press();await press();assert.equal(calls.length,1);assert.equal(calls[0].custody_pattern,'no_children');assert.equal(calls[0].kids_ages.length,0);assert.equal(nav.length,0);
- finish({data:{goals:['goal'],custody_pattern:'no_children',kids_ages:[],onboarding_complete:true}});await first;await h.flush();assert.equal(nav[0][0],'handoff');assert.equal(nav[1][0],'reset');
+ finish({data:{user_id:'a',goals:[onboarding.GOALS[0].title],custody_pattern:'no_children',kids_ages:[],onboarding_complete:true}});
+ await h.flush();assert.equal(refreshes,0);await first;
+ assert.equal(nodes(h.value,'Button')[0].props.loading,false);
+ await press();assert.equal(calls.length,1);
+ assert.deepEqual(nav,[['handoff','a']]);
  nav.length=0;owner='b';h.render();const pending=nodes(h.value,'Button')[0].props.onPress();owner='c';h.render();
- finish({data:{goals:['goal'],custody_pattern:'no_children',kids_ages:[],onboarding_complete:true}});await pending;await h.flush();assert.equal(nav.length,0);
- const failed=nodes(h.value,'Button')[0].props.onPress();finish({error:{code:'42501'}});await failed;await h.flush();assert.equal(nav.length,0);
- assert.ok(nodes(h.value,'Text').some(n=>n.children.some(c=>typeof c==='string'&&c.includes('verify your account'))));
+ finish({data:{user_id:'b',goals:[onboarding.GOALS[0].title],custody_pattern:'no_children',kids_ages:[],onboarding_complete:true}});await pending;await h.flush();assert.equal(nav.length,0);
+ const mismatch=nodes(h.value,'Button')[0].props.onPress();
+ finish({data:{...calls.at(-1),user_id:'other'}});await mismatch;await h.flush();assert.equal(nav.length,0);
+ const failed=nodes(h.value,'Button')[0].props.onPress();await h.flush();finish({error:{code:'42501'}});await failed;await h.flush();assert.equal(nav.length,0);
+ assert.ok(nodes(h.value,'Text').some(n=>n.children.some(c=>typeof c==='string'&&c.includes('Permission denied while saving'))));
+ assert.equal(nodes(h.value,'Button')[0].props.loading,false);
+ assert.equal(choices.custody,'no_children');
+ assert.equal(calls.length,4);
+ const retry=nodes(h.value,'Button')[0].props.onPress();await h.flush();finish({data:calls.at(-1)});await retry;await h.flush();
+ assert.deepEqual(nav,[['handoff','c']]);
 
 });
-test('onboarding remains three screens, uses existing check-in prompt and registered owner draft cleanup',()=>{
+for(const committed of [false,true]) test(committed ? 'retry reconciles a committed save without a second write' : 'a stalled upsert releases Saving, keeps daily answers and ignores a late receipt after retry',async()=>{
+ const h=renderHarness(),writes=[],accepted=[];
+ const choices={goals:[onboarding.GOALS[0].title],custody:'daily',ages:['toddler_0_4']};
+ let expire, timerCleared=false;
+ const supabase={from(){
+   const write={};
+   const query={
+     eq:()=>query,maybeSingle:async()=>({data:committed?writes[0].payload:null}),
+     upsert:payload=>{writes.push(write);write.payload=payload;return query;},
+     select:()=>query,
+     abortSignal:signal=>{write.signal=signal;return query;},
+     single:()=>new Promise(resolve=>{write.finish=()=>resolve({data:write.payload});}),
+   };
+   return query;
+ }};
+ const C=load('screens/subscreens/OnboardingCustodyScreen.tsx',{
+   react:h.react,'@expo/vector-icons':{Feather:'Feather'},
+   'react-native':{View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView'},
+   'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
+   '../../components/Card':{default:'Card'},'../../components/FadeInView':{default:'FadeInView'},'../../components/LimeButton':{default:'Button'},
+   '../../contexts/AuthContext':{useAuth:()=>({user:{id:'a'},acceptSavedOnboarding:row=>{accepted.push(row);return true;}})},
+   '../../lib/onboarding':onboarding,'../../lib/supabase':{supabase},
+ '../../components/ui/StackHeader':{default:'Header'},'../../components/ui/PillButton':{default:'PillButton'},
+   '../../theme':{colors:{dark:'#000',lime:'lime',text:'white'}},
+ },{
+   setTimeout:(fn,ms)=>{assert.equal(ms,15000);expire=fn;timerCleared=false;return 1;},
+   clearTimeout:id=>{assert.equal(id,1);timerCleared=true;},
+ }).default;
+ const pendingSaveOwner={current:null};
+ h.run=()=>C({navigation:{},progress:{pendingSaveOwner,choices,ready:true,error:'',change(){}}});h.render();
+ const button=()=>nodes(h.value,'Button')[0].props;
+ const pending=button().onPress();await h.flush();
+ assert.equal(button().loading,true);
+ expire();await pending;await h.flush();
+ assert.equal(writes[0].signal.aborted,true);
+ assert.equal(button().loading,false);
+ assert.ok(nodes(h.value,'Text').some(n=>n.children.some(c=>typeof c==='string'&&c.includes('confirm your save'))));
+ assert.equal(writes.length,1);
+ const retry=button().onPress();
+ writes[0].finish();await h.flush();
+ if(committed){await retry;assert.equal(writes.length,1);assert.deepEqual(accepted,[writes[0].payload]);assert.equal(button().loading,false);return;}
+ assert.equal(accepted.length,0);
+ assert.equal(button().loading,true);
+ assert.equal(writes[1].payload.custody_pattern,'daily');
+ assert.deepEqual(Array.from(writes[1].payload.kids_ages),['toddler_0_4']);
+ writes[1].finish();await retry;await h.flush();
+ assert.deepEqual(accepted,[writes[1].payload]);
+ assert.equal(timerCleared,true);
+ assert.equal(button().loading,false);
+});
+
+test('onboarding retains existing completion and registered owner draft cleanup',()=>{
  const welcome=read('screens/subscreens/WelcomeScreen.tsx'),goals=read('screens/subscreens/OnboardingGoalsScreen.tsx'),family=read('screens/subscreens/OnboardingCustodyScreen.tsx');
- assert.match(welcome,/navigate\('OnboardingGoals'\)/);assert.match(goals,/replace\('OnboardingCustody'/);assert.match(family,/name: 'Tabs'/);
+ assert.match(welcome,/navigate\('OnboardingGoals'\)/);assert.doesNotMatch(goals,/supabase|navigation\.replace/);assert.match(goals,/navigate\('OnboardingCustody'/);assert.doesNotMatch(family,/navigation\.reset\(|CommonActions\.reset\(/);
+ assert.match(family,/acceptSavedOnboarding\(savedProfile\)/);
+ assert.doesNotMatch(family,/refreshOnboarding/);
+ const auth=read('contexts/AuthContext.tsx');
+ assert.match(auth,/applyOnboarding\(owner, true\)/);
+ assert.match(auth,/if \(complete && verifiedCompletion.current === false\) beginInitialCheckIn\(owner\);\s*verifiedCompletion.current = complete;\s*setOnboarding\(\{ owner, complete, loading: false \}\)/);
+ assert.equal((read('navigation/AppNavigator.tsx').match(/progress=\{progress\}/g)??[]).length,2);
+ assert.match(read('contexts/RootNavigator.tsx'),/initialRouteName=\{isOnboarding \? 'Welcome' : 'Tabs'\}/);
  for(const source of [welcome,goals,family])assert.doesNotMatch(source,/navigate\('ProSubscription'/);
  const dashboard=read('screens/DashboardScreen.tsx');assert.equal((dashboard.match(/<DailyCheckInModal/g)??[]).length,1);assert.match(dashboard,/finishInitialCheckIn\(user.id\)/);
  assert.match(read('hooks/useOnboardingProgress.ts'),/writeOwnerSecret/);assert.match(read('lib/accountPrivacyCleanup.ts'),/registerOwnerKey/);
@@ -139,15 +209,16 @@ test('failed onboarding restoration recovers on reconnect and foreground, then u
 });
 
 test('family controls expose radios and checkboxes, preserve multi-select ages and save exact values',async()=>{
- const h=renderHarness(),choices={goals:['goal'],custody:'daily',ages:['primary_5_11']},saved=[];
- const q={upsert:p=>{saved.push(p);return q;},select:()=>q,single:async()=>({data:{...saved.at(-1)}})};
+ const h=renderHarness(),choices={goals:[onboarding.GOALS[0].title],custody:'daily',ages:['primary_5_11']},saved=[];
+ const q={upsert:p=>{saved.push(p);return q;},select:()=>q,abortSignal:()=>q,single:async()=>({data:{...saved.at(-1)}})};
  const C=load('screens/subscreens/OnboardingCustodyScreen.tsx',{
  react:h.react,'@expo/vector-icons':{Feather:'Feather'},'react-native':{View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView'},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
  '../../components/Card':{default:'Card'},'../../components/FadeInView':{default:'FadeInView'},'../../components/LimeButton':{default:'Button'},
- '../../contexts/AuthContext':{useAuth:()=>({user:{id:'a'},refreshOnboarding:async()=>true})},'../../lib/onboarding':onboarding,
- '../../lib/onboardingHandoff':{beginInitialCheckIn(){}},'../../hooks/useOnboardingProgress':{default:()=>({choices,ready:true,error:'',change:p=>{Object.assign(choices,p);h.dirty=true;}})},
+ '../../contexts/AuthContext':{useAuth:()=>({user:{id:'a'},acceptSavedOnboarding:()=>true})},'../../lib/onboarding':onboarding,
+ '../../components/ui/StackHeader':{default:'Header'},'../../components/ui/PillButton':{default:'PillButton'},
  '../../lib/supabase':{supabase:{from:()=>q}},'../../theme':{colors:{dark:'#000',lime:'lime',text:'white'}}}).default;
- h.run=()=>C({navigation:{reset(){}},route:{params:{}}});h.render();
+ const pendingSaveOwner={current:null};
+ h.run=()=>C({navigation:{reset(){}},progress:{pendingSaveOwner,choices,ready:true,error:'',change:p=>{Object.assign(choices,p);h.dirty=true;}}});h.render();
  let controls=nodes(h.value,'Pressable');
  assert.equal(controls.filter(n=>n.props.accessibilityRole==='radio'&&n.props.accessibilityState.checked).length,1);
  assert.ok(nodes(h.value,'Feather').some(n=>n.props.name==='check-circle'));
@@ -157,16 +228,16 @@ test('family controls expose radios and checkboxes, preserve multi-select ages a
  assert.equal(nodes(h.value,'Feather').filter(n=>n.props.name==='check-square').length,2);
  await nodes(h.value,'Button')[0].props.onPress();assert.deepEqual(Array.from(saved[0].kids_ages),['primary_5_11','toddler_0_4']);
  choices.custody='no_children';h.render();assert.equal(nodes(h.value,'Pressable').filter(n=>n.props.accessibilityRole==='checkbox').length,0);
- assert.equal(nodes(h.value,'ScrollView').flatMap(n=>nodes(n,'Button')).length,0);
+ assert.ok(nodes(h.value,'ScrollView').flatMap(n=>nodes(n,'Button')).some(n=>n.props.label==='Continue'));
 });
 
-test('welcome places optional consent below introduction in scroll content and progress/Continue in footer',()=>{
+test('welcome places optional consent and Continue inside scroll content',()=>{
  const h=renderHarness();const C=load('screens/subscreens/WelcomeScreen.tsx',{
  react:h.react,'react-native':{View:'View',Text:'Text',ScrollView:'ScrollView'},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
  '../../components/AnalyticsConsentControl':{default:'Consent'},'../../hooks/useAnalyticsPresentation':{useAnalyticsPresentation:()=>()=>{}},
  '../../contexts/AuthContext':{useAuth:()=>({user:{id:'a'},onboardingComplete:false})},'@react-navigation/native':{useNavigation:()=>({navigate(){}}),useIsFocused:()=>true},
  '../../lib/analytics':{trackEvent(){}},'../../components/FadeInView':{default:'Fade'},'../../components/LimeButton':{default:'Button'},'../../theme':{colors:{dark:'#000'}}}).default;
- h.run=()=>C();h.render();const scroll=nodes(h.value,'ScrollView')[0];assert.equal(nodes(scroll,'Consent').length,1);assert.equal(nodes(scroll,'Consent')[0].props.card,true);assert.equal(nodes(scroll,'Button').length,0);assert.equal(nodes(h.value,'Button')[0].props.label,'Continue');assert.ok(!scroll.props.contentContainerClassName.includes('justify-between'));
+ h.run=()=>C();h.render();const scroll=nodes(h.value,'ScrollView')[0];assert.equal(nodes(scroll,'Consent').length,1);assert.equal(nodes(scroll,'Consent')[0].props.card,true);assert.ok(nodes(scroll,'Button').some(n=>n.props.label==='Continue'));assert.equal(nodes(h.value,'Button')[0].props.label,'Continue');assert.ok(!scroll.props.contentContainerClassName.includes('justify-between'));
 });
 
 test('saved consent without registration stays selected silently and never fires activation callback',async()=>{
@@ -180,4 +251,123 @@ test('saved consent without registration stays selected silently and never fires
  assert.equal(nodes(h.value,'Text').filter(n=>n.props.accessibilityRole==='alert').length,0);
  nodes(h.value,'Switch')[0].props.onValueChange(false);await h.flush();assert.equal(nodes(h.value,'Switch')[0].props.value,false);
  ready=true;nodes(h.value,'Switch')[0].props.onValueChange(true);await h.flush();assert.equal(activated,1);
+});
+
+test('fresh profile ignores an old completed draft, unfinished selections survive interruption',async()=>{
+ const h=renderHarness();
+ let raw=JSON.stringify({goals:['old'],custody:'daily',ages:['toddler_0_4']});
+ const profile={goals:[],custody_pattern:null,kids_ages:[],onboarding_complete:false,updated_at:'new'};
+ const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:profile})};
+ const hook=load('hooks/useOnboardingProgress.ts',{react:h.react,...restoreLifecycleMocks(),
+   '../lib/supabase':{supabase:{from:()=>q}},'../lib/accountPrivacyCleanup':{
+   readOwnerSecret:async()=>raw,writeOwnerSecret:async(_id,_key,value)=>{raw=value;},
+ }}).default;
+ let owner='a';h.run=()=>hook(owner);h.render();await h.flush();
+ assert.deepEqual(structuredClone(h.value.choices),{goals:[],custody:null,ages:[]});
+ h.value.change({goals:['chosen'],custody:'split',ages:['teen_12_plus']});await h.flush();
+ async function reopen(){owner=undefined;h.render();owner='a';h.render();await h.flush();}
+ await reopen();
+ assert.deepEqual(structuredClone(h.value.choices),{goals:['chosen'],custody:'split',ages:['teen_12_plus']});
+ profile.updated_at='reset';
+ await reopen();assert.equal(h.value.choices.custody,null);assert.equal(h.value.choices.goals.length,0);
+ profile.onboarding_complete=true;profile.updated_at='new';
+ await reopen();assert.equal(h.value.choices.goals.length,0);
+});
+
+test('Focus replaces selection and both back actions preserve the same family answers',async()=>{
+ const h=renderHarness(),history=['Welcome','OnboardingGoals'];
+ const navigation={navigate:name=>history.push(name),goBack:()=>history.pop()};
+ const choices={goals:[],custody:null,ages:[]};
+ const progress={pendingSaveOwner:{current:null},ready:true,choices,error:'',change:patch=>Object.assign(choices,patch)};
+ const mocks={react:h.react,'@expo/vector-icons':{Feather:'Feather'},
+  'react-native':{View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView'},
+  'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
+  '@react-navigation/native':{useNavigation:()=>navigation},
+  '../../components/Card':{default:'Card'},'../../components/FadeInView':{default:'FadeInView'},
+  '../../components/ui/StackHeader':{default:'Header'},'../../components/ui/PillButton':{default:'PillButton'},'../../components/LimeButton':{default:'Button'},
+  '../../contexts/AuthContext':{useAuth:()=>({user:{id:'a'}})},'../../lib/onboarding':onboarding,
+  '../../lib/supabase':{supabase:{}},'../../theme':{colors:{dark:'#000',lime:'lime',text:'white'}}};
+ const Focus=load('screens/subscreens/OnboardingGoalsScreen.tsx',mocks).default;
+ const Family=load('screens/subscreens/OnboardingCustodyScreen.tsx',mocks).default;
+ const focus=()=>Focus({navigation,progress});
+  const back=tree=>{
+    assert.equal(nodes(tree,'Header').length,0,
+      'Onboarding must not render a header chevron');
+
+    const buttons=nodes(tree,'PillButton');
+    const control=buttons.find(n=>n.props.label==='Back');
+
+    assert.ok(control,'Back button must exist');
+    assert.equal(control.props.variant,'secondary');
+
+    const scroll=nodes(tree,'ScrollView')[0];
+    assert.ok(scroll);
+    assert.equal(nodes(scroll,'PillButton').length,0,
+      'Back must remain outside scrolling content');
+
+    const footer=nodes(tree,'View').find(n=>
+      n.children.some(c=>c?.type==='Button') &&
+      n.children.some(c=>c===control)
+    );
+
+    assert.ok(footer,'Back and Continue must share the footer');
+
+    const primaryIndex=footer.children.findIndex(c=>c?.type==='Button');
+    const backIndex=footer.children.indexOf(control);
+
+    assert.equal(backIndex,primaryIndex+1,
+      'Back must appear directly below Continue');
+
+    return control.props;
+  };
+ const family=()=>{h.index=0;return Family({navigation,progress});};
+ const button=tree=>nodes(tree,'Button')[0].props;
+ const radios=tree=>nodes(tree,'Pressable').filter(n=>n.props.accessibilityRole==='radio');
+ assert.equal(button(focus()).disabled,true);
+ back(focus()).onPress();assert.deepEqual(history,['Welcome']);
+ history.push('OnboardingGoals');
+ radios(focus())[0].props.onPress();radios(focus())[1].props.onPress();
+ assert.deepEqual(Array.from(choices.goals),[onboarding.GOALS[1].title]);
+ assert.equal(radios(focus()).filter(n=>n.props.accessibilityState.checked).length,1);
+ button(focus()).onPress();assert.equal(history.at(-1),'OnboardingCustody');
+ assert.equal(button(family()).disabled,true);
+ radios(family())[2].props.onPress();radios(family())[1].props.onPress();
+ assert.equal(choices.custody,'daily');assert.equal(button(family()).disabled,true);
+ for(const i of [0,1])nodes(family(),'Pressable').filter(n=>n.props.accessibilityRole==='checkbox')[i].props.onPress();
+ assert.equal(button(family()).disabled,false);
+ back(family()).onPress();assert.equal(history.at(-1),'OnboardingGoals');
+ radios(focus())[2].props.onPress();button(focus()).onPress();
+ assert.equal(radios(family())[1].props.accessibilityState.checked,true);
+ assert.equal(choices.ages.length,2);assert.equal(button(family()).disabled,false);
+ assert.deepEqual(history,['Welcome','OnboardingGoals','OnboardingCustody']);
+});
+
+test('superseded restore cannot overwrite an edit after reconnect',async()=>{
+ const h=renderHarness(), lifecycle=restoreLifecycleMocks(), reads=[];
+ const q={select:()=>q,eq:()=>q,maybeSingle:()=>new Promise(resolve=>reads.push(resolve))};
+ const hook=load('hooks/useOnboardingProgress.ts',{react:h.react,...lifecycle,
+   '../lib/supabase':{supabase:{from:()=>q}},'../lib/accountPrivacyCleanup':{
+   readOwnerSecret:async()=>null,writeOwnerSecret:async()=>{},
+ }}).default;
+ h.run=()=>hook('a');h.render();
+ lifecycle.apps.forEach(fn=>fn('active'));await h.flush();
+ reads[1]({data:null});await h.flush();
+ h.value.change({goals:['new']});await h.flush();
+ reads[0]({data:{goals:['old']}});await h.flush();
+ assert.deepEqual(Array.from(h.value.choices.goals),['new']);
+});
+
+test('completion cleanup waits for pending writes and only clears this owner setup',async()=>{
+ const keys=new Map([['dadhealth.setup.b','other'],['other.a','keep']]);
+ let release;
+ const api=load('lib/accountPrivacyCleanup.ts',{
+  '@react-native-async-storage/async-storage':{default:{getItem:async()=>null,setItem:async()=>{}}},
+  'expo-secure-store':{getItemAsync:async()=>null,deleteItemAsync:async k=>keys.delete(k),
+    setItemAsync:async(k,v)=>{await new Promise(r=>release=r);keys.set(k,v);}},
+  './offlineSync':{},'./biometric':{},'./analytics':{},
+ });
+ const write=api.writeOwnerSecret('a','dadhealth.setup.a','last');
+ const clear=api.clearOnboardingDraft('a');
+ await new Promise(r=>setImmediate(r));release();await Promise.all([write,clear]);
+ assert.deepEqual([...keys],[['dadhealth.setup.b','other'],['other.a','keep']]);
 });
