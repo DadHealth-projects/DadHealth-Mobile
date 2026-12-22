@@ -1,8 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 
-import BodyActionCard from './BodyActionCard';
-import ProBadge from '../dashboard/ProBadge';
+import type { PreviewKind } from '../ProFeatureIllustration';
+import type BodyActionCard from './BodyActionCard';
+import ProFeatureLockedCard from '../ProFeatureLockedCard';
 import { trackEvent } from '../../lib/analytics';
 
 type BodyProLockedCardProps = {
@@ -11,6 +12,7 @@ type BodyProLockedCardProps = {
   description: string;
   icon?: React.ComponentProps<typeof BodyActionCard>['icon'];
   preview?: ImageSourcePropType;
+  previewKind?: PreviewKind;
   previewLabel?: string;
   buttonLabel: string;
   source: string;
@@ -21,10 +23,12 @@ type BodyProLockedCardProps = {
 };
 
 export default function BodyProLockedCard({
-  icon,
   eyebrow,
   title,
   description,
+  preview,
+  previewKind,
+  previewLabel,
   buttonLabel,
   source,
   feature = source,
@@ -39,15 +43,15 @@ export default function BodyProLockedCard({
     trackEvent('lock_viewed', { feature, source }, userId);
   }, [feature, source, trackLockView, userId]);
   return (
-    <BodyActionCard
+    <ProFeatureLockedCard
       eyebrow={eyebrow}
       title={title}
       description={description}
-      icon={icon ?? (feature === 'ai_workout' ? 'ai' : 'shopping-cart')}
-      locked
-      badge={<ProBadge />}
-      actionLabel={buttonLabel.replace(' →', '')}
-      onPress={onUnlock}
+      preview={preview}
+      previewKind={previewKind}
+      previewLabel={previewLabel}
+      buttonLabel={buttonLabel}
+      onUnlock={onUnlock}
     />
   );
 }
