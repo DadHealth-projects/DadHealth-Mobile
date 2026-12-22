@@ -8,6 +8,7 @@ type PillButtonProps = {
   onPress?: () => void;
   /** primary: lime fill (one per view). secondary: raised dark fill. */
   variant?: 'primary' | 'secondary';
+  shape?: 'pill' | 'button';
   disabled?: boolean;
   loading?: boolean;
   loadingLabel?: string;
@@ -19,6 +20,7 @@ export default function PillButton({
   label,
   onPress,
   variant = 'primary',
+  shape = 'pill',
   disabled = false,
   loading = false,
   loadingLabel = 'Please wait…',
@@ -34,13 +36,13 @@ export default function PillButton({
       accessibilityLabel={loading ? loadingLabel : accessibilityLabel ?? label}
       accessibilityState={{ disabled: inactive, busy: loading }}
       style={({ pressed }) => ({ opacity: inactive && !loading ? 0.55 : pressed ? 0.85 : 1 })}
-      className={`min-h-[48px] items-center justify-center rounded-full px-lg py-[12px] ${
+      className={`min-h-[48px] items-center justify-center px-lg ${shape === 'button' ? 'rounded-button py-md' : 'rounded-full py-[12px]'} ${
         primary ? 'bg-lime' : 'bg-surface-raised'
       }`}
     >
       <Text
           maxFontSizeMultiplier={1.4}
-          className={`text-center font-heading-bold text-[15px] tracking-[2px] uppercase ${
+          className={`text-center font-heading-bold text-[15px] uppercase ${shape === 'button' ? 'tracking-[1px]' : 'tracking-[2px]'} ${
             primary ? 'text-dark' : 'text-white'
           }`}
         >

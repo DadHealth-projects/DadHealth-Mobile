@@ -24,7 +24,8 @@ export default function WeightTrendCard({ access, userId, calendar, refreshing, 
   if (!access) return (
     <BodyProLockedCard eyebrow="Weight Trend" title="Track your weight over time"
       description="See how your weight changes over time with your recorded measurements."
-      icon="activity" buttonLabel="Unlock weight trends" source="progressTrends"
+      previewKind="weight" previewLabel="Illustrative weight trend chart"
+      buttonLabel="Unlock weight trends" source="progressTrends"
       feature="trends" userId={userId} onUnlock={onUnlock} />
   );
 
