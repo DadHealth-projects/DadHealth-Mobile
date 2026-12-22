@@ -286,14 +286,18 @@ test('check-in preserves close/save callers; optional dismissal fires only from 
 });
 test('queued saved-week request waits for native dismissal and focus before being consumed',()=>{
   const source=readFileSync(new URL('../screens/DashboardScreen.tsx',import.meta.url),'utf8');
+  const gate=source.indexOf('const dashboardModalBusy =');
+  const gateEnd=source.indexOf(';',source.indexOf('const pushModalBusy =',gate));
+  assert.ok(gate>=0 && gateEnd>gate);
+  const busy=source.slice(gate,gateEnd+1);
   const begin=source.indexOf('// Retain the request while another native modal');
   const end=source.indexOf('}, [isFocused, openWeeklyReport',begin);
   assert.ok(begin>0&&end>begin);
-  const effects=[], state={isFocused:true,openWeeklyReport:'2026-11-09',checkInModalOpen:true,checkInNativePresented:true,
+  const effects=[], state={isFocused:true,tourBusy:false,permissionPresented:false,crisisOpen:false,reportOpen:false,reportNativePresented:false,openWeeklyReport:'2026-11-09',checkInModalOpen:true,checkInNativePresented:true,
     scoreSheetOpen:false,scoreNativePresented:false,openScoreDetail:false,pendingBiometricEnrollment:false,
     isReportWeek:api.isReportWeek,setReportWeek:v=>effects.push(['week',v]),
     setReportOpen:v=>effects.push(['open',v]),onWeeklyReportRequestConsumed:()=>effects.push(['consumed'])};
-  const run=()=>vm.runInNewContext(`(function(){${source.slice(begin,end)}})()`,state);
+  const run=()=>vm.runInNewContext(`(function(){${busy}${source.slice(begin,end)}})()`,state);
   run();assert.equal(effects.length,0);
   state.checkInModalOpen=false;run();assert.equal(effects.length,0);
   state.checkInNativePresented=false;state.isFocused=false;run();assert.equal(effects.length,0);
@@ -305,6 +309,37 @@ test('queued saved-week request waits for native dismissal and focus before bein
   assert.deepEqual(effects,[['week',undefined],['open',true],['consumed']]);
   effects.length=0;
   state.openWeeklyReport='invalid';run();assert.deepEqual(effects,[['consumed']]);
+  effects.length=0;
+  state.openWeeklyReport='latest';
+  for (const key of ['tourBusy','permissionPresented','pendingBiometricEnrollment','reportOpen','reportNativePresented','scoreSheetOpen','crisisOpen']) {
+    state[key]=true;run();assert.deepEqual(effects,[],key);state[key]=false;
+  }
+});
+
+test('simultaneous requests present report first and consume score only after report dismissal',()=>{
+  const source=readFileSync(new URL('../screens/DashboardScreen.tsx',import.meta.url),'utf8');
+  const gate=source.indexOf('const dashboardModalBusy =');
+  const gateEnd=source.indexOf(';',source.indexOf('const pushModalBusy =',gate));
+  const report=source.indexOf('// Retain the request while another native modal');
+  const reportEnd=source.indexOf('}, [isFocused, openWeeklyReport',report);
+  const score=source.indexOf('if (openScoreDetail &&');
+  const scoreEnd=source.indexOf('}, [onScoreDetailRequestConsumed',score);
+  assert.ok(gate>=0 && gateEnd>gate && report>gateEnd && reportEnd>report && score>reportEnd && scoreEnd>score);
+  const calls=[];
+  const state={isFocused:true,data:{},openWeeklyReport:'latest',openScoreDetail:true,requestedCheckIn:false,
+    scoreDetailRequestHandled:{current:false},tourBusy:false,checkInModalOpen:false,checkInNativePresented:false,
+    scoreSheetOpen:false,scoreNativePresented:false,reportOpen:false,reportNativePresented:false,
+    pendingBiometricEnrollment:false,permissionPresented:false,crisisOpen:false,
+    setReportWeek:week=>assert.equal(week,undefined),setReportOpen:v=>calls.push(['report',v]),
+    setScoreSheetOpen:v=>calls.push(['score',v]),onWeeklyReportRequestConsumed:()=>calls.push('report consumed'),
+    onScoreDetailRequestConsumed:()=>calls.push('score consumed')};
+  const run=()=>vm.runInNewContext('(()=>{'+source.slice(gate,gateEnd+1)+'(()=>{'+source.slice(report,reportEnd)+'})();'+source.slice(score,scoreEnd)+'})()',state);
+  run();
+  assert.deepEqual(calls,[['report',true],'report consumed']);
+  state.openWeeklyReport=undefined;state.reportOpen=true;state.reportNativePresented=true;run();
+  state.reportOpen=false;run();assert.equal(calls.length,2);
+  state.reportNativePresented=false;run();run();
+  assert.deepEqual(calls,[['report',true],'report consumed',['score',true],'score consumed']);
 });
 
 
@@ -612,4 +647,32 @@ test('Parsing V4 saved reports does not modify the saved payload', () => {
   api.parseSavedReport(data);
 
   assert.equal(JSON.stringify(data), before);
+});
+
+test('same-render sheet requests are exclusive, including native dismissal and permission blockers',()=>{
+  const source=readFileSync(new URL('../screens/DashboardScreen.tsx',import.meta.url),'utf8');
+  const start=source.indexOf('const canPresentSheet =');
+  const end=source.indexOf('useEffect(',start);
+  assert.ok(start>=0 && end>start);
+  const state={data:{},biometricPresented:false,permissionPresented:false,tourBusy:false,
+    reportOpen:true,scoreSheetOpen:true,checkInModalOpen:true,
+    reportNativePresented:false,scoreNativePresented:false,checkInNativePresented:false};
+  const visible=()=>vm.runInNewContext('(()=>{'+source.slice(start,end)+
+    'return [reportVisible, checkInVisible, scoreVisible].join();})()',state);
+  for(const key of ['biometricPresented','permissionPresented','tourBusy']){
+    state[key]=true;assert.equal(visible(),'false,false,false',key);state[key]=false;
+  }
+  assert.equal(visible(),'true,false,false');
+  state.reportOpen=false;state.reportNativePresented=true;
+  assert.equal(visible(),'false,false,false');
+  state.reportNativePresented=false;
+  assert.equal(visible(),'false,true,false');
+  state.checkInModalOpen=false;state.checkInNativePresented=true;
+  assert.equal(visible(),'false,false,false');
+  state.checkInNativePresented=false;
+  assert.equal(visible(),'false,false,true');
+  state.scoreSheetOpen=false;state.scoreNativePresented=true;state.reportOpen=true;
+  assert.equal(visible(),'false,false,false');
+  state.scoreNativePresented=false;
+  assert.equal(visible(),'true,false,false');
 });

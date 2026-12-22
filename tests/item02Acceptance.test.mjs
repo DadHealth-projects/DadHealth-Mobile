@@ -58,25 +58,34 @@ test('Free teaser handler opens the weekly sheet rather than the paywall; native
   const begin=dashboard.indexOf('onOpen={() => {',dashboard.indexOf('<WeeklyReportCard'));
   // Indentation-agnostic: the handler's closing `}}` is the first line holding only `}}`.
   const end=begin+dashboard.slice(begin).search(/\n\s*\}\}\n/);
+  assert.ok(begin>=0 && end>begin);
   const body=dashboard.slice(begin+'onOpen={() => {'.length,end);
   const calls=[];
   const context={reportOpen:false,reportNativePresented:false,checkInModalOpen:false,checkInNativePresented:false,
-    scoreSheetOpen:false,scoreNativePresented:false,weeklyReportAccess:false,
+    scoreSheetOpen:false,scoreNativePresented:false,weeklyReportAccess:false,tourBusy:false,crisisOpen:false,
+    permissionPresented:false,pendingBiometricEnrollment:false,isFocused:true,requestedCheckIn:false,openWeeklyReport:false,openScoreDetail:false,
     setReportWeek:v=>calls.push(['week',v]),setReportOpen:v=>calls.push(['open',v]),
     latestReport:{loading:false,refresh:()=>calls.push(['refresh'])},openPro:()=>assert.fail('Free entry must not open paywall')};
-  vm.runInNewContext(`(()=>{${body}})()`,context);
+  const gate=dashboard.indexOf('const dashboardModalBusy =');
+  const gateEnd=dashboard.indexOf(';',dashboard.indexOf('const pushModalBusy =',gate));
+  const manual=dashboard.indexOf('const manualModalBlocked =');
+  assert.ok(gate>=0 && gateEnd>gate && manual>gateEnd);
+  const run=()=>vm.runInNewContext('(()=>{'+dashboard.slice(gate,gateEnd+1)+dashboard.slice(manual,dashboard.indexOf(';',manual)+1)+body+'})()',context);
+  run();
   assert.deepEqual(calls,[['week',undefined],['open',true],['refresh']]);
-  calls.length=0;context.reportNativePresented=true;vm.runInNewContext(`(()=>{${body}})()`,context);assert.equal(calls.length,0);
+  calls.length=0;context.reportNativePresented=true;run();assert.equal(calls.length,0);
 });
 test('check-in waits for native report dismissal and only onShow commits one appearance', () => {
-  const start=dashboard.indexOf('  useEffect(() => {\n    if (!todayDate');
-  const end=dashboard.indexOf('\n  }, [activeSection',start);
+  const anchor=dashboard.indexOf('const applyDecision = (storedState:');
+  assert.ok(anchor>=0);
+  const start=dashboard.lastIndexOf('  useEffect(() => {',anchor);
+  const end=dashboard.indexOf('\n  }, [',anchor);
   assert.ok(start>=0 && end>start);
   const body=ts.transpileModule(`(()=>{${dashboard.slice(start+'  useEffect(() => {'.length,end)}})()`, {
     compilerOptions:{target:ts.ScriptTarget.ES2022},
   }).outputText;
   const writes=[];
-  const context={todayDate:'2026-11-15',isFocused:true,activeSection:'HOME',data:{},checkedInToday:false,loading:false,
+  const context={tourBusy:false,crisisOpen:false,scoreNativePresented:false,todayDate:'2026-11-15',isFocused:true,activeSection:'HOME',data:{},checkedInToday:false,loading:false,
     checkInModalOpen:false,checkInNativePresented:false,reportOpen:false,reportNativePresented:true,
     openWeeklyReport:undefined,scoreSheetOpen:false,pendingBiometricEnrollment:false,openScoreDetail:false,permissionPresented:false,requestedCheckIn:false,
     notificationOperation:undefined,notificationOperationFamily:()=>null,confirmNotificationPresentation:()=>assert.fail('No notification is being presented'),
@@ -104,6 +113,7 @@ test('check-in waits for native report dismissal and only onShow commits one app
   assert.equal(context.attemptedCheckInPromptSessions.size,0);
   const a=dashboard.indexOf('  const confirmCheckInShown = useCallback(() => {');
   const b=dashboard.indexOf('\n  }, [promptDecisionKey',a);
+  assert.ok(a>=0 && b>a);
   const shown=dashboard.slice(a+'  const confirmCheckInShown = useCallback(() => {'.length,b);
   context.reportMounted={current:true};context.promptPresentation={current:{key:context.promptDecisionKey,visible:true}};
   vm.runInNewContext(`(()=>{${shown}})()`,context);vm.runInNewContext(`(()=>{${shown}})()`,context);
