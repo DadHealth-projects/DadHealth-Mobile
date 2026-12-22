@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, Text, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { Feather } from '@expo/vector-icons';
@@ -40,10 +40,12 @@ export default function PushPrePermissionPrompt({ eligible, onPresentationChange
     return () => { active = false; };
   }, [eligible, onboardingComplete, user?.id, onAlreadyHandled]);
 
-  useEffect(() => {
-    if (visible) onPresentationChange(true);
+  // A storage lookup can resolve in the same render as a higher-priority sheet.
+  const presented = visible && eligible;
+  useLayoutEffect(() => {
+    if (presented) onPresentationChange(true);
     else if (Platform.OS !== 'ios') onPresentationChange(false);
-  }, [visible, onPresentationChange]);
+  }, [presented, onPresentationChange]);
   const close = () => setVisible(false);
   const decline = async () => {
     const id = user?.id;
@@ -98,7 +100,7 @@ if (alive.current && owner.current === id) close();
   };
 
   return (
-    <Modal onDismiss={() => onPresentationChange(false)} visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => void decline()}>
+    <Modal onDismiss={() => onPresentationChange(false)} visible={presented} animationType={Platform.OS === 'ios' ? 'slide' : 'none'} presentationStyle="fullScreen" onRequestClose={() => void decline()}>
       <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: colors.dark }}>
         <View className="flex-1 justify-between px-[20px] pt-[64px] pb-lg">
           <View className="gap-md">

@@ -1,57 +1,68 @@
 import ButtonLoadingLine from './ui/ButtonLoadingLine';
-import React, { useEffect, useState } from 'react';
-import { Alert, Modal, View, Text, Pressable } from 'react-native';
+import React, { createContext, useEffect, useRef, useState } from 'react';
+import { Alert, Modal, Platform, View, Text, Pressable } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
 import { useAuth } from '../contexts/AuthContext';
 import { getBiometricLabel } from '../lib/biometric';
 import { colors } from '../theme';
 
-export default function BiometricEnrollmentModal() {
-  const { pendingBiometricEnrollment, completeBiometricEnrollment } = useAuth();
+export const BiometricPresentationContext = createContext({
+  presented: false,
+  setDashboardBusy: (_busy: boolean) => {},
+});
+
+export default function BiometricEnrollmentModal({ visible, onShow, onDismiss }: {
+  visible: boolean;
+  onShow: () => void;
+  onDismiss: () => void;
+}) {
+  const { completeBiometricEnrollment } = useAuth();
   const [label, setLabel] = useState('Biometrics');
   const [activeAction, setActiveAction] =
     useState<'enable' | 'skip' | null>(null);
   const busy = activeAction !== null;
 
+  const active = useRef(visible);
+  const resolving = useRef(false);
   useEffect(() => {
-  let mounted = true;
+    active.current = visible;
+    return () => { active.current = false; };
+  }, [visible]);
 
-  getBiometricLabel()
-    .then((value) => {
-      if (mounted) {
-        setLabel(value);
-      }
-    })
-    .catch(() => {});
+  useEffect(() => {
+    void getBiometricLabel().then(value => {
+      if (active.current) setLabel(value);
+    }).catch(() => {});
+  }, []);
 
-  return () => {
-    mounted = false;
-  };
-}, []);
-
-  const visible = !!pendingBiometricEnrollment;
+  // Android removes the dialog on the hidden commit and has no native onDismiss.
+  useEffect(() => {
+    if (!visible && Platform.OS !== 'ios') onDismiss();
+  }, [visible, onDismiss]);
 
   const resolve = async (enable: boolean) => {
-  if (busy) return;
-
-  setActiveAction(enable ? 'enable' : 'skip');
-
-  try {
-    const result = await completeBiometricEnrollment(enable);
-    if (result.error) Alert.alert(`${label} login`, result.error);
-  } catch {
-    Alert.alert(`${label} login`, `${label} login could not be enabled. Please try again.`);
-  } finally {
-    setActiveAction(null);
-  }
-};
+    if (!visible || !active.current || resolving.current) return;
+    resolving.current = true;
+    setActiveAction(enable ? 'enable' : 'skip');
+    try {
+      const result = await completeBiometricEnrollment(enable);
+      if (active.current && result.error) Alert.alert(`${label} login`, result.error);
+    } catch {
+      if (active.current) Alert.alert(`${label} login`, `${label} login could not be enabled. Please try again.`);
+    } finally {
+      resolving.current = false;
+      if (active.current) setActiveAction(null);
+    }
+  };
 
   return (
     <Modal
       visible={visible}
       transparent
-      animationType="fade"
+      animationType={Platform.OS === 'ios' ? 'fade' : 'none'}
+      onShow={onShow}
+      onDismiss={onDismiss}
       onRequestClose={() => resolve(false)}
     >
       <View className="flex-1 bg-black/70 items-center justify-center px-[20px]">
