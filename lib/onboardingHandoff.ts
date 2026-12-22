@@ -14,4 +14,5 @@ export function firstRunTourPending(id?: string) { return Boolean(id && id === o
 export function finishFirstRunTour(id: string) { if (id === owner) tour = undefined; }
 export function initialCheckInPending(id?: string) { return Boolean(id && id === owner && handoff === id); }
 export function finishInitialCheckIn(id: string) { if (id === owner) handoff = undefined; }
+export function setupBlocksExplicitUpgrade(id?: string) { return Boolean(id && id === owner && incomplete); }
 export function setupBlocksUpgrade(id?: string) { return Boolean(id && id === owner && (incomplete || handoff === id)); }

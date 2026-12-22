@@ -73,7 +73,7 @@ export function onboardingSaveErrorMessage(error: unknown): string {
     return 'That selection could not be saved. Please check it and try again.';
   }
   if (code === '42501' || message.includes('row-level security') || message.includes('permission')) {
-    return "We couldn't verify your account. Please sign in again and retry.";
+    return "Permission denied while saving your choices. Please sign in again and retry.";
   }
   if (code === '42703' || message.includes('custody_pattern')) {
     return 'Your app database needs a quick update before this can be saved. Please contact support.';
