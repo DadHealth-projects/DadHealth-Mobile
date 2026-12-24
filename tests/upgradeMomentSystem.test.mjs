@@ -90,7 +90,7 @@ test('upgrade navigation carries source and context; single top chevron pops the
 
       && node.openingElement.attributes.properties.some((attribute) =>
         ts.isJsxAttribute(attribute) && attribute.name.getText(source) === 'accessibilityLabel'
-          && attribute.initializer?.getText(source) === '"Close Dad Health Pro"')) {
+          && attribute.initializer?.getText(source) === '"Close membership"')) {
       exits.push(node);
     }
     ts.forEachChild(node, visit);
@@ -101,7 +101,7 @@ test('upgrade navigation carries source and context; single top chevron pops the
   const buttonCode = ts.transpileModule(`(${exits[0].getText(source)})`, {
     compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  for (const [isPro, label] of [[false, 'Close Dad Health Pro'], [true, 'Close Dad Health Pro']]) {
+  for (const [isPro, label] of [[false, 'Close membership'], [true, 'Close membership']]) {
     let backCalls = 0;
     const button = vm.runInNewContext(buttonCode, {
       React: { createElement: (type, props, ...children) => ({ type, props, children }) },
@@ -145,7 +145,7 @@ test('upgrade analytics carry feature and source', async () => {
     assert.ok(provider.includes(`trackEvent('${event}'`));
   }
   assert.match(provider, /upgrade_moment_dismissed', \{ feature: active\.feature, source: active\.id \}/);
-  assert.match(provider, /if \(!scope\.manager\.request\(\{ \.\.\.request, proactiveEligible \}\)\) return false;[\s\S]*?upgrade_moment_shown/);
+  assert.match(provider, /if \(!scope\.manager\.request\(request\)\) return false;[\s\S]*?upgrade_moment_shown/);
   assert.match(provider, /pending\.current = \{ request: active, upgrade \};[\s\S]*?upgrade_moment_dismissed/);
   assert.match(provider, /if \(!scope\.manager\.dismiss\(next\.request\.screen\)\) return;[\s\S]*?paywall_opened/);
 
@@ -161,7 +161,8 @@ test('upgrade analytics carry feature and source', async () => {
     read('screens/subscreens/ManualActivityHistoryScreen.tsx'),
   ]);
   assert.match(dashboard, /openPro\('score', 'Understand your score', 'lock', 'score_insights'\)/);
-  assert.match(fitness, /'progressTrends', 'Body progress trends', user\?\.id, 'lock', 'trends'/);
-  assert.match(fitness, /'aiWorkout', 'AI Workout', user\?\.id, 'lock', 'ai_workout'/);
+  assert.match(fitness, /source: 'fitness_membership'/);
+  assert.doesNotMatch(fitness, /<ProUpgradeSection|Unlock AI workouts|Unlock meal planner/);
+  assert.equal((fitness.match(/onPress=\{requireAuth\}/g) ?? []).length, 2);
   assert.match(history, /'progressTrends', 'Manual activity trends', user\?\.id, 'lock', 'trends'/);
 });
