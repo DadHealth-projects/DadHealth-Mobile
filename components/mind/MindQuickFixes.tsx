@@ -63,7 +63,7 @@ export default function MindQuickFixes({ rings = false, onRequireSignIn }: {
   return (
     <View className={rings ? 'gap-sm rounded-[24px] bg-surface p-[20px]' : 'gap-sm'}>
       <View className="gap-xs">
-        <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Four free quick fixes</Text>
+        <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Four quick fixes</Text>
         <Text className="font-body text-muted-text text-[14px] leading-[18px]">Small ways to make room for what you need.</Text>
       </View>
       <View className="gap-sm">
