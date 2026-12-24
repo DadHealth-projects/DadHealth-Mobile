@@ -67,9 +67,9 @@ export default function GuestPage({ title, children }: GuestPageProps) {
               <View className="mb-[18px] h-[5px] w-[44px] self-center rounded-full bg-white/30" />
               <ScrollView style={{ flexShrink: 1 }} contentContainerClassName="gap-[14px] pb-md">
                 <Text accessibilityRole="header" className="font-heading uppercase text-white text-[41px] leading-[41px]">Create your Dad Health account</Text>
-                <Text className="font-body text-[17px] leading-[22px] text-white/75">Create a free account to track your progress, keep a journal and build your Dad Health Score.</Text>
+                <Text className="font-body text-[17px] leading-[22px] text-white/75">Create an account to track your progress, keep a journal and build your Dad Health Score.</Text>
                 <View className="rounded-[14px] bg-dark border border-track p-md">
-                  <Text className="font-body text-white text-[14px] leading-[19px]">Choose <Text className="font-body-semibold text-lime">Create Account</Text> on the next screen. Check trial eligibility in Pro after signing in.</Text>
+                  <Text className="font-body text-white text-[14px] leading-[19px]">Choose <Text className="font-body-semibold text-lime">Create Account</Text> on the next screen. Check trial eligibility after signing in.</Text>
                 </View>
                 <PillButton label="Continue to sign up" onPress={() => continueToLogin('signup')} />
                 <Pressable accessibilityRole="button" className="min-h-[54px] items-center justify-center rounded-full border border-white/30 px-md active:opacity-70" onPress={() => continueToLogin('login')}>

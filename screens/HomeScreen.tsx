@@ -11,7 +11,7 @@ import { pillarColors } from '../theme';
 
 const pillars = [
   { name: 'Mind', pillar: 'mind', tab: 'Mind', detail: 'A 5-minute reset when you need one' },
-  { name: 'Body', pillar: 'body', tab: 'Fit', detail: 'A free workout every week' },
+  { name: 'Body', pillar: 'body', tab: 'Fit', detail: 'A workout every week' },
   { name: 'Bond', pillar: 'bond', tab: 'Bond', detail: 'Time with your kids that counts' },
 ] as const;
 
