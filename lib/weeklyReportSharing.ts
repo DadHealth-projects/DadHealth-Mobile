@@ -50,7 +50,6 @@ export function buildWeeklyReportHtml(report: SavedWeeklyReport, fontCss = ''): 
     .tile { display: table-cell; width: 33.33%; background: #151515; border-radius: 20px; padding: 18px 8px; text-align: center; }
     .protected { color: #9DDFFF; } .protection-date { break-inside: avoid; }
     .focus { background: #C8F55A; color: #0A0A0A; } .focus h2 { margin-top: 14px; }
-    .locked { text-align: center; } .decoration { height: 14px; border-radius: 12px; background: #303030; width: 60%; margin: 12px auto; filter: blur(4px); }
     .footer { font-size: 11px; border-top: 1px solid #303030; padding-top: 12px; }
     h1,h2,h3 { break-after: avoid; } p { orphans: 3; widows: 3; }
   </style></head><body>
@@ -69,7 +68,7 @@ export function buildWeeklyReportHtml(report: SavedWeeklyReport, fontCss = ''): 
           <h2>${escapeHtml(reportStreakLabel(details.streak.days))}</h2><p>At report time</p>
       ${details.streak.protectedDates.length ? `<h3 class="protected">&#10052; Streak protected</h3>` : ''}
       ${details.streak.protectedDates.map(date => `<div class="protection-date"><p>${escapeHtml(reportProtection(date))}<br>${escapeHtml(new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }))}</p></div>`).join('')}
-    </div>` : report.access === 'free' ? `<div class="card locked"><div class="decoration"></div><h2>See what drove your week</h2><p class="eyebrow">PRO</p><p>See my full week</p></div>` : ''}
+    </div>` : ''}
     <p class="footer">Saved weekly report ${escapeHtml(dates)}. Values reflect the saved report, not live activity.</p>
     ${focus ? `<div class="card focus"><h3>Your one focus for next week</h3><h2>${escapeHtml(focus.title)}</h2><p>${escapeHtml(focus.explanation)}</p></div>` : ''}
   </body></html>`;

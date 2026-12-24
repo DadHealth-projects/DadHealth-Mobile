@@ -188,17 +188,7 @@ export default function WeeklyReportSheet({ visible, report, loading, error, emp
                   </View>)}
                 </View> : null}
               </Surface>
-            </> : report.access === 'free' ? <>
-              <Surface variant="focus" className="items-center gap-sm py-[28px]">
-                <View className="h-[52px] w-[52px] items-center justify-center rounded-full bg-surface-raised">
-                  <Feather name="lock" size={22} color={colors.textSecondary} />
-                </View>
-                <Text className="font-heading text-white text-[26px] leading-[29px] uppercase text-center">See what drove your week</Text>
-                <Text className="font-body text-subtle text-[15px] leading-[21px] text-center">Workouts, Bond sessions, your streak and your one focus for next week.</Text>
-                <Text className="font-heading-bold text-lime text-[13px] tracking-[2px]">PRO</Text>
-              </Surface>
-              <PillButton label="See my full week →" onPress={onUpgrade} />
-            </> : null}
+            </> : report.access === 'free' ? <PillButton label="View membership" onPress={onUpgrade} /> : null}
             <Pressable onPress={() => void saveReport()} disabled={preparingExport} accessibilityRole="button"
               accessibilityLabel={preparingExport ? 'Preparing report' : 'Save report'} accessibilityState={{ disabled: preparingExport, busy: preparingExport }}
               style={{ opacity: 1 }}
