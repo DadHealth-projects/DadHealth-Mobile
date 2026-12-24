@@ -135,7 +135,8 @@ test('Dad Days and Cook Together existing integrations remain wired', async () =
     read('../dadHealth/supabase/schema.sql'),
   ]);
   assert.match(bond, /navigate\('DadDaysSearch'\)/);
-  assert.match(dadDays, /FREE_LIMIT/);
+  assert.doesNotMatch(dadDays, /FREE_LIMIT/);
+  assert.match(dadDays, /dadDaysAccess === false/);
   assert.match(dadDays, /childAge/);
   assert.match(dadDays, /budget/);
   assert.match(dadDays, /radius/);
