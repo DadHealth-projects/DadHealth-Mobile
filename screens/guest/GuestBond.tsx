@@ -24,12 +24,13 @@ export default function GuestBond() {
             <Feather name="arrow-right" size={15} color={colors.lime} />
           </Pressable>
         </View>
-        <BodyActionCard eyebrow="Cook Together" title="This week's free recipe" icon="coffee"
+        <BodyActionCard eyebrow="Cook Together" title="This week's recipe" icon="coffee"
           description="Sign in for a kids’ recipe you can make together tonight." onPress={() => navigation.navigate('Login')} />
         <BodyActionCard eyebrow="Dad Days" title="Ideas for your next day out" icon="sun"
           description="Sign up to search by your child’s age and your budget." onPress={showSignup} />
-        <BodyActionCard eyebrow="Bond Milestones" title="Moments that matter" icon="heart" locked
-          description="Needs a free account." onPress={showSignup} />
+        <BodyActionCard eyebrow="Bond Milestones" title="Moments that matter" icon="heart"
+          description="Save notes and photos of the moments you share, from first bike rides to bedtime laughs."
+          onPress={showSignup} />
       </>}
     </GuestPage>
   );

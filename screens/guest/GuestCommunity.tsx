@@ -50,7 +50,7 @@ export default function GuestCommunity({ circles, offline, error, retry, loading
           ))}
         </View>
       ) : null}
-      <Text className="font-body text-white/75 text-center text-[13px] leading-[18px]">Free to join. Create an account to post and reply.</Text>
+      <Text className="font-body text-white/75 text-center text-[13px] leading-[18px]">Create an account to post and reply.</Text>
     </GuestPage>
   );
 }
