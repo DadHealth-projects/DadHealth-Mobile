@@ -12,7 +12,7 @@ export function resolveNotificationDestination(data:Record<string,unknown>):Noti
    if(data.pillar==='bond') return {...tab('Bond',{revealPresentDad:true}),family:'bond-control'};
    return null;
  case 'trial_ending':return data.destination_version==='1'&&isValidCommunityPostId(data.trial_episode)
-   ?{route:'ProSubscription',params:{source:'trial_notification',context:'Your Pro trial'},family:'plan'}:null;
+   ?{route:'ProSubscription',params:{source:'trial_notification',context:'Your trial'},family:'plan'}:null;
  case 'weekly_score':return isReportWeek(data.reporting_week)?{...tab('Home',{openWeeklyReport:data.reporting_week}),family:'report'}:null;
  case 'morning_checkin':return data.destination_version==='1'?{...tab('Home',{openDailyCheckIn:true}),family:'check-in'}:tab('Home');
  case 'community_reply':case 'community_like':return isValidCommunityPostId(data.post_id)?{route:'CommunityPostThread',params:{postId:data.post_id},family:'community'}:null;
