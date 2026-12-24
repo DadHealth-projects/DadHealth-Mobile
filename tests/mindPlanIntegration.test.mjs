@@ -158,10 +158,10 @@ test('dashboard unknown plan entry opens verification sheet instead of an upgrad
  const handler = source.slice(start, end + 3);
  const js=ts.transpileModule(handler+'\nglobalThis.open=openCheckInPlan;',{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
  for(const buildMyPlanAccess of [null,true,false]){
-  const calls=[];const ctx={useCallback:fn=>fn,buildMyPlanAccess,requestMoment:()=>calls.push('upgrade'),route:{key:'today'},user:{id:'a'},
+  const calls=[];const ctx={useCallback:fn=>fn,buildMyPlanAccess,openPro:(...args)=>calls.push(args),route:{key:'today'},user:{id:'a'},
    data:{checkedInToday:true},entitlement:{},navigation:{navigate:(...args)=>calls.push(args)}};
   vm.runInNewContext(js,ctx);ctx.open();
-  assert.deepEqual(plain(calls),buildMyPlanAccess===false?['upgrade']:[['Tabs',{screen:'Mind',params:{openPersonalisedPlan:true}}]]);
+  assert.deepEqual(plain(calls),buildMyPlanAccess===false?[['checkIn','Personalised Mind Plan','cta','mind_plan']]:[['Tabs',{screen:'Mind',params:{openPersonalisedPlan:true}}]]);
  }
  const card=read('components/dashboard/CheckInFollowUp.tsx');
  assert.match(card,/Build my plan/);assert.match(card,/A seven-day plan shaped around your goals\./);
