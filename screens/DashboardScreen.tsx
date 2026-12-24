@@ -55,7 +55,6 @@ import { useFitnessLibrary } from '../hooks/useFitnessLibrary';
 import { useCookTogetherRecipes } from '../hooks/useCookTogetherRecipes';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { useNetworkStatus } from '../contexts/NetworkContext';
-import { useUpgradeMomentManager } from '../contexts/UpgradeMomentContext';
 import { CAPS } from '../lib/dashboardCaps';
 import { supabase } from '../lib/supabase';
 import {
@@ -182,7 +181,6 @@ export function DashboardScreenContent({
   const isFocused = useIsFocused();
   const route = useRoute();
   const notificationOperation = (route.params as {notificationOperation?:string}|undefined)?.notificationOperation;
-  const { requestMoment } = useUpgradeMomentManager();
   const { data, loading, error: dashboardError, syncError, checkingIn, refresh, saveCheckIn } = useDashboard(user.id);
   // Shares the owner/generation-keyed health cache with Body and Daily Health.
   const dailyHealth = useDailyHealthBreakdown(user.id);
@@ -613,46 +611,11 @@ useEffect(() => {
 
   const openCheckInPlan = useCallback(() => {
     if (buildMyPlanAccess === false) {
-      requestMoment({
-        id: 'checkIn', trigger: 'explicit', screen: route.key, feature: 'mind_plan',
-        isPro: entitlement.isPro, trialActive: entitlement.trialActive,
-        loading: entitlement.loading, featureAccess: buildMyPlanAccess,
-        hasCompletedAction: Boolean(data?.checkedInToday), userId: user.id,
-      });
+      openPro('checkIn', 'Personalised Mind Plan', 'cta', 'mind_plan');
+    } else {
+      navigation.navigate('Tabs', { screen: 'Mind', params: { openPersonalisedPlan: true } });
     }
-    else {
-  navigation.navigate('Tabs', {
-    screen: 'Mind',
-    params: { openPersonalisedPlan: true },
-  });
-}
-  }, [buildMyPlanAccess, data?.checkedInToday, entitlement.isPro, entitlement.loading, entitlement.trialActive, navigation, requestMoment, route.key, user.id]);
-
-  // Let the existing permission prompt and native sheets finish first.
-  useEffect(() => {
-    if (!isFocused || activeSection !== 'HOME' || isOffline || pushModalBusy || crisisOpen
-      || requestedCheckIn || openWeeklyReport || openScoreDetail || permissionHandledFor !== user.id
-      || checkedInToday !== true || checkingIn || dashboardError || syncError || data?.entitlementReadFailed !== false
-      || entitlement.loading || entitlement.isPro !== false || entitlement.trialActive !== false
-      || scoreInsightsAccess !== false) return;
-
-    let current = true;
-    const key = 'dadhealth_score_prompt_v1.' + user.id;
-    void AsyncStorage.getItem(key).then(seen => {
-      if (!current || seen !== null) return;
-      const shown = requestMoment({
-        id: 'score', trigger: 'automatic', screen: route.key, feature: 'score_insights',
-        userId: user.id, lockTapped: false, hasCompletedAction: checkedInToday,
-        isPro: entitlement.isPro, trialActive: entitlement.trialActive,
-        loading: entitlement.loading, featureAccess: scoreInsightsAccess,
-      });
-      if (shown) return AsyncStorage.setItem(key, 'shown');
-    }).catch(() => { /* Storage unavailable. The manager still caps this session. */ });
-    return () => { current = false; };
-  }, [isFocused, activeSection, isOffline, pushModalBusy, crisisOpen, requestedCheckIn,
-    openWeeklyReport, openScoreDetail, permissionHandledFor, user.id, checkedInToday, checkingIn,
-    dashboardError, syncError, data?.entitlementReadFailed, entitlement.loading, entitlement.isPro, entitlement.trialActive,
-    scoreInsightsAccess, requestMoment, route.key]);
+  }, [buildMyPlanAccess, navigation, openPro]);
 
   const openFocus = useCallback(() => {
     if (todayFocus === 'checkin') {
