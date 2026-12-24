@@ -2,7 +2,9 @@ import { MindResetProvider } from './MindResetContext';
 import MindResetControls from '../components/MindResetControls';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as NativeSplashScreen from 'expo-splash-screen';
-import { Text, View } from 'react-native';
+import { AppState, Text, View } from 'react-native';
+import { loadNativeSubscriptionStatus, SUBSCRIPTION_READ_TIMEOUT_MS } from '../lib/nativeSubscriptions';
+import { watchMembership, type MembershipMode } from '../lib/membershipGate';
 import LimeButton from '../components/LimeButton';
 import type { NavigationContainerRef } from '@react-navigation/native';
 
@@ -23,8 +25,12 @@ function hideNativeSplash() {
 
 export default function RootNavigator({
   navigationRef,
+  gateEnabled = false,
+  children,
 }: {
   navigationRef: NavigationContainerRef<AppStackParamList>;
+  gateEnabled?: boolean;
+  children?: React.ReactNode;
 }) {
     const {
     loading,
@@ -98,16 +104,46 @@ export default function RootNavigator({
   loading ||
   (session && onboardingLoading && onboardingComplete === null);
   const owner = session?.user.id;
-  const biometricVisible = Boolean(owner && pendingBiometricEnrollment && !waitingForSession
+  const gateOwner = gateEnabled && !showDeletionNotice && !waitingForSession
+    && onboardingComplete === true ? owner : undefined;
+  const [access, setAccess] = useState<{
+    owner: string;
+    mode: MembershipMode;
+    verified: (account: string, periodEnd: string | null) => void;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!gateOwner) {
+      setAccess(null);
+      return;
+    }
+    const gate: ReturnType<typeof watchMembership> = watchMembership(
+      gateOwner, loadNativeSubscriptionStatus,
+      mode => setAccess({ owner: gateOwner, mode, verified: gate.verified }),
+      SUBSCRIPTION_READ_TIMEOUT_MS);
+    setAccess({ owner: gateOwner, mode: 'checking', verified: gate.verified });
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active') gate.resume();
+    });
+    return () => {
+      listener.remove();
+      gate.dispose();
+    };
+  }, [gateOwner]);
+
+  const current = gateOwner && access?.owner === gateOwner ? access : null;
+  const allowed = !gateEnabled || current?.mode === 'member';
+  const biometricVisible = Boolean(allowed && owner && pendingBiometricEnrollment && !waitingForSession
     && !showDeletionNotice && onboardingComplete === true && !dashboardBusy
     && (!biometricOwner || biometricOwner === owner));
   // A completed enrollment can still own the native presentation during dismissal.
   const modalOwner = biometricOwner ?? (biometricVisible ? owner : null);
   return (
     <UpgradeMomentProvider navigationRef={navigationRef}>
-    <MindResetProvider key={session?.user.id ?? 'signed-out'} owner={session?.user.id}>
+    <MindResetProvider key={session?.user.id ?? 'signed-out'} owner={allowed ? owner : undefined}>
     <View className="flex-1" onLayout={hideNativeSplash}>
-            {showDeletionNotice ? (
+      {allowed ? children : null}
+      {showDeletionNotice ? (
         <View className="flex-1 bg-dark px-lg items-center justify-center gap-lg">
           <Text className="font-heading-bold text-white text-[24px] text-center">
             Account deletion
@@ -145,6 +181,11 @@ export default function RootNavigator({
           <AppNavigator key="tabs" initialRouteName="Tabs" />
           <DeepLinkManager navigationRef={navigationRef} />
         </>
+      ) : !isOnboarding && !allowed ? (
+        current?.mode === 'recovery' ? (
+          <AppNavigator key={`${session.user.id}:recovery`} membershipRecovery
+            onMembershipVerified={current.verified} />
+        ) : <Splash />
       ) : (
         <BiometricPresentationContext.Provider value={{ presented: Boolean(modalOwner), setDashboardBusy }}>
           <AppNavigator
@@ -154,7 +195,7 @@ export default function RootNavigator({
           <DeepLinkManager navigationRef={navigationRef} />
         </BiometricPresentationContext.Provider>
       )}
-      {session && !waitingForSession && !showDeletionNotice && onboardingComplete === true ? <MindResetControls navigationRef={navigationRef} /> : null}
+      {allowed && session && !waitingForSession && !showDeletionNotice && onboardingComplete === true ? <MindResetControls navigationRef={navigationRef} /> : null}
       <GlobalConnectivityToast />
     </View>
     </MindResetProvider>

@@ -113,13 +113,19 @@ function FontLoadingFailure({ onRetry }) {
   );
 }
 
+// Local QA only until the backend rollout and device checks are complete.
+const gateEnabled = typeof __DEV__ !== 'undefined' && __DEV__
+  && process.env.EXPO_PUBLIC_P03_MEMBERSHIP_GATE === '1';
+
 function AppContent() {
+  const offlineSync = <OfflineSyncManager />;
+  const healthSync = <><AppleHealthManager /><HealthConnectManager /></>;
   return (
     <SafeAreaProvider>
       <NetworkProvider>
         <AuthProvider>
           <NotificationInboxProvider>
-          <OfflineSyncManager />
+          {!gateEnabled && offlineSync}
           <TimezoneSyncManager />
           <OfflineStatusBanner>
             <NavigationContainer
@@ -138,9 +144,11 @@ function AppContent() {
             >
               <StatusBar style="light" />
               <OneSignalManager />
-              <AppleHealthManager />
-              <HealthConnectManager />
-              <RootNavigator navigationRef={navigationRef} />
+              {!gateEnabled && healthSync}
+              <RootNavigator navigationRef={navigationRef} gateEnabled={gateEnabled}>
+                {gateEnabled && offlineSync}
+                {gateEnabled && healthSync}
+              </RootNavigator>
             </NavigationContainer>
           </OfflineStatusBanner>
         </NotificationInboxProvider>
