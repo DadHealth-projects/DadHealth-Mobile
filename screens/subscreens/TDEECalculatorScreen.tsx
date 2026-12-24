@@ -13,7 +13,6 @@ import ScreenHero from '../../components/mockup/ScreenHero';
 import { useAuth } from '../../contexts/AuthContext';
 import { useDashboard } from '../../hooks/useDashboard';
 import { useEntitlement } from '../../hooks/useEntitlement';
-import { PRO_LOCKS } from '../../lib/proMoments';
 import { navigateToProSubscription } from '../../lib/proNavigation';
 import {
   ACTIVITY_LABELS,
@@ -131,19 +130,7 @@ export default function TDEECalculatorScreen() {
               {tdeeAccess === true ? (
                 <View className="gap-md"><Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Insights</Text>{insights.map((text, index) => <View key={index} style={{ padding: 14 }} className="rounded-[12px] bg-surface-raised border-l-2 border-lime"><Text className="font-body text-muted-text text-[14px] leading-[18px]">{text}</Text></View>)}</View>
               ) : tdeeAccess === false ? (
-                <ProLockedPreview lock={PRO_LOCKS.fullTdee} source="full_tdee" feature="full_tdee" userId={user?.id} onPress={openPro}>
-                  <View className="gap-md">
-                    {['Fat loss', 'Aggressive cut', 'Lean bulk'].map(label => (
-                      <View key={label} style={{ padding: 14, columnGap: 12 }} className="flex-row items-center justify-between rounded-[16px] bg-surface-raised">
-                        <View className="flex-1 gap-xs">
-                          <Text className="font-heading-bold text-white text-[14px] uppercase">{label}</Text>
-                          <View className="h-[10px] w-[70%] rounded-full bg-muted-text" />
-                        </View>
-                        <View className="h-[24px] w-[72px] rounded-md bg-muted-text" />
-                      </View>
-                    ))}
-                  </View>
-                </ProLockedPreview>
+                <ProLockedPreview source="full_tdee" feature="full_tdee" userId={user?.id} onPress={openPro} />
               ) : null}
             </View>
           ) : null}

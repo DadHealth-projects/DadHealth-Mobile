@@ -14,18 +14,17 @@ import { useEntitlement } from '../../hooks/useEntitlement';
 import { useManualActivityHistory } from '../../hooks/useManualActivityHistory';
 import { fetchProInsight } from '../../lib/proInsights';
 import { subscribeManualActivityChanges, manualActivityLabel, type ManualActivityPillar } from '../../lib/manualActivities';
-import { PRO_MOMENTS } from '../../lib/proMoments';
 import { navigateToProSubscription } from '../../lib/proNavigation';
 import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { colors } from '../../theme';
 
 type TrendPoint = { week_start: string; mind_manual_points: number; body_manual_points: number; bond_manual_points: number };
 
-function ActivityTrendChart({ values, labels, locked = false }: { values: number[]; labels: string[]; locked?: boolean }) {
+function ActivityTrendChart({ values, labels }: { values: number[]; labels: string[] }) {
   const maximum = Math.max(70, ...values.filter(Number.isFinite));
 
   return (
-    <View className="w-full gap-md" accessible={locked} accessibilityLabel={locked ? 'Weekly manual activity trend preview' : undefined}>
+    <View className="w-full gap-md">
       <View className="flex-row justify-between">
         <Text className="font-body text-muted-text text-[12px]">Week starting</Text>
         <Text className="font-body text-muted-text text-[12px]">Manual activity points</Text>
@@ -33,12 +32,12 @@ function ActivityTrendChart({ values, labels, locked = false }: { values: number
       {labels.map((label, index) => {
         const value = Number.isFinite(values[index]) ? Math.max(0, values[index]) : 0;
         return (
-          <View key={`${label}-${index}`} className="flex-row items-center gap-sm" accessible={!locked} accessibilityLabel={locked ? undefined : `Week starting ${label}: ${value} manual activity points`}>
+          <View key={`${label}-${index}`} className="flex-row items-center gap-sm" accessible accessibilityLabel={`Week starting ${label}: ${value} manual activity points`}>
             <Text className="w-[48px] font-body text-muted-text text-[14px]">{label}</Text>
             <View className="h-[14px] flex-1 overflow-hidden rounded-full bg-track">
-              {!locked && value > 0 ? <View className="h-full rounded-full bg-lime" style={{ width: `${value / maximum * 100}%` }} /> : null}
+              {value > 0 ? <View className="h-full rounded-full bg-lime" style={{ width: `${value / maximum * 100}%` }} /> : null}
             </View>
-            <Text className="w-[48px] text-right font-body-semibold text-white text-[14px]">{locked ? '—' : `${Math.round(value)} pts`}</Text>
+            <Text className="w-[48px] text-right font-body-semibold text-white text-[14px]">{`${Math.round(value)} pts`}</Text>
           </View>
         );
       })}
@@ -196,12 +195,12 @@ export default function ManualActivityHistoryScreen() {
         <AppTopBar actionVariant="rings" leftAccessory={<Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
         <View className="gap-xs">
           <Text className="font-heading text-white text-[34px] uppercase">{pillar} activity</Text>
-          <Text className="font-body text-muted-text text-[14px]">Your manual logs are available on Free and Pro.</Text>
+          <Text className="font-body text-muted-text text-[14px]">Review your saved activities.</Text>
         </View>
 
         {trendsAccess === true ? (
           <View style={{ padding: 20, rowGap: 16 }} className="rounded-[24px] bg-surface">
-            <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Manual activity trend · Pro</Text>
+            <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Manual activity trend</Text>
             {trendLoading && !trendLoaded ? (
               <View className="gap-md">
                 {[0, 1, 2, 3].map(index => (
@@ -218,14 +217,11 @@ export default function ManualActivityHistoryScreen() {
           </View>
         ) : user && entitlementKnown ? (
           <ProLockedPreview
-            lock={PRO_MOMENTS.progressTrends}
             source="progressTrends"
             feature="trends"
             userId={user?.id}
             onPress={() => navigateToProSubscription(navigation, 'progressTrends', 'Manual activity trends', user?.id, 'lock', 'trends')}
-          >
-            <ActivityTrendChart values={[]} labels={['W1', 'W2', 'W3', 'W4']} locked />
-          </ProLockedPreview>
+          />
         ) : user ? (
           <View className="gap-sm rounded-[24px] bg-surface p-[20px]">
             <SkeletonBlock width="55%" height={14} />
@@ -233,7 +229,7 @@ export default function ManualActivityHistoryScreen() {
           </View>
         ) : (
           <View className="gap-sm rounded-[24px] bg-surface p-[20px]">
-            <Text className="font-body text-muted-text text-[14px]">Sign in to see your saved activity history and Pro trend preview.</Text>
+            <Text className="font-body text-muted-text text-[14px]">Sign in to see your saved activity history.</Text>
             <PillButton label="Log in" onPress={() => navigation.navigate('Login')} />
           </View>
         )}
