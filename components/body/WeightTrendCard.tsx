@@ -1,8 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
-import BodyProLockedCard from './BodyProLockedCard';
-import ProBadge from '../dashboard/ProBadge';
+
 import SectionHeader from '../dashboard/SectionHeader';
 import SkeletonBlock from '../skeleton/SkeletonBlock';
 import Surface from '../ui/Surface';
@@ -17,26 +16,16 @@ type Props = {
   access: boolean;
   calendar?: CheckInCalendar | null;
   refreshing: boolean;
-  onUnlock: () => void;
 };
 
-export default function WeightTrendCard({ access, userId, calendar, refreshing, onUnlock }: Props) {
-  if (!access) return (
-    <BodyProLockedCard eyebrow="Weight Trend" title="Track your weight over time"
-      description="See how your weight changes over time with your recorded measurements."
-      previewKind="weight" previewLabel="Illustrative weight trend chart"
-      buttonLabel="Unlock weight trends" source="progressTrends"
-      feature="trends" userId={userId} onUnlock={onUnlock} />
-  );
+export default function WeightTrendCard({ access, userId, calendar, refreshing }: Props) {
+  if (!access) return null;
 
   const today = checkInDate(calendar);
   return (
     <Surface className="gap-md">
       <View className="gap-xs">
-        <View className="flex-row items-center justify-between gap-sm">
-          <SectionHeader title="Weight Trend" className="flex-shrink" />
-          <ProBadge />
-        </View>
+        <SectionHeader title="Weight Trend" className="flex-shrink" />
         <Text className="font-body text-subtle">Last 30 days</Text>
       </View>
       {today && calendar ? (

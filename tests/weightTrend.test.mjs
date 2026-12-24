@@ -97,17 +97,48 @@ function harness() {
   return state;
 }
 
-test('Body guests and unknown access skip history, Free uses the existing lock and subscription route', () => {
+test('Guest, unknown and denied access hide weight history without reads', () => {
   const h = harness();
   assert.equal(h.render(true,false,null),null);
   assert.equal(h.render(null),null);
-  const locked = h.render(false);
-  assert.equal(locked.type,'Locked');
-  assert.equal(locked.props.previewKind,'weight');
-  assert.equal(locked.props.buttonLabel,'Unlock weight trends');
-  locked.props.onUnlock();
-  assert.deepEqual(h.upgrade.slice(1),['progressTrends','Weight trend','a','lock','trends']);
+  assert.equal(h.render(false),null);
   assert.equal(h.reads.length,0);
+});
+
+test('Fitness offers membership for denied trends and waits for a tap', () => {
+  const body = read('screens/FitnessScreen.tsx');
+  const start = body.indexOf('{standalone && hasUser && (aiWorkoutAccess');
+  const end = body.indexOf(') : null}',start);
+  assert.ok(start >= 0 && end > start);
+
+  const jsx = body.slice(start+1,end+8);
+  const js = ts.transpileModule('return ('+jsx+');',{
+    compilerOptions:{jsx:ts.JsxEmit.React}
+  }).outputText;
+
+  const render = Function(
+    'React','Pressable','Text','navigation','standalone','hasUser',
+    'aiWorkoutAccess','mealPlannerAccess','libraryDecision','trendsAccess',js
+  );
+
+  const calls = [];
+  const view = (access, user=true) => render(
+    {createElement:(type,props,...children)=>({type,props,children})},
+    'Pressable','Text',
+    {navigate:(...args)=>calls.push(args)},
+    true,user,true,true,true,access
+  );
+
+  assert.equal(view(false,false),null);
+  assert.equal(view(null),null);
+  assert.equal(view(true),null);
+
+  const button = view(false);
+  assert.equal(button.type,'Pressable');
+  assert.equal(calls.length,0);
+
+  button.props.onPress();
+  assert.deepEqual(calls,[['ProSubscription',{source:'fitness_membership'}]]);
 });
 
 test('Pro and trial use genuine account days, oldest first, without filling gaps or inventing single-point trends', async () => {
@@ -200,7 +231,8 @@ test('owner changes, late reads, downgrade and pull refresh isolate history', as
   assert.equal(h.reads.length,2);
   h.render(true,false,'b'); assert.equal(h.reads.length,3);
   h.unmount(); h.notify('b'); assert.equal(h.reads.length,3);
-  assert.equal(h.render(false).type,'Locked');
+  assert.equal(h.render(false,false,'b'),null);
+  assert.equal(h.reads.length,3);
 });
 
 test('summary stays limited to two and owner notifications refresh creates, edits, imports, deletes and units', async () => {
