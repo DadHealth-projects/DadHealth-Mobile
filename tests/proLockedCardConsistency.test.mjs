@@ -24,31 +24,24 @@ test('Body locked cards preserve guest analytics suppression', async () => {
   assert.match(card, /if\s*\(!trackLockView\s*\|\|\s*viewed\.current\)\s*return/);
 });
 
-test('AI Workout and Meal Planner retain their existing decorative assets', async () => {
+test('AI Workout and Meal Planner use verified actions without images', async () => {
   const screen = await read('screens/FitnessScreen.tsx');
 
-  assert.match(screen, /body-ai-workout-blurred-preview\.png/);
-  assert.match(screen, /body-meal-planner-blurred-preview\.png/);
-  assert.match(screen, /buttonLabel="Unlock AI workouts/);
-  assert.match(screen, /buttonLabel="Unlock meal planner/);
-  assert.match(screen, /trackLockView=\{false\}/);
+  assert.doesNotMatch(screen, /blurred-preview|Unlock|BodyProLockedCard/);
+  assert.match(screen, /aiWorkoutAccess === true[\s\S]*onPress=\{openAIWorkout\}/);
+  assert.match(screen, /mealPlannerAccess === true[\s\S]*onPress=\{openMealPlanner\}/);
 });
 
 const body = await read('screens/FitnessScreen.tsx');
 const mind = await read('screens/MindScreen.tsx');
 
-test('Training Plans stays under the Free standalone gate with the original workout library upgrade', () => {
-  const start = body.indexOf('{standalone && workoutLibraryAccess === false ? (');
-  const end = body.indexOf('<FadeInView delay={240}>', start);
-  assert.ok(start >= 0 && end > start);
-  const lock = body.slice(start, end);
-  assert.match(lock, /<BodyProLockedCard[\s\S]*?previewKind="training"/);
-  assert.match(lock, /buttonLabel=\{PRO_LOCKS.trainingPlans.cta\}/);
-  assert.match(lock, /source="workout_library"\s+feature="workout_library"\s+userId=\{user\?\.id\}/);
-  assert.match(lock, /onUnlock=\{\(\) => navigateToProSubscription\(navigation, 'workout_library', 'Workout library', user\?\.id, 'lock'\)\}/);
+test('Workout library uses one membership link without a training promotion', () => {
+  assert.match(body, /standalone && hasUser && \(aiWorkoutAccess === false[\s\S]*?libraryDecision === false/);
+  assert.equal(body.match(/source: 'fitness_membership'/g)?.length, 1);
+  assert.doesNotMatch(body, /previewKind="training"|PRO_LOCKS.trainingPlans/);
 });
 
-test('Mood Trend keeps free weekly chart, verified correlation, and existing trends upgrade', () => {
+test('Mood Trend keeps weekly chart and verified correlation without a promotion', () => {
   const weekly = mind.indexOf('<MoodWeekCard');
   const correlation = mind.indexOf('{trendsAccess === true ? (', weekly);
   const locked = mind.indexOf(') : trendsAccess === false ? (', correlation);
@@ -57,9 +50,9 @@ test('Mood Trend keeps free weekly chart, verified correlation, and existing tre
   assert.match(mind.slice(weekly, correlation), /values=\{moodWeek\}/);
   assert.match(mind.slice(correlation, locked), /sleepInsights.pattern/);
   const card = mind.slice(locked, end);
-  assert.match(card, /<ProFeatureLockedCard[\s\S]*previewKind="mood"/);
-  assert.match(card, /buttonLabel="Unlock mood trends"/);
-  assert.match(card, /onUnlock=\{openMoodTrends\}/);
+  assert.doesNotMatch(card, /ProFeatureLockedCard|Unlock/);
+  assert.match(card, /onPress=\{openMoodTrends\}/);
+  assert.match(card, /View membership for mood trends/);
   assert.match(mind, /const openMoodTrends = \(\) => navigateToProSubscription\(navigation, 'trends', 'Mood trends', user\?\.id, 'lock'\)/);
   assert.doesNotMatch(card, /moodWeek|sleepInsights|moodSummary/);
 });

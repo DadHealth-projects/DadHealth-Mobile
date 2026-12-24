@@ -17,7 +17,8 @@ test('Today routes feature access through shared keys and keeps unknown state ne
   for (const key of ['mind_plan', 'score_insights', 'weekly_report', 'streak_freeze']) {
     assert.match(screen, new RegExp(`can\\('${key}'\\)`));
   }
-  assert.match(followUp, /\{planAccess === false \? <ProBadge \/> : null\}/);
+  assert.doesNotMatch(followUp, /<ProBadge|with Dad Health Pro/);
+  assert.match(followUp, /onPress=\{onPlan\}/);
   assert.match(streak, /freezeAccess === false && onUpgrade/);
   assert.match(streak, /freezeAccess === true/);
   assert.doesNotMatch(weekly, /reportAccess|isPro/);
@@ -38,8 +39,10 @@ test('Body cards use shared access while retaining Free workout and generated wo
   }
   assert.match(body, /selectedWorkout\?\.id \? \{ workoutId: selectedWorkout\.id \}/);
   assert.match(body, /generatedWorkout \? \{ workoutId: generatedWorkout\.id \}/);
-  assert.match(body, /aiWorkoutAccess === false \? \(/);
-  assert.match(body, /mealPlannerAccess === false \? \(/);
+  assert.match(body, /standalone && aiWorkoutAccess !== false/);
+  assert.match(body, /aiWorkoutAccess === true/);
+  assert.match(body, /standalone && mealPlannerAccess !== false/);
+  assert.match(body, /mealPlannerAccess === true/);
   assert.match(ai, /can\('ai_workout'\)/);
   assert.match(ai, /aiWorkoutAccess === false \?/);
   assert.match(ai, /aiWorkoutAccess !== true/);
