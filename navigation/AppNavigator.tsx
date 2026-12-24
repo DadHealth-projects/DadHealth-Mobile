@@ -99,8 +99,12 @@ const stackLayout: NonNullable<React.ComponentProps<typeof Stack.Navigator>['lay
 
 export default function AppNavigator({
   initialRouteName = 'Tabs',
+  membershipRecovery = false,
+  onMembershipVerified,
 }: {
   initialRouteName?: keyof AppStackParamList;
+  membershipRecovery?: boolean;
+  onMembershipVerified?: (owner: string, periodEnd: string | null) => void;
 }) {
   const { user } = useAuth();
   const setupOwner = initialRouteName === 'Welcome' ? user?.id : undefined;
@@ -108,7 +112,7 @@ export default function AppNavigator({
     <OnboardingProgressProvider owner={setupOwner}>
     <Stack.Navigator
       layout={stackLayout}
-      initialRouteName={initialRouteName}
+      initialRouteName={membershipRecovery ? 'ProSubscription' : initialRouteName}
       screenOptions={{
         headerShown: false,
         animation: 'slide_from_right',
@@ -117,7 +121,21 @@ export default function AppNavigator({
         },
       }}
     >
-      {initialRouteName === 'Welcome' ? (
+      {membershipRecovery ? (
+        <>
+          <Stack.Screen name="ProSubscription" options={{ gestureEnabled: false }}>
+            {() => <ProSubscriptionScreen membershipRecovery onMembershipVerified={onMembershipVerified} />}
+          </Stack.Screen>
+          <Stack.Screen name="Settings">
+            {() => <SettingsScreen membershipRecovery />}
+          </Stack.Screen>
+          <Stack.Screen name="PrivacySecurity" component={PrivacySecurityScreen} />
+          <Stack.Screen name="HealthPermissions">
+            {() => <HealthPermissionsScreen disconnectOnly />}
+          </Stack.Screen>
+          <Stack.Screen name="TermsPrivacy" component={TermsPrivacyScreen} />
+        </>
+      ) : initialRouteName === 'Welcome' ? (
         <>
           <Stack.Screen name="Welcome" component={OnboardingFlowScreen} options={{ animation: 'none', gestureEnabled: false }} />
           <Stack.Screen name="TermsPrivacy" component={TermsPrivacyScreen} options={{ presentation: 'card' }} />
