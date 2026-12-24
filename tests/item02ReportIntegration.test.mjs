@@ -482,7 +482,8 @@ test('Free reports never gain Pro details from the new read states', () => {
     for (const label of ['workouts', 'workout', 'Bond sessions', 'Bond session', 'check-ins', 'check-in', '2', '3', '5', '6']) {
       assert.ok(!texts.includes(label), `Free must not show Pro tile ${label}`);
     }
-    assert.match(view, /See my full week/);
+    assert.match(view, /View membership/);
+    assert.doesNotMatch(view, /See my full week|See what drove your week/);
     // A retained report is shown as-is; the read-state message is only for the no-report case.
     assert.doesNotMatch(view, /couldn|saved report for this week|Retry loading/);
   }

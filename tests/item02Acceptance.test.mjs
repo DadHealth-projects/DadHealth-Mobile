@@ -206,7 +206,7 @@ test('Free sheet and PDF exclude injected restricted details and pillar scores w
     '../ui/ButtonLoadingLine':{default:'ButtonLoadingLine'},'../ui/PillButton':{default:'PillButton'},'../ui/ScoreRings':{default:'ScoreRings'},'../ui/SectionLabel':{default:'SectionLabel'},'../ui/SheetHeader':{default:'SheetHeader'},'../ui/Surface':{default:'Surface'},
   }).default;
   const view=JSON.stringify(Sheet({visible:true,report,userId:'a'}));
-  assert.doesNotMatch(view,/987654|PRIVATE FOCUS/);assert.match(view,/See my full week/);assert.match(view,/"42"/);assert.doesNotMatch(view,/83\.12345|↑ 2 pts|Up 2 points/);
+  assert.doesNotMatch(view,/987654|PRIVATE FOCUS/);assert.match(view,/View membership/);assert.match(view,/"42"/);assert.doesNotMatch(view,/83\.12345|↑ 2 pts|Up 2 points/);
   const sharing=load('lib/weeklyReportSharing.ts',{...fontMocks,'./scorePresentation':scorePresentation,'./weeklyReport':api,'./weeklyReportPresentation':presentation,'expo-print':{},'expo-sharing':{}});
   const html=sharing.buildWeeklyReportHtml(report);
   assert.doesNotMatch(html,/987654|PRIVATE FOCUS/);assert.match(html,/>42<\/text>/);assert.doesNotMatch(html,/\u2191 2 pts/);assert.doesNotMatch(html,/83\.12345|83 \/100/);
@@ -488,5 +488,5 @@ test('V4 Free report sheet preserves access restrictions', () => {
 
   assert.match(view, /Dad Health score 95 out of 95/);
   assert.doesNotMatch(view, /987654|PRIVATE FOCUS|83.12345/);
-  assert.match(view, /See my full week/);
+  assert.match(view, /View membership/);
 });
