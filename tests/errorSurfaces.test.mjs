@@ -148,7 +148,7 @@ test('Body sections remain flat and Bond keeps its approved Present Dad feature 
 
   // label → heading → supporting copy → action → divider
   assert.ok(fitness.includes('border-b border-border pb-lg'));
-  for (const feature of ['Free workout', 'Meal planner']) {
+  for (const feature of ['Available workout', 'Meal planner']) {
     assert.ok(fitness.includes(feature), `Missing Body feature label: ${feature}`);
   }
   assert.equal(fitness.includes('rounded-card'), false);

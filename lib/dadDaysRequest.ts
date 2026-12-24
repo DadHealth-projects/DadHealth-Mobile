@@ -17,7 +17,7 @@ const messages: Record<string, string> = {
   request_timeout: 'Dad Days took too long to respond. Please try again.',
   response_invalid: 'We could not read the Dad Days response. Please try again.',
   server_failed: 'Dad Days is temporarily unavailable. Please try again shortly.',
-  search_limit_reached: 'Your free Dad Days allowance has been used.',
+  search_limit_reached: 'The search limit has been reached. Please check your membership.',
 };
 export class DadDaysRequestError extends Error {
   constructor(public code: string, public status = 0) { super(messages[code] ?? messages.server_failed); }
