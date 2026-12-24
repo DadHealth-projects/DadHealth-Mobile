@@ -3,13 +3,13 @@ import { useNotificationPresentation } from '../../contexts/NotificationInboxCon
 import React, { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import { AppState, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRoute, useNavigation, type NavigationProp } from '@react-navigation/native';
+import { useRoute, useNavigation, useIsFocused, type NavigationProp } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import CancellationFlow, { CancellationScheduled, isScheduledAppleMembership } from '../../components/subscriptions/CancellationFlow';
 import InlineFormError from '../../components/InlineFormError';
+import CrisisSupportSheet from '../../components/CrisisSupportSheet';
 import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
-import ProBadge from '../../components/dashboard/ProBadge';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNetworkStatus } from '../../contexts/NetworkContext';
 import { refreshDashboardForUser } from '../../hooks/useDashboard';
@@ -26,7 +26,13 @@ const THIS_WEEK_FEATURES = [
   'Get workouts, Dad Days and plans built around your life',
 ] as const;
 
-export default function ProSubscriptionScreen() {
+export default function ProSubscriptionScreen({
+  membershipRecovery = false,
+  onMembershipVerified,
+}: {
+  membershipRecovery?: boolean;
+  onMembershipVerified?: (owner: string, periodEnd: string | null) => void;
+} = {}) {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const { user } = useAuth();
   const route = useRoute();
@@ -34,12 +40,30 @@ export default function ProSubscriptionScreen() {
   const presented = useAnalyticsPresentation(user?.id, 'paywall_viewed', { source: upgradeSource((route.params as {source?:string} | undefined)?.source) });
   const { isOffline, showOfflineAction } = useNetworkStatus();
   const [cancellationOwner, setCancellationOwner] = useState<string | null>(null);
-  useEffect(() => { setCancellationOwner(null); }, [user?.id]);
+  const [supportOpen, setSupportOpen] = useState(false);
+  useEffect(() => { setCancellationOwner(null); setSupportOpen(false); }, [user?.id]);
   const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan>('annual');
   const refreshEntitlement = useCallback(() => {
     if (user?.id) void refreshDashboardForUser(user.id);
   }, [user?.id]);
   const subscriptions = useNativeSubscriptions(user?.id, refreshEntitlement);
+  const focused = useIsFocused();
+  const verified = membershipRecovery && focused && !supportOpen
+    && !isOffline && subscriptions.statusConfirmed
+    && subscriptions.status?.isPro === true
+    && !subscriptions.statusError && !subscriptions.actionError
+    && !subscriptions.statusLoading && !subscriptions.loading
+    && !subscriptions.purchasing && !subscriptions.restoring
+    && !subscriptions.managing;
+
+  const periodEnd = subscriptions.status?.currentPeriodEnd ?? null;
+
+  useEffect(() => {
+    if (verified && user?.id) {
+      onMembershipVerified?.(user.id, periodEnd);
+    }
+  }, [verified, user?.id, periodEnd, onMembershipVerified]);
+
   const selectedProduct = subscriptions.products.find((product) => product.plan === selectedPlan);
   const trialAvailable = selectedProduct?.trialEligibility === 'eligible';
   // Recalculated on every render from the current time; the effect below forces
@@ -113,16 +137,16 @@ export default function ProSubscriptionScreen() {
   return (
     <SafeAreaView onLayout={presented} edges={['top', 'bottom']} className="flex-1 bg-dark">
       <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-[20px] pt-sm pb-lg gap-[16px]">
-        <Pressable
+        {!membershipRecovery ? <Pressable
           onPress={() => navigation.goBack()}
           accessibilityRole="button"
-          accessibilityLabel="Close Dad Health Pro"
+          accessibilityLabel="Close membership"
           className="h-[44px] w-[44px] items-center justify-center self-start active:opacity-70"
         >
           <View className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center">
             <Feather name="chevron-left" size={20} color={colors.lime} />
           </View>
-        </Pressable>
+        </Pressable> : null}
 
         {user && (
           ((subscriptions.loading || checking) && !subscriptions.status)
@@ -139,20 +163,19 @@ export default function ProSubscriptionScreen() {
           && !multipleProviders
           && subscriptions.memberships === null ? (
           <ProHeader
-            title="Dad Health Pro"
+            title="Dad Health membership"
             description="Your membership details are temporarily unavailable."
           />
         ) : subscriptions.status?.isPro === true ? (
           <>
             <ProHeader
-              title={trialAccess ? 'Pro Trial' : 'Pro is Active'}
-              description={manualAccess ? 'Pro access provided by Dad Health.' : trialAccess
-                ? 'Your free trial is active. Enjoy full access to Pro features.'
-                : 'Your Dad Health Pro membership is active.'}
+              title={trialAccess ? 'Trial active' : 'Membership active'}
+              description={manualAccess ? 'Membership provided by Dad Health.' : trialAccess
+                ? 'Your free trial includes everything in Dad Health.'
+                : 'You have full access to Dad Health.'}
             />
             <View style={{ borderCurve: 'continuous' }} className="rounded-[24px] bg-surface p-[20px] gap-md">
-              {trialAccess ? <View className="self-start"><ProBadge variant="trial" /></View> : null}
-              <MembershipRow icon="user" label="Membership" value={trialAccess ? 'Pro trial' : 'Pro active'} />
+              <MembershipRow icon="user" label="Membership" value={trialAccess ? 'Free trial' : 'Active'} />
               {manualAccess ? (
                 <MembershipRow icon="shield" label="Access type" value="Provided by Dad Health" />
               ) : (
@@ -191,7 +214,7 @@ export default function ProSubscriptionScreen() {
             {trialAccess ? (
               <View style={{ borderCurve: 'continuous' }} className="rounded-[20px] bg-olive-tint p-md flex-row items-center gap-sm">
                 <Feather name="info" size={20} color={colors.lime} />
-                <Text className="font-body text-white text-[14px] leading-[21px] flex-1">Your trial gives you full access to Pro.</Text>
+                <Text className="font-body text-white text-[14px] leading-[21px] flex-1">All features are included during your trial.</Text>
               </View>
             ) : (
               <View style={{ borderCurve: 'continuous' }} className="rounded-[24px] bg-surface p-[20px] flex-row gap-md">
@@ -200,14 +223,14 @@ export default function ProSubscriptionScreen() {
                 </View>
                 <View className="flex-1 gap-xs">
                   <Text className="font-heading text-white text-[22px] leading-[25px] uppercase">Everything is unlocked</Text>
-                  <Text className="font-body text-subtle text-[14px] leading-[21px]">You have full access to all Pro features across Dad Health.</Text>
+                  <Text className="font-body text-subtle text-[14px] leading-[21px]">Your membership includes every Dad Health feature.</Text>
                 </View>
               </View>
             )}
           </>
         ) : subscriptions.status?.isPro === false || !user ? (
           <>
-            <ProHeader free title={'Unlock the\nfull experience'} description="Go further with personalised plans, advanced tools and more." />
+            <ProHeader free title="Choose your plan" description="Monthly and annual membership include the same features." />
             <View
               style={{ borderCurve: 'continuous', padding: 12, gap: 4 }}
               className="rounded-[24px] bg-surface"
@@ -273,6 +296,13 @@ export default function ProSubscriptionScreen() {
                 loadingLabel="Processing…"
                 disabled={checking || Boolean(subscriptions.statusError) || subscriptions.managing || subscriptions.restoring || subscriptions.status?.canPurchase !== true} />
             ) : null}
+            {user && subscriptions.statusConfirmed && !subscriptions.statusError
+              && subscriptions.status?.canPurchase === false ? (
+              <ProAction outlined label="Manage existing subscription"
+                loading={subscriptions.managing}
+                disabled={checking || subscriptions.purchasing || subscriptions.restoring}
+                onPress={() => isOffline ? showOfflineAction('subscriptions') : void subscriptions.manage()} />
+            ) : null}
             {showCatalogRecovery ? (
               <View className="rounded-[20px] bg-surface p-md gap-sm">
                 <Text
@@ -305,15 +335,15 @@ export default function ProSubscriptionScreen() {
                 {`Payment details are required to start your free trial. Your trial ends on ${trialTerms.trialEndsOn}. Unless you cancel before it ends, your first payment of ${trialTerms.price} will be taken on ${trialTerms.firstPaymentOn}, then ${trialTerms.price} every ${trialTerms.period} until you cancel.`}
               </Text>
             ) : null}
-            <Pressable
+            {!membershipRecovery ? <Pressable
               onPress={() => navigation.goBack()}
               accessibilityRole="button"
               className="min-h-[48px] items-center justify-center active:opacity-70"
             >
               <Text className="font-heading-bold text-subtle text-[14px] tracking-[1.5px] uppercase">Not now</Text>
-            </Pressable>
+            </Pressable> : null}
             <Text className="font-body text-subtle text-[14px] leading-[20px] text-center">
-              Dad Health Free is free forever. You can keep using your free features without subscribing.
+              Crisis support is always free.
             </Text>
             {user && !subscriptions.storeSupported && !subscriptions.loading ? (
               <Text className="font-body text-subtle text-[13px] leading-[18px] text-center">Subscriptions aren’t available on this device right now.</Text>
@@ -321,7 +351,7 @@ export default function ProSubscriptionScreen() {
           </>
         ) : (
           <ProHeader
-            title="Dad Health Pro"
+            title="Dad Health membership"
             description={isOffline
               ? 'Your membership will update when you reconnect.'
               : 'Your membership is temporarily unavailable.'}
@@ -329,12 +359,21 @@ export default function ProSubscriptionScreen() {
         )}
 
         <InlineFormError message={displayError} />
+        {subscriptions.statusError && !isOffline ? (
+          <ProAction label="Try again"
+            disabled={checking || subscriptions.purchasing || subscriptions.restoring || subscriptions.managing}
+            onPress={() => void subscriptions.retry()} />
+        ) : null}
         {subscriptions.notice && !displayError ? (
           <Text accessibilityLiveRegion="polite" className="font-body text-lime text-[14px] leading-[20px] text-center">
             {subscriptions.notice}
           </Text>
         ) : null}
 
+        {membershipRecovery ? (
+          <ProAction outlined label="Account settings"
+            onPress={() => navigation.navigate('Settings')} />
+        ) : null}
         <View className="flex-row flex-wrap items-center justify-center gap-sm">
                   {user && subscriptions.storeSupported ? (
           <Pressable
@@ -350,6 +389,11 @@ export default function ProSubscriptionScreen() {
           </Pressable>
         ) : null}
 
+          <Pressable accessibilityRole="button"
+            onPress={() => setSupportOpen(true)}
+            className="min-h-[44px] justify-center px-xs">
+            <Text className="font-body-semibold text-subtle text-[13px]">Crisis support</Text>
+          </Pressable>
           {['Terms', 'Privacy'].map((label) => (
             <Pressable key={label} onPress={() => navigation.navigate('TermsPrivacy')} accessibilityRole="link" className="min-h-[44px] justify-center px-xs">
               <Text className="font-body-semibold text-subtle text-[13px]">{label}</Text>
@@ -363,6 +407,7 @@ export default function ProSubscriptionScreen() {
           </Text>
         ) : null}
       </ScrollView>
+      {supportOpen ? <CrisisSupportSheet onClose={() => setSupportOpen(false)} /> : null}
     </SafeAreaView>
   );
 }
@@ -376,7 +421,7 @@ function SubscriptionSkeleton() {
     <View accessible accessibilityLabel="Loading your subscription" accessibilityLiveRegion="polite" className="gap-lg">
       <View className="items-center gap-md pb-sm">
         <MaterialCommunityIcons name="crown" size={32} color={colors.lime} />
-        <Text className="font-heading-bold text-lime text-[13px] tracking-[2px]">DAD HEALTH PRO</Text>
+        <Text className="font-heading-bold text-lime text-[13px] tracking-[2px]">DAD HEALTH MEMBERSHIP</Text>
         <SkeletonBlock width={220} height={28} radius={8} />
         <SkeletonBlock width={260} height={16} radius={6} />
       </View>
@@ -398,7 +443,7 @@ function ProHeader({ title, description, free = false }: { title: string; descri
       <View className="h-[64px] w-[64px] rounded-full bg-olive-tint items-center justify-center mb-xs">
         <MaterialCommunityIcons name="crown" size={30} color={colors.lime} />
       </View>
-      {free ? <Text className="font-heading-bold text-lime text-[13px] tracking-[2px]">DAD HEALTH PRO</Text> : null}
+      {free ? <Text className="font-heading-bold text-lime text-[13px] tracking-[2px]">DAD HEALTH MEMBERSHIP</Text> : null}
       <Text accessibilityRole="header" className={`font-heading text-white text-center uppercase ${free ? 'text-[38px] leading-[40px]' : 'text-[34px] leading-[37px]'}`}>{title}</Text>
       <Text className="font-body text-subtle text-[15px] leading-[22px] text-center max-w-[300px]">{description}</Text>
     </View>

@@ -108,7 +108,7 @@ export default function CancellationFlow({ owner, subscriptions, loading, loadEr
         </View>
         {!selected && eligible.length > 1 ? (
           <View className="gap-sm">
-            <Text className="font-body text-subtle text-[14px] leading-[20px]">Choose which subscription to manage. Other subscriptions may still provide Pro access.</Text>
+            <Text className="font-body text-subtle text-[14px] leading-[20px]">Choose which subscription to manage. Other subscriptions may still provide access.</Text>
             {eligible.map(item => <Pressable key={item.id} onPress={() => setSelectedId(item.id)} accessibilityRole="button" style={{ borderCurve: 'continuous' }} className="rounded-[24px] bg-surface p-[20px] gap-xs active:opacity-80">
               <Text className="font-heading text-white text-[22px] uppercase">Apple{item.plan ? ` · ${item.plan === 'annual' ? 'Annual' : 'Monthly'}` : ''}</Text>
               <Text className="font-body text-subtle text-[14px]">Current period ends: {dateLabel(item.currentPeriodEnd) ?? 'Not available'}</Text>
@@ -181,7 +181,7 @@ export function CancellationScheduled({ subscription, busy, offline, error, onBa
       </View>
       <View style={{ borderCurve: 'continuous' }} className="rounded-[20px] bg-olive-tint p-md flex-row gap-sm items-center">
         <Feather name="info" size={20} color={colors.lime} />
-        <Text className="flex-1 font-body text-white text-[14px] leading-[20px]">{covered ? 'You’ll keep full access to Pro until this date.' : 'Your Pro access follows your verified membership status.'}</Text>
+        <Text className="flex-1 font-body text-white text-[14px] leading-[20px]">{covered ? 'You’ll keep full access until this date.' : 'Your access follows your verified membership status.'}</Text>
       </View>
       <View style={{ borderCurve: 'continuous' }} className="rounded-[24px] bg-surface p-[20px] gap-md">
         <View className="flex-row items-center gap-sm"><MaterialCommunityIcons name="apple" size={20} color={colors.lime} /><View className="flex-1"><Row label="Provider" value="Apple" /></View></View>
