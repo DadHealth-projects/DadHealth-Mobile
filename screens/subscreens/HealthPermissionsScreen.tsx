@@ -22,12 +22,14 @@ const DATA_TYPES = [
   ['clock', 'Workouts', 'Recorded exercise duration', 'workouts_synced_at'],
 ] as const;
 
-export default function HealthPermissionsScreen() {
+export default function HealthPermissionsScreen({
+  disconnectOnly = false,
+}: { disconnectOnly?: boolean } = {}) {
   const { user } = useAuth();
-  return <HealthPermissionsContent key={user?.id ?? 'guest'} />;
+  return <HealthPermissionsContent key={user?.id ?? 'guest'} disconnectOnly={disconnectOnly} />;
 }
 
-function HealthPermissionsContent() {
+function HealthPermissionsContent({ disconnectOnly }: { disconnectOnly: boolean }) {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const { user } = useAuth();
   const appleHealth = useAppleHealth(user?.id);
@@ -59,7 +61,7 @@ function HealthPermissionsContent() {
   }, [health.refresh]));
 
   const connect = useCallback(async () => {
-    if (actionRunning.current) return;
+    if (disconnectOnly || actionRunning.current) return;
     actionRunning.current = true;
     try {
       const result = await health.connect();
@@ -84,10 +86,10 @@ function HealthPermissionsContent() {
     } finally {
       actionRunning.current = false;
     }
-  }, [health.connect]);
+  }, [health.connect, disconnectOnly]);
 
   const sync = useCallback(async () => {
-    if (actionRunning.current) return;
+    if (disconnectOnly || actionRunning.current) return;
     actionRunning.current = true;
     try {
       const result = await health.sync();
@@ -109,7 +111,7 @@ function HealthPermissionsContent() {
     } finally {
       actionRunning.current = false;
     }
-  }, [health.sync]);
+  }, [health.sync, disconnectOnly]);
 
   const managePermissions = useCallback(async () => {
     if (!isAndroid) {
@@ -155,6 +157,35 @@ function HealthPermissionsContent() {
     <StackScreen
       header={<StackHeader title="Health permissions" onBack={() => navigation.goBack()} />}
     >
+      {disconnectOnly ? (
+        <Surface className="gap-md">
+          <Text className="font-heading text-white text-[24px] leading-[27px] uppercase">
+            {providerName}
+          </Text>
+
+          {health.loading && !linked ? (
+            <View accessibilityLabel="Checking connection"
+              className="h-[14px] w-[100px] rounded-full bg-surface-raised" />
+          ) : health.error ? (
+            <>
+              <Text accessibilityRole="alert"
+                className="font-body text-subtle text-[14px] leading-[20px]">
+                We couldn’t confirm your connection. Please try again.
+              </Text>
+              <PillButton label="Try again" variant="secondary"
+                disabled={health.loading || health.saving}
+                onPress={() => void health.refresh()} />
+            </>
+          ) : (
+            <Text className="font-body text-subtle text-[14px] leading-[20px]">
+              {linked
+                ? 'You can disconnect this device without an active membership.'
+                : 'No connection found for this account.'}
+            </Text>
+          )}
+        </Surface>
+      ) : (
+        <>
       <Surface className="gap-md">
         <View className="flex-row items-center gap-md">
           <View className="h-[48px] w-[48px] rounded-full bg-olive-tint items-center justify-center">
@@ -313,6 +344,8 @@ function HealthPermissionsContent() {
           </View>
         </View>
       </Surface>
+        </>
+      )}
 
       {user && linked ? (
         <Surface className="py-[4px]">

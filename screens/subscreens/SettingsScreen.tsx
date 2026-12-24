@@ -14,7 +14,7 @@ import type { PrivacyKind } from '../../lib/accountPrivacy';
 import { readWeightUnit } from '../../lib/weightPreferences';
 import type { WeightUnit } from '../../lib/weightUnits';
 
-export default function SettingsScreen() {
+export default function SettingsScreen({ membershipRecovery = false }: { membershipRecovery?: boolean } = {}) {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const { session, signOut } = useAuth();
   const userId = session?.user.id;
@@ -29,7 +29,7 @@ export default function SettingsScreen() {
   useFocusEffect(useCallback(() => {
     let active = true;
 
-    if (userId) {
+    if (userId && !membershipRecovery) {
       void readWeightUnit(userId)
         .then(unit => {
           if (active) setPreference({ owner: userId, unit });
@@ -38,7 +38,7 @@ export default function SettingsScreen() {
     }
 
     return () => { active = false; };
-  }, [userId]));
+  }, [userId, membershipRecovery]));
 
   const [privacyKind, setPrivacyKind] = useState<PrivacyKind | null>(null);
 
@@ -55,11 +55,14 @@ export default function SettingsScreen() {
       overlay={<AccountPrivacySheet key={`${session?.user.id ?? 'signed-out'}:${privacyKind}`} owner={session?.user.id} kind={session ? privacyKind : null} onClose={() => setPrivacyKind(null)} />}
     >
       <Surface className="py-xs">
+        {!membershipRecovery ? <>
         <ListRow icon="user" title="Account" onPress={() => navigation.navigate('Profile')} />
         <ListRow divided icon="bell" title="Push notifications" onPress={() => navigation.navigate('NotificationSettings')} />
         <ListRow divided icon="slash" title="Blocked accounts" onPress={() => navigation.navigate('BlockedAccounts')} />
+        </> : null}
         <ListRow divided icon="lock" title="Privacy & security" onPress={() => navigation.navigate('PrivacySecurity')} />
         <ListRow divided icon="heart" title="Health permissions" onPress={() => navigation.navigate('HealthPermissions')} />
+        {!membershipRecovery ? <>
         {session ? (
           <ListRow
             divided
@@ -70,6 +73,7 @@ export default function SettingsScreen() {
           />
         ) : null}
         <ListRow divided icon="moon" title="Appearance" value="Future" disabled />
+        </> : null}
         <ListRow divided icon="file-text" title="Terms & privacy" onPress={() => navigation.navigate('TermsPrivacy')} />
       </Surface>
 
