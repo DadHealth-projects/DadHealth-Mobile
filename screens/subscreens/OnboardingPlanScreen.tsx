@@ -112,7 +112,7 @@ export default function OnboardingPlanScreen({ onComplete, onBack, saving, saveE
         </View>
         <View className="gap-xs">
           <Text accessibilityRole="header" className="font-heading text-white text-[36px] leading-[38px] uppercase">
-            {active ? (verified ? 'Your Pro access is active' : 'Checking your Pro access') : trial ? 'Start your 7-day' : paid ? 'Choose your Pro subscription' : 'Choose your Dad Health plan'}
+            {active ? (verified ? 'Your membership is active' : 'Checking your membership') : trial ? 'Start your 7-day' : paid ? 'Choose your membership' : 'Choose your Dad Health plan'}
             {!active && trial ? <Text className="text-lime">{'\nFree trial'}</Text> : null}
           </Text>
           {!active && trial ? <Text className="font-body text-muted-text text-[15px] leading-[21px]">Everything in Dad Health, free for 7 days. Cancel any time.</Text> : null}
@@ -153,12 +153,12 @@ export default function OnboardingPlanScreen({ onComplete, onBack, saving, saveE
           </View>
         ) : <Text className="font-body text-white text-[15px] leading-[21px]">{verified ? 'Your access is verified. Continue to finish your setup.' : 'Checking your existing access. Do not purchase again.'}</Text>}
 
-        {!checking && !busy && (subscriptions.statusError ? isOffline : !active && !optionReady && !recovery) ? (
+        {!checking && !busy && (Boolean(subscriptions.statusError) || (!active && !optionReady && !recovery)) ? (
           <View className="rounded-card bg-card p-md gap-sm">
             <Text accessibilityRole="alert" className="font-body text-white text-[14px]">
-              {isOffline ? 'Reconnect to load your options.' : !subscriptions.storeSupported ? 'Subscriptions are unavailable on this device.' : 'We could not load a confirmed subscription offer.'}
+              {isOffline ? 'Reconnect to load your options.' : subscriptions.statusError ? 'We could not confirm your membership. Please try again.' : !subscriptions.storeSupported ? 'Subscriptions are unavailable on this device.' : 'We could not load a confirmed subscription offer.'}
             </Text>
-            {!isOffline && subscriptions.storeSupported ? <PillButton label="Reload subscription options" variant="secondary" onPress={() => void subscriptions.retry()} /> : null}
+            {!isOffline && (subscriptions.statusError || subscriptions.storeSupported) ? <PillButton label={subscriptions.statusError ? "Try again" : "Reload subscription options"} variant="secondary" onPress={() => void subscriptions.retry()} /> : null}
           </View>
         ) : null}
         {subscriptions.actionError || saveError || linkError ? (
@@ -175,6 +175,12 @@ export default function OnboardingPlanScreen({ onComplete, onBack, saving, saveE
           <Text className="font-body text-muted-text text-[12px] leading-[17px] text-center">
             {selected.displayPrice + (selectedPlan === 'annual' ? ' a year' : ' a month') + ', billed immediately. Renews automatically until cancelled. No free trial is available for this account and plan.'}
           </Text>
+        ) : null}
+        {!active && !checking && !recovery && subscriptions.statusConfirmed
+          && !subscriptions.statusError && subscriptions.status?.canPurchase === false ? (
+          <PillButton label="Manage existing subscription" variant="secondary"
+            disabled={busy || isOffline}
+            onPress={() => void subscriptions.manage()} />
         ) : null}
         <PillButton
           label={active ? (saveError ? 'Finish setup' : 'Continue') : recovery ? 'Check purchase' : trial ? 'Start my free trial' : paid ? 'Subscribe' : 'Subscription options unavailable'}

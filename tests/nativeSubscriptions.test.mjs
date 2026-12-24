@@ -52,7 +52,7 @@ test('purchase, restore and manage flows use additive native subscription endpoi
   assert.match(hook, /getAvailablePurchases/);
   assert.match(hook, /finishTransaction/);
   assert.match(hook, /Purchase cancelled\./);
-  assert.match(hook, /Dad Health Pro is now active\./);
+  assert.match(hook, /Your membership is now active\./);
 });
 
 test('the approved mobile Pro entry points route to one native subscription screen', async () => {
@@ -64,7 +64,7 @@ test('the approved mobile Pro entry points route to one native subscription scre
     source('lib/proNavigation.ts'),
   ]);
   assert.match(navigator, /name="ProSubscription"/);
-  assert.match(account, /navigateToProSubscription\(navigation, 'account'/);
+  assert.match(account, /navigation\.navigate\('ProSubscription', \{\s*source: 'account_membership'/);
   assert.match(dashboard, /navigateToProSubscription\(navigation, source, context/);
   assert.match(proNavigation, /StackActions\.push\('ProSubscription', \{ source, context, feature \}\)/);
   // Prices come from the store only. No hardcoded amount may ship in the paywall.
@@ -84,8 +84,8 @@ test('native paywall leads with annual value and restrained personalisation copy
     source('components/dashboard/UpgradeProCard.tsx'),
   ]);
 
-  assert.match(screen, /Unlock the\\nfull experience/);
-  assert.match(screen, /Go further with personalised plans/);
+  assert.match(screen, /Choose your plan/);
+  assert.match(screen, /Monthly and annual membership include the same features/);
   assert.match(screen, /suffix: 'per year'/);
   assert.match(screen, /!price && loading \? <SkeletonBlock/);
   assert.match(screen, /price \? `\$\{price\}[^\n]+: 'Price unavailable'/);
