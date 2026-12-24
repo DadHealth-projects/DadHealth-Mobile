@@ -162,7 +162,7 @@ test('online and offline check-in saves preserve omitted fields and replay old q
   assert.match(recommendation, /if \(moodValue === 1\)/);
   assert.match(recommendation, /if \(energyLevel === 1\)/);
   assert.match(recommendation, /if \(connectionLevel === 1\)/);
-  assert.match(recommendation, /label: 'Find a free workout', action: 'body'/);
+  assert.match(recommendation, /label: 'Find a workout', action: 'body'/);
   assert.doesNotMatch(recommendation, /action: 'support'/);
   assert.match(recommendation, /stressLevel !== null && stressLevel === 3/);
 });
@@ -227,11 +227,10 @@ test('lowest-pillar focus uses approved tie order and existing destinations', as
 });
 
 test('Today score card and detail sheet use canonical values for Free and Pro', async () => {
-  const [screen, scoreCard, hook, moments] = await Promise.all([
+  const [screen, scoreCard, hook] = await Promise.all([
     source('screens/DashboardScreen.tsx'),
     source('components/dashboard/TodayScoreRings.tsx'),
     source('hooks/useDashboard.ts'),
-    source('lib/proMoments.ts'),
   ]);
 
   assert.ok(hook.includes('mind_week_change,body_week_change,bond_week_change'));
@@ -259,13 +258,12 @@ test('Today score card and detail sheet use canonical values for Free and Pro', 
   assert.ok(detail.includes('flexShrink: 0, paddingTop: 32'));
   assert.ok(detail.includes('className="rounded-t-[28px] border-t border-track bg-dark"'));
   assert.ok(detail.includes('<SheetHeader title="Score details" subtitle="Your health, in context." onClose={onClose} />'));
-  assert.ok(detail.includes('{!isPro && entitlementKnown ? <Surface variant="focus" className="gap-sm">'));
-  assert.ok(moments.includes('Understand your score'));
-  assert.ok(moments.includes('personalised insights, weekly trends and recommendations.'));
-  assert.ok(moments.includes("cta: 'Unlock my insights'"));
+  assert.match(detail, /!isPro && entitlementKnown \? <PillButton label="View membership"/);
+  assert.doesNotMatch(detail, /LockedPreview|Unlock|PRO_MOMENTS/);
+  assert.match(detail, /useDadScoreHistory\(isPro \? sheetUserId : undefined\)/);
 });
 
-test('post-check-in supports pillar-specific actions and preserves the Pro CTA', async () => {
+test('post-check-in supports pillar-specific actions and preserves the plan action', async () => {
   const [screen, followUp, focusCard] = await Promise.all([
     source('screens/DashboardScreen.tsx'),
     source('components/dashboard/CheckInFollowUp.tsx'),
@@ -273,8 +271,8 @@ test('post-check-in supports pillar-specific actions and preserves the Pro CTA',
   ]);
 
   assert.ok(screen.includes('planAccess={buildMyPlanAccess}'));
-  assert.ok(followUp.includes("planAccess === false ? 'Build my plan with Dad Health Pro' : 'Build my plan'"));
-  assert.match(followUp, /planAccess === false \? <ProBadge \/> : null/);
+  assert.ok(followUp.includes("planAccess === false ? 'Build my plan. Membership required.' : 'Build my plan'"));
+  assert.doesNotMatch(followUp, /ProBadge|Dad Health Pro/);
   assert.ok(followUp.includes('advice.primary.state'));
   assert.ok(!followUp.includes('secondaryActions'));
   // Rings stage 1: the focus card owns Today's single lime primary; the follow-up action is secondary.
@@ -282,8 +280,8 @@ test('post-check-in supports pillar-specific actions and preserves the Pro CTA',
   assert.match(focusCard, /<PillButton label=\{actionLabel\} onPress=\{onPress\} \/>/);
   assert.doesNotMatch(focusCard, /variant="secondary"/);
   assert.match(followUp, /<ListRow[\s\S]*?title="Build my plan"[\s\S]*?onPress=\{onPlan\}/);
-  assert.ok(followUp.includes('<ProBadge />'));
-  assert.match(screen, /requestMoment\(\{[\s\S]*?id: 'checkIn'/);
+  assert.match(screen, /openPro\('checkIn', 'Personalised Mind Plan', 'cta', 'mind_plan'\)/);
+  assert.doesNotMatch(screen, /requestMoment\(/);
 });
 
 test('one lowest answer shows one primary recommendation only', () => {
