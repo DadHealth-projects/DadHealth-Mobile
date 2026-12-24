@@ -93,7 +93,7 @@ async function fetchFitnessLibrary(userId?: string): Promise<FitnessLibrarySnaps
     weeklyWorkout,
     assignmentKnown: !assignmentUnavailable,
     error: null,
-    assignmentError: assignmentUnavailable ? 'We could not confirm this week’s Free workout. Please try again.' : null,
+    assignmentError: assignmentUnavailable ? 'We could not confirm this week’s workout. Please try again.' : null,
   };
 }
 

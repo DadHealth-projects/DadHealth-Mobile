@@ -92,7 +92,8 @@ test('Pro gets admin plus owned generated workouts; Free gets only assigned work
 // entitlement uses the restricted view, so unknown access can never expose Pro rows.
 test('unknown access never exposes Pro rows or claims the full library is empty', async () => {
   const source = read('screens/FitnessScreen.tsx');
-  assert.match(source, /const workoutLibraryAccess = hasUser\s*\? entitlement\.can\('workout_library'\) === true\s*\? true\s*: false\s*: null;/);
+  assert.match(source, /const libraryDecision = hasUser \? entitlement\.can\('workout_library'\) : null;/);
+  assert.match(source, /const workoutLibraryAccess = hasUser \? libraryDecision === true : null;/);
   const h = harness(); await h.settle();
   const view = modal(h.result, false);
   assert.ok(view.visible.length > 0);
@@ -171,7 +172,7 @@ test('Free library with no assignment and zero rows has a genuine empty state', 
   h.replies.generated = { data: [], error: null };
   h.replies.assignment = { data: null, error: null };
   await h.settle();
-  assert.match(modal(h.result, false).text, /No Free workouts are available yet/);
+  assert.match(modal(h.result, false).text, /No workouts are available this week/);
   h.unmount();
 });
 
