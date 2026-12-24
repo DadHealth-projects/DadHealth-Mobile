@@ -19,11 +19,8 @@ import {
 } from '@react-navigation/native';
 
 import { useAuth } from '../contexts/AuthContext';
-import { useDashboard } from '../hooks/useDashboard';
 import { colors } from '../theme';
 import type { AppStackParamList } from '../navigation/AppNavigator';
-import { navigateToProSubscription } from '../lib/proNavigation';
-import { useEntitlement } from '../hooks/useEntitlement';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 /** Slide + backdrop-fade duration (ms). */
@@ -79,11 +76,6 @@ export default function AccountSheet({
     pendingMembership.current = null;
     return () => { if (currentOwner.current === ownerScope) currentOwner.current = { owner: undefined }; };
   }, [ownerScope]);
-  // Shared dashboard store — no extra fetch. Pro members should never be shown
-  // an upgrade entry point.
-  const { data: dashboardData, loading: dashboardLoading } = useDashboard(user?.id);
-  const entitlement = useEntitlement({ isPro: dashboardData?.isPro ?? null, trialActive: dashboardData?.trialActive ?? null, loading: dashboardLoading });
-  const isConfirmedFree = !dashboardLoading && entitlement.can('mind_plan') === false;
 
   // Keep the Modal mounted through the exit animation: `mounted` trails `visible`.
   const [mounted, setMounted] = useState(visible);
@@ -201,18 +193,15 @@ export default function AccountSheet({
     { icon: 'bar-chart-2', title: 'Dad Health Score', section: 'PROGRESS' },
   ];
 
-  // Keep one membership destination for Free and current members. Only confirmed
-  // Free users see upgrade wording; unknown entitlement stays neutral.
   const membershipRows: Row[] = session ? [
     {
       icon: 'award',
-      title: isConfirmedFree ? 'Upgrade to Pro' : 'Dad Health Pro',
+      title: 'Membership',
       onPress: () => closeMembership(() => {
-        if (isConfirmedFree) {
-          navigateToProSubscription(navigation, 'account', 'Dad Health Pro', user?.id);
-        } else {
-          navigation.navigate('ProSubscription', { source: 'account_membership', context: 'Membership', feature: 'account_membership' });
-        }
+        navigation.navigate('ProSubscription', {
+          source: 'account_membership',
+          feature: 'account_membership',
+        });
       }),
     },
   ] : [];

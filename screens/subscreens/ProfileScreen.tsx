@@ -66,16 +66,16 @@ export default function ProfileScreen() {
   const membershipAccess = entitlement.can('mind_plan');
   const membershipTitle = verifiedMembership
     ? verifiedMembership.isPro
-      ? verifiedMembership.trialActive ? 'Pro Trial' : 'Dad Health Pro'
-      : 'Free Plan'
+      ? verifiedMembership.trialActive ? 'Trial active' : 'Membership active'
+      : 'No active membership'
     : dashboardLoading
       ? 'Membership'
       : 'Unable to load membership';
   const membershipDescription = !verifiedMembership ? null
     : verifiedMembership.isPro
-      ? verifiedMembership.trialActive ? 'Your trial includes Dad Health Pro access.'
-        : 'Your Pro membership and access are active.'
-      : 'Get more from your health insights and plans.';
+      ? verifiedMembership.trialActive ? 'Your trial includes everything in Dad Health.'
+        : 'You have full access to Dad Health.'
+      : 'View subscription options or restore a purchase.';
   const retryMembership = useCallback(async () => {
     const scope = membershipSnapshot.current;
     if (!scope.owner || scope.owner !== user?.id || scope.retrying || dashboardLoading) return;
