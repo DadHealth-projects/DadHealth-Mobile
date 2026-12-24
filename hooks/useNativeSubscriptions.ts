@@ -148,7 +148,7 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
       if (isCurrent() && statusRequestId.current === requestId) {
         scope.loadFailed = true;
         setStatusError(offline.current ? 'You are offline. Reconnect and try again.'
-          : nativeSubscriptionUserMessage(statusError, 'We could not confirm your Dad Health Pro access.'));
+          : nativeSubscriptionUserMessage(statusError, 'We could not confirm your membership.'));
       }
       throw statusError;
     } finally {
@@ -382,7 +382,7 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
       if (!isCurrent() || scope.operation !== operation) return;
       const provider = Platform.OS === 'ios' ? 'apple' : 'google';
       const confirmed = result.summary.isPro && result.summary.activeProviders.includes(provider);
-      setNotice(confirmed ? 'Dad Health Pro is now active.'
+      setNotice(confirmed ? 'Your membership is now active.'
         : 'Your purchase was checked, but no active store subscription was confirmed.');
       if (result.finishFailed) setError('Your purchase was verified, but store completion failed. Please retry using Restore purchases.');
     } catch (purchaseError) {
@@ -662,16 +662,16 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
         ));
       } else if (failed) {
         setError(restoredAccess
-          ? 'Your Pro access is confirmed, but restore is incomplete. Retry Restore purchases for the remaining items.'
+          ? 'Your membership is confirmed, but restore is incomplete. Retry Restore purchases for the remaining items.'
           : 'Some purchases could not be restored. Please try again with the Dad Health account used to subscribe.');
       } else if (finishFailed) {
         setError(restoredAccess
-          ? 'Your Pro access is confirmed, but store completion needs attention. Retry Restore purchases.'
+          ? 'Your membership is confirmed, but store completion needs attention. Retry Restore purchases.'
           : 'Your purchases were checked, but no active store subscription was confirmed and store completion needs attention. Retry Restore purchases.');
       } else {
         setError(null);
-        setNotice(restoredAccess ? 'Dad Health Pro has been restored.'
-          : 'No active Dad Health Pro purchase was found for this store account.');
+        setNotice(restoredAccess ? 'Your membership has been restored.'
+          : 'No active Dad Health subscription was found for this store account.');
       }
       changed.current?.();
     } catch {

@@ -294,7 +294,7 @@ test('pending then purchased clears pending copy; failure and cancellation clear
   const h = hookHarness(); await h.flush(); await h.result.purchase('monthly');
   h.update({ ...receipt(), purchaseState: 'pending' }); await h.flush();
   assert.equal(h.result.purchasing, false); assert.match(h.result.notice, /pending/);
-  h.update(receipt()); await h.flush(); assert.equal(h.result.notice, 'Dad Health Pro is now active.');
+  h.update(receipt()); await h.flush(); assert.equal(h.result.notice, 'Your membership is now active.');
   h.summary = free; await h.result.refreshStatus(); await h.flush(); await h.result.purchase('monthly');
   h.error({ code: 'network-error' }); await h.flush(); assert.equal(h.result.notice, null);
   await h.result.purchase('monthly'); h.error({ code: 'user-cancelled' }); await h.flush();
@@ -339,7 +339,7 @@ test('partial restore keeps verified access, reports failures and continues afte
     h.summary = pro; return pro;
   };
   await h.result.restore(); await h.flush();
-  assert.equal(h.result.status.isPro, true); assert.equal(h.result.notice, null); assert.match(h.result.error, /access is confirmed, but restore is incomplete/);
+  assert.equal(h.result.status.isPro, true); assert.equal(h.result.notice, null); assert.match(h.result.error, /membership is confirmed, but restore is incomplete/);
   assert.deepEqual(h.finishes, ['valid']); h.unmount();
 });
 test('restore callback duplication and repeated restore taps do not duplicate verification', async () => {
@@ -398,13 +398,14 @@ function screen(overrides = {}, harness = {}) {
   const actions = [], state = { status: free, products: [{ plan: 'annual', displayPrice: 'GBP 49.99', trialEligibility: 'eligible', hasSevenDayTrial: true }],
     loading: false, catalogLoading: false, statusLoading: false, storeAvailable: true, storeSupported: true,
     retry: () => actions.push('retry'), purchase: () => actions.push('purchase'), restore: () => actions.push('restore'), manage: () => actions.push('manage'), ...overrides };
-  const react = { useEffect: () => {}, useCallback: (fn) => fn, useMemo: (fn) => fn(), useState: () => ['annual', () => {}],
+  const react = { useEffect: () => {}, useCallback: (fn) => fn, useMemo: (fn) => fn(), useState: (initial) => [initial, () => {}],
     useReducer: (_reducer, initial) => [initial, () => {}],
     createElement: (type, props, ...children) => typeof type === 'function' ? type({ ...props, children }) : ({ type, props: props ?? {}, children }), ...harness.react };
   const mocks = { react: { ...react, default: react },
     'react-native': { Platform: { OS: 'ios' }, ActivityIndicator: 'ActivityIndicator', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View', AppState: harness.appState },
     '@expo/vector-icons': { Feather: 'Icon', MaterialCommunityIcons: 'Icon' }, '@react-navigation/native': {
       useNavigation: () => ({ goBack: () => actions.push('back'), navigate: (route) => actions.push(route) }), useRoute: () => ({ params: { source: 'settings', context: overrides.context } }),
+      useIsFocused: () => harness.focused !== false,
     }, 'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '../../contexts/AuthContext': { useAuth: () => ({ user: { id: 'owner-a' } }) },
     '../../contexts/NetworkContext': { useNetworkStatus: () => ({ isOffline: Boolean(overrides.offline), dismissToast() {} }) },
@@ -416,7 +417,7 @@ function screen(overrides = {}, harness = {}) {
     '../../lib/analyticsContract': { upgradeSource: (source) => source },
     '../../lib/nativeSubscriptions': { trialDisclosure: serviceHarness().api.trialDisclosure },
   };
-  for (const name of ['AppTopBar', 'InlineFormError', 'LimeButton', 'mockup/ScreenHero', 'dashboard/ProBadge', 'subscriptions/CancellationFlow', 'skeleton/SkeletonBlock']) mocks[`../../components/${name}`] = { __esModule: true, default: name };
+  for (const name of ['AppTopBar', 'InlineFormError', 'CrisisSupportSheet', 'LimeButton', 'mockup/ScreenHero', 'subscriptions/CancellationFlow', 'skeleton/SkeletonBlock']) mocks[`../../components/${name}`] = { __esModule: true, default: name };
   mocks['../../components/subscriptions/CancellationFlow'] = { __esModule: true, ...load('components/subscriptions/CancellationFlow.tsx', {
     react: { ...react, default: react }, 'react-native': mocks['react-native'], '@expo/vector-icons': mocks['@expo/vector-icons'],
     'react-native-safe-area-context': mocks['react-native-safe-area-context'], 'expo-crypto': { randomUUID: () => 'test' },
@@ -424,7 +425,7 @@ function screen(overrides = {}, harness = {}) {
     '../../lib/nativeSubscriptions': {}, '../../theme': { colors: {} }, '../../lib/offlineStorage': { enqueueOfflineWrite: async () => {} },
   }) };
   const module = load('screens/subscreens/ProSubscriptionScreen.tsx', mocks, harness.globals);
-  const tree = module.default(), nodes = [];
+  const tree = module.default(harness.props), nodes = [];
   function visit(node) { if (Array.isArray(node)) node.forEach(visit); else if (node && typeof node === 'object') {
     nodes.push(node); visit(node.children); visit(node.props?.leftAccessory);
   } }
@@ -441,7 +442,7 @@ test('paywall renders trial/paid CTAs, blocks unknown/loading and preserves Back
   assert.equal(unknown.nodes.filter((n) => n.type === 'Pressable' && ['Start my 7-day free trial', 'Subscribe'].includes(n.props.accessibilityLabel)).length, 0);
   assert.doesNotMatch(unknown.text, /trial ends|first payment/);
   assert.doesNotMatch(unknown.text, /"Retry"/);
-  unknown.nodes.find((n) => n.props?.accessibilityLabel === 'Close Dad Health Pro').props.onPress();
+  unknown.nodes.find((n) => n.props?.accessibilityLabel === 'Close membership').props.onPress();
   assert.deepEqual(unknown.actions, ['back']);
   const loading = screen({ catalogLoading: true, products: [], storeAvailable: false }); assert.doesNotMatch(loading.text, /START MY 7-DAY|Start my 7-day|Subscribe"|trial ends|first payment/);
   assert.doesNotMatch(loading.text, /Checking subscription|"Retry"/);
@@ -555,13 +556,13 @@ test('request settlement cannot release verification that a callback already own
   assert.equal(h.result.purchasing, true); assert.equal(h.result.notice, null);
   await h.result.restore(); assert.equal(h.finishes.length, 0);
   verify.resolve(pro); await h.flush(); assert.equal(h.result.purchasing, false);
-  assert.equal(h.result.notice, 'Dad Health Pro is now active.'); h.unmount();
+  assert.equal(h.result.notice, 'Your membership is now active.'); h.unmount();
 });
 test('late purchased callback after normal settlement still verifies once', async () => {
   const h = hookHarness(); await h.flush(); await h.result.purchase('monthly'); await h.flush();
   h.update(receipt()); h.update(receipt()); await h.flush();
   assert.equal(h.verifies.length, 1); assert.equal(h.finishes.length, 1);
-  assert.equal(h.result.notice, 'Dad Health Pro is now active.'); h.unmount();
+  assert.equal(h.result.notice, 'Your membership is now active.'); h.unmount();
 });
 test('pending and cancellation events before request settlement retain their outcomes', async () => {
   for (const outcome of ['pending', 'cancelled']) {
@@ -605,11 +606,11 @@ test('restore finish failure reports confirmed access only; successful retry rep
   h.iap.finishTransaction = async () => { throw Error('finish failed'); };
   await h.result.restore(); await h.flush();
   assert.equal(h.result.status.isPro, true); assert.equal(h.result.notice, null);
-  assert.match(h.result.error, /access is confirmed, but store completion needs attention/);
+  assert.match(h.result.error, /membership is confirmed, but store completion needs attention/);
   h.iap.finishTransaction = async ({ purchase }) => h.finishes.push(purchase.id);
   await h.result.restore(); await h.flush();
   assert.equal(h.verifies.length, 1); assert.equal(h.result.error, null);
-  assert.equal(h.result.notice, 'Dad Health Pro has been restored.'); h.unmount();
+  assert.equal(h.result.notice, 'Your membership has been restored.'); h.unmount();
 });
 test('finish failure with canonical false never claims confirmed Pro access', async () => {
   const h = hookHarness(); await h.flush(); h.available = [receipt()];
@@ -618,7 +619,7 @@ test('finish failure with canonical false never claims confirmed Pro access', as
   await h.result.restore(); await h.flush();
   assert.equal(h.result.status.isPro, false); assert.equal(h.result.notice, null);
   assert.match(h.result.error, /no active store subscription was confirmed/);
-  assert.doesNotMatch(h.result.error, /Pro access is confirmed|has been restored/); h.unmount();
+  assert.doesNotMatch(h.result.error, /membership is confirmed|has been restored/); h.unmount();
 });
 
 
@@ -662,9 +663,9 @@ test('offline to online automatically recovers and retains verified access', asy
   await h.result.retry(); await h.flush(); assert.equal(h.result.statusError, null); h.unmount();
 });
 test('Pro rendering preserves action errors and removes routine Retry presentation', () => {
-  const heading = screen({ context: 'Dad Health Pro' });
-  assert.equal(heading.nodes.filter((n) => n.type === 'Text' && n.children.includes('Dad Health Pro')).length, 1);
-  assert.equal(heading.nodes.filter((n) => n.type === 'Text' && n.children.includes('DAD HEALTH PRO')).length, 1);
+  const heading = screen({ context: 'Dad Health membership' });
+  assert.equal(heading.nodes.filter((n) => n.type === 'Text' && n.children.includes('Dad Health membership')).length, 1);
+  assert.equal(heading.nodes.filter((n) => n.type === 'Text' && n.children.includes('DAD HEALTH MEMBERSHIP')).length, 1);
   const unknown = screen({ status: null, statusError: 'Status failed', catalogError: 'Catalog failed' });
   assert.equal(unknown.nodes.filter((n) => n.type === 'InlineFormError' && n.props.message).length, 0);
   assert.match(unknown.text, /membership is temporarily unavailable/);
@@ -674,7 +675,7 @@ test('Pro rendering preserves action errors and removes routine Retry presentati
   // Client instruction: no blocking "Checking your subscription" text; show the screen's skeleton instead.
   assert.doesNotMatch(busy.text, /Checking your subscription/);
   assert.ok(busy.nodes.some((n) => n.props?.accessibilityLabel === 'Loading your subscription'));
-  assert.doesNotMatch(busy.text, /START MY 7-DAY|Subscribe|Everything is unlocked|Pro is Active/, 'unknown access is neither Free nor Pro');
+  assert.doesNotMatch(busy.text, /START MY 7-DAY|Subscribe|Everything is unlocked|Membership active/, 'unknown access is neither Free nor Pro');
   const proRetry = screen({ status: pro, statusLoading: true, catalogLoading: true });
   assert.match(proRetry.text, /Everything is unlocked/);
   assert.doesNotMatch(proRetry.text, /Checking subscription|"Retry"/);
@@ -693,20 +694,20 @@ test('membership optional metadata cannot erase verified canonical Pro access', 
 });
 for(const [provider,plan] of [['apple','monthly'],['stripe','annual']]) test(`membership renders verified ${provider} ${plan} details`,()=>{
  const h=screen({status:{...pro,primaryProvider:provider,plan}});
- assert.match(h.text,/Membership/);assert.match(h.text,/Pro active/);assert.match(h.text,new RegExp(plan==='monthly'?'Monthly':'Annual'));assert.match(h.text,/Current period ends/);
+ assert.match(h.text,/Membership/);assert.match(h.text,/"Active"/);assert.match(h.text,new RegExp(plan==='monthly'?'Monthly':'Annual'));assert.match(h.text,/Current period ends/);
  assert.equal(h.nodes.filter(n=>n.type==='Pressable'&&n.props.accessibilityLabel==='Manage subscription').length,1);
- assert.ok(h.nodes.some(n=>n.props.accessibilityLabel==='Close Dad Health Pro'));assert.doesNotMatch(h.text,/Renews on|Next payment|Cancellation date/);
+ assert.ok(h.nodes.some(n=>n.props.accessibilityLabel==='Close membership'));assert.doesNotMatch(h.text,/Renews on|Next payment|Cancellation date/);
 });
 test('manual, trial, overlap and missing billing information use truthful membership wording',()=>{
  const manual=screen({status:{...pro,primaryProvider:'manual',plan:null,currentPeriodEnd:null,activeProviders:[]}});
- assert.match(manual.text,/Pro access provided by Dad Health/);assert.doesNotMatch(manual.text,/Manage subscription|Billed through|Current period ends/);
- assert.match(screen({status:{...pro,status:'trialing'}}).text,/Pro trial/);
+ assert.match(manual.text,/Membership provided by Dad Health/);assert.doesNotMatch(manual.text,/Manage subscription|Billed through|Current period ends/);
+ assert.match(screen({status:{...pro,status:'trialing'}}).text,/"Free trial"/);
  assert.match(screen({status:{...pro,activeProviders:['apple','stripe']}}).text,/Another active subscription may exist/);
  const unknown=screen({status:{...pro,primaryProvider:null,plan:'invalid',currentPeriodEnd:'invalid'}});
  assert.match(unknown.text,/Everything is unlocked/);assert.doesNotMatch(unknown.text,/Manage subscription|Billed through|Current period ends|invalid/);
 });
 test('Free and expired preserve paywall; missing access never becomes Free',()=>{
- for(const status of [free,{...free,status:'expired'}]) {const h=screen({status});assert.match(h.text,/START MY 7-DAY FREE TRIAL/);assert.ok(h.nodes.some(n=>n.props.accessibilityLabel==='Close Dad Health Pro'));assert.doesNotMatch(h.text,/Membership/);}
+ for(const status of [free,{...free,status:'expired'}]) {const h=screen({status});assert.match(h.text,/START MY 7-DAY FREE TRIAL/);assert.ok(h.nodes.some(n=>n.props.accessibilityLabel==='Close membership'));assert.doesNotMatch(h.text,/Membership/);}
  const unknown=screen({status:null,statusError:'Could not verify access',products:[]});assert.doesNotMatch(unknown.text,/START MY 7-DAY|Start my 7-day|free trial ends|Everything is unlocked/);assert.match(unknown.text,/membership is temporarily unavailable/);
  const loadingScreen=screen({status:null,loading:true});
  assert.ok(loadingScreen.nodes.some(n=>n.props?.accessibilityLabel==='Loading your subscription'));
@@ -824,7 +825,7 @@ test('unified paid, trial and manual cards use verified rows and outlined manage
   for (const status of [pro, { ...pro, status: 'trialing' }, { ...pro, primaryProvider: 'manual' }]) {
     const h = screen({ status });
     assert.equal(h.nodes.filter(n => n.type === 'Icon' && n.props.name === 'crown').length, 1);
-    assert.ok(h.nodes.some(n => n.type === 'Text' && n.children.includes(status.status === 'trialing' ? 'Pro Trial' : 'Pro is Active')));
+    assert.ok(h.nodes.some(n => n.type === 'Text' && n.children.includes(status.status === 'trialing' ? 'Trial active' : 'Membership active')));
     const manage = h.nodes.filter(n => n.props.accessibilityLabel === 'Manage subscription');
     if (status.primaryProvider === 'manual') {
       assert.equal(manage.length, 0);
@@ -845,7 +846,7 @@ test('unified paid, trial and manual cards use verified rows and outlined manage
 test('compact footer preserves restore, policy destinations and Free paywall dismissal', () => {
   for (const status of [free, pro, { ...pro, status: 'trialing' }, { ...pro, primaryProvider: 'manual' }, null]) {
     const h = screen({ status });
-    const close = h.nodes.filter(n => n.props.accessibilityLabel === 'Close Dad Health Pro');
+    const close = h.nodes.filter(n => n.props.accessibilityLabel === 'Close membership');
     assert.equal(close.length, 1);
     assert.ok(!h.nodes.some(n => n.type === 'Text' && n.children.includes('Back')));
     const dismiss = h.nodes.filter(n => n.type === 'Pressable' && JSON.stringify(n.children).includes('Not now'));
@@ -1028,7 +1029,7 @@ test('a slower old return refresh cannot replace a newer confirmation',async()=>
 const scheduledMembership={id:'sub-a',provider:'apple',plan:'monthly',status:'active',currentPeriodEnd:'2099-01-01T00:00:00Z',canCancel:true,cancellation:{state:'scheduled',end:'2099-01-01T00:00:00Z'}};
 test('dedicated scheduled presentation requires current Apple evidence after authoritative refresh',()=>{
  const props={status:pro,managedId:'sub-a',memberships:[scheduledMembership],returnState:'refreshed'};
- const h=screen(props);assert.ok(h.nodes.some(n=>n.type==='Text'&&n.children.includes('Cancellation\nScheduled')));assert.match(h.text,/Access ends/);assert.doesNotMatch(h.text,/Thanks for|Pro is Active/);
+ const h=screen(props);assert.ok(h.nodes.some(n=>n.type==='Text'&&n.children.includes('Cancellation\nScheduled')));assert.match(h.text,/Access ends/);assert.doesNotMatch(h.text,/Thanks for|Membership active/);
  h.nodes.find(n=>n.props.accessibilityLabel==='Go back').props.onPress();assert.deepEqual(h.actions,['back']);
  h.nodes.find(n=>n.props.accessibilityLabel==='Manage subscription').props.onPress();assert.deepEqual(h.actions,['back','manage']);
  for(const patch of [{status:null},{status:free},{memberships:[{...scheduledMembership,provider:'stripe'}]},{memberships:[{...scheduledMembership,cancellation:{state:'unknown',end:null}}]},{memberships:[{...scheduledMembership,status:'revoked'}]},{memberships:[{...scheduledMembership,currentPeriodEnd:'2000-01-01T00:00:00Z'}]}]){
@@ -1348,7 +1349,7 @@ test('verified cancellation remains visible during background refresh', () => {
 
     assert.ok(h.nodes.some(n => n.type === 'Text' &&
       n.children.includes('Cancellation\nScheduled')));
-    assert.doesNotMatch(h.text, /Pro is Active/);
+    assert.doesNotMatch(h.text, /Membership active/);
   }
 });
 
@@ -1362,7 +1363,7 @@ test('initial Apple membership verification never flashes active Pro content', (
 
   assert.ok(h.nodes.some(n =>
     n.props.accessibilityLabel === 'Loading your subscription'));
-  assert.doesNotMatch(h.text, /Pro is Active/);
+  assert.doesNotMatch(h.text, /Membership active/);
   assert.doesNotMatch(h.text, /Cancellation Scheduled/);
 });
 
@@ -1374,7 +1375,7 @@ test('Apple membership failure does not display an unverified cancellation state
     membershipError:'Unavailable',
   });
 
-  assert.doesNotMatch(h.text, /Pro is Active/);
+  assert.doesNotMatch(h.text, /Membership active/);
   assert.match(h.text, /membership details are temporarily unavailable/);
 });
 
@@ -1659,4 +1660,77 @@ test('onboarding stalled server verification releases the UI but retains the sam
   assert.equal(h.result.status.isPro, true); assert.equal(h.result.purchaseCheckRequired, false);
   assert.equal(h.finishes.length, 1);
   h.unmount();
+});
+
+
+test('membership status failure offers a working retry without granting access', () => {
+  const h = screen({ status: null, statusError: 'Status unavailable' });
+  const retry = h.nodes.find(n => n.props?.accessibilityLabel === 'Try again');
+  assert.ok(retry);
+  retry.props.onPress();
+  assert.deepEqual(h.actions, ['retry']);
+  assert.doesNotMatch(h.text, /Everything is unlocked|Membership active/);
+});
+
+test('unresolved billing offers management instead of another purchase', () => {
+  const h = screen({
+    status: { ...free, canPurchase: false },
+    statusConfirmed: true,
+  });
+  const manage = h.nodes.find(n => n.props?.accessibilityLabel === 'Manage existing subscription');
+  assert.ok(manage);
+  manage.props.onPress();
+  assert.deepEqual(h.actions, ['manage']);
+  const purchase = h.nodes.find(n => n.props?.accessibilityLabel === 'Start my 7-day free trial');
+  assert.equal(purchase.props.disabled, true);
+});
+
+
+test('membership recovery waits for verified and settled access', () => {
+  function recover(overrides = {}, focused = true) {
+    const calls = [];
+    screen({
+      status: pro,
+      products: [],
+      statusConfirmed: true,
+      ...overrides,
+    }, {
+      focused,
+      props: {
+        membershipRecovery: true,
+        onMembershipVerified: owner => calls.push(owner),
+      },
+      react: { useEffect: effect => effect() },
+    });
+    return calls;
+  }
+
+  assert.deepEqual(recover(), ['owner-a']);
+  for (const state of [
+    { status: free },
+    { status: null },
+    { statusConfirmed: false },
+    { statusLoading: true },
+    { loading: true },
+    { purchasing: true },
+    { restoring: true },
+    { managing: true },
+    { offline: true },
+    { statusError: 'Unavailable' },
+    { actionError: 'Store completion failed' },
+  ]) {
+    assert.deepEqual(recover(state), []);
+  }
+  assert.deepEqual(recover({}, false), []);
+});
+
+test('mandatory recovery retains settings and removes dismissal', () => {
+  const h = screen({}, { props: { membershipRecovery: true } });
+  assert.doesNotMatch(h.text, /Not now|Close membership/);
+  assert.match(h.text, /Crisis support|Restore purchases/);
+  const settings = h.nodes.find(n =>
+    n.props?.accessibilityLabel === 'Account settings');
+  assert.ok(settings);
+  settings.props.onPress();
+  assert.deepEqual(h.actions, ['Settings']);
 });
