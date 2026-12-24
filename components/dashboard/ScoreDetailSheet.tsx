@@ -12,7 +12,6 @@ import Surface from '../ui/Surface';
 import { useProgressBadges } from '../../hooks/useProgressBadges';
 import { useProgressReport } from '../../hooks/useProgressReport';
 import { useDadScoreHistory } from '../../hooks/useDadScoreHistory';
-import { PRO_MOMENTS, proScoreTease } from '../../lib/proMoments';
 import { shareDadHealthReport } from '../../lib/reportSharing';
 import { getScoreMaximum, isDailyHealthV4 } from '../../lib/scorePresentation';
 import { colors } from '../../theme';
@@ -82,15 +81,6 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVe
     trackEvent('lock_viewed', { feature: 'score_insights', source: 'score' }, userId);
   }, [entitlementKnown, isPro, userId, visible]);
   const month = useMemo(() => new Date().toLocaleDateString('en-US', { month: 'long' }), []);
-  const scoreContextItem = useMemo(
-    () => items
-      .filter((item) => item.value !== null && item.trend != null && item.trend > 0)
-      .sort((left, right) => (right.trend ?? 0) - (left.trend ?? 0))[0] ?? null,
-    [items],
-  );
-  const scoreTrendTease = scoreContextItem?.trend == null
-    ? null
-    : proScoreTease([scoreContextItem.label, scoreContextItem.trend] as const);
   const reportStats = report.report ? [
     [String(report.report.workouts), 'Workouts'],
     [String(report.report.journal), 'Journal entries'],
@@ -147,24 +137,11 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVe
               </View>
             </Surface>
 
-            {!isPro && entitlementKnown ? <Surface variant="focus" className="gap-sm">
-              <SectionLabel>{PRO_MOMENTS.score.eyebrow}</SectionLabel>
-              <Text className="font-heading text-white text-[24px] leading-[27px] uppercase">{PRO_MOMENTS.score.heading}</Text>
-              <Text className="font-body text-subtle text-[15px] leading-[21px]">
-                {scoreTrendTease ?? PRO_MOMENTS.score.body}
-              </Text>
-              <View className="pt-sm">
-                <PillButton
-                  label={scoreTrendTease ? "See what's driving your score →" : PRO_MOMENTS.score.cta}
-                  onPress={onUpgrade}
-                />
-              </View>
-            </Surface> : null}
-
-            <Surface className="gap-md">
-              <SectionLabel tone="subtle">Score trends</SectionLabel>
-              {isPro ? (
-                history.loading ? <ScoreTrendsSkeleton /> : history.error ? null : historyGroups.length > 0 ? (
+            {!isPro && entitlementKnown ? <PillButton label="View membership" onPress={onUpgrade} /> : null}
+            {isPro ? <>
+              <Surface className="gap-md">
+                <SectionLabel tone="subtle">Score trends</SectionLabel>
+                {history.loading ? <ScoreTrendsSkeleton /> : history.error ? null : historyGroups.length > 0 ? (
                   <View className="gap-md">
                     {historyGroups.map((group) => {
                       const points = group.points.slice(-8);
@@ -200,14 +177,12 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVe
                       </Text>
                     ) : null}
                   </View>
-                ) : <Text className="font-body text-subtle text-[15px] leading-[21px]">Your score history will appear after you have a week with logged activity.</Text>
-              ) : entitlementKnown ? <LockedPreview title="See your score history" preview="Compare weekly scores side by side to see when your score rose or dipped." onUpgrade={onUpgrade} /> : null}
-            </Surface>
+                ) : <Text className="font-body text-subtle text-[15px] leading-[21px]">Your score history will appear after you have a week with logged activity.</Text>}
+              </Surface>
 
-            <Surface className="gap-md">
-              <SectionLabel tone="subtle">{`${month} report`}</SectionLabel>
-              {isPro ? (
-                report.loading ? <ReportStatsSkeleton /> : report.error ? null : (
+              <Surface className="gap-md">
+                <SectionLabel tone="subtle">{`${month} report`}</SectionLabel>
+                {report.loading ? <ReportStatsSkeleton /> : report.error ? null : (
                   <View className="flex-row flex-wrap gap-[8px]">
                     {reportStats.map(([value, label]) => (
                       <View key={label} style={{ borderCurve: 'continuous' }} className="min-h-[76px] basis-[30%] grow items-center justify-center rounded-[16px] bg-surface-raised px-[12px] py-[10px]">
@@ -216,9 +191,9 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVe
                       </View>
                     ))}
                   </View>
-                )
-              ) : entitlementKnown ? <LockedPreview title="Your monthly report" preview="Review workouts and journal entries alongside average sleep and mood." onUpgrade={onUpgrade} /> : null}
-            </Surface>
+                )}
+              </Surface>
+            </> : null}
 
             <Surface className="gap-md">
               <SectionLabel tone="subtle">Badges</SectionLabel>
@@ -277,20 +252,6 @@ function PillarSource({ name, detail }: { name: string; detail: string }) {
     <View className="flex-row items-baseline gap-md border-t border-track py-[12px]">
       <Text className="w-[60px] font-heading-bold text-lime text-[13px] tracking-[2px] uppercase">{name}</Text>
       <Text className="flex-1 font-body text-white text-[15px] leading-[21px]">{detail}</Text>
-    </View>
-  );
-}
-
-function LockedPreview({ title, preview, onUpgrade }: { title: string; preview: string; onUpgrade: () => void }) {
-  return (
-    <View className="flex-row items-center gap-md">
-      <View className="h-[40px] w-[40px] items-center justify-center rounded-full bg-surface-raised">
-        <Feather name="lock" size={17} color={colors.textSecondary} />
-      </View>
-      <Text className="flex-1 font-body text-subtle text-[15px] leading-[21px]">{preview}</Text>
-      <Pressable onPress={onUpgrade} accessibilityRole="button" accessibilityLabel={`Unlock ${title}`} className="min-h-[44px] justify-center px-xs active:opacity-70">
-        <Text className="font-heading-bold text-lime text-[13px] tracking-[1.5px] uppercase">Unlock</Text>
-      </Pressable>
     </View>
   );
 }

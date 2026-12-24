@@ -24,7 +24,7 @@ type TodayScoreRingsProps = {
   scoreUnavailable?: boolean;
   baselineBuilding?: boolean;
   missingScore?: string;
-  /** Label of the link into score details; shown with a lock when insights are locked. */
+  /** Label of the link into score details. */
   proTease?: string;
   proTeaseLocked?: boolean;
   userId?: string;
@@ -262,10 +262,9 @@ function TodayScoreRings({
               <Pressable
                 onPress={onInsightsPress}
                 accessibilityRole="button"
-                accessibilityLabel={proTeaseLocked ? `${proTease}, Pro feature` : proTease}
+                accessibilityLabel={proTease}
                 className="min-h-[44px] flex-row items-center gap-xs px-xs active:opacity-70"
               >
-                {proTeaseLocked ? <Feather name="lock" size={13} color={colors.textSecondary} /> : null}
                 <Text className="font-heading-bold text-subtle text-[13px] tracking-[2px] uppercase">{proTease}</Text>
                 <Feather name="chevron-right" size={15} color={colors.textSecondary} />
               </Pressable>
