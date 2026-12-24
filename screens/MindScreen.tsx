@@ -1,3 +1,4 @@
+import MindPlanLockedCard from '../components/mind/MindPlanLockedCard';
 import DashboardSectionHeading from '../components/dashboard/DashboardSectionHeading';
 import Surface from '../components/ui/Surface';
 import ListRow from '../components/ui/ListRow';
@@ -19,8 +20,7 @@ import ManualActivitySection from '../components/manualActivities/ManualActivity
 import SectionHeader from '../components/dashboard/SectionHeader';
 import MindQuickFixes from '../components/mind/MindQuickFixes';
 import PersonalisedMindPlanSheet from '../components/mind/PersonalisedMindPlanSheet';
-import ProFeatureLockedCard from '../components/ProFeatureLockedCard';
-import MindPlanLockedCard from '../components/mind/MindPlanLockedCard';
+
 import StatTile from '../components/mockup/StatTile';
 import PillarScreen from '../components/PillarScreen';
 import PillarSkeleton from '../components/skeleton/PillarSkeleton';
@@ -297,7 +297,6 @@ export default function MindScreen({
               accessibilityLabel="Open your personalised Mind plan"
               className="gap-sm rounded-[24px] bg-surface p-[20px] active:opacity-75"
             >
-              <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Pro</Text>
               <Text className="font-heading-bold text-white text-[22px] leading-[26px] uppercase">Personalised Mind Plan</Text>
               <Text className="font-body text-[16px] leading-[22px] text-muted-text">
                 A seven-day plan shaped around your goals.
@@ -378,16 +377,9 @@ export default function MindScreen({
               <Text className="font-body text-muted-text text-[14px] leading-[21px]">{sleepInsights.pattern}</Text>
             </View>
           ) : trendsAccess === false ? (
-            <Pressable accessible={false} onPress={openMoodTrends} className="active:opacity-75">
-              <ProFeatureLockedCard
-                eyebrow="Mood trend"
-                title="See your patterns"
-                description="Your mood over 4 weeks, and what moves it."
-                previewKind="mood"
-                previewLabel="Illustrative mood trend chart"
-                buttonLabel="Unlock mood trends"
-                onUnlock={openMoodTrends}
-              />
+            <Pressable accessibilityRole="button" onPress={openMoodTrends}
+              className="min-h-[48px] justify-center active:opacity-75">
+              <Text className="font-body-semibold text-lime text-[16px]">View membership for mood trends</Text>
             </Pressable>
           ) : null}
         </FadeInView>

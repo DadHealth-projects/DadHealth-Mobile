@@ -67,15 +67,18 @@ test('weekly sleep and mood correlation use Monday-Sunday keys and normalize leg
   assert.match(hook, /isPro\s*\?/);
 });
 
-test('Free sees a locked preview for mood correlation and Pro sees the pattern', async () => {
+test('Mood correlation requires verification without a promotional preview', async () => {
   const source = await readFile(new URL('screens/MindScreen.tsx', root), 'utf8');
   assert.match(source, /trendsAccess === true \? \([\s\S]*?sleepInsights\.pattern/);
   assert.match(source, /trendsAccess === false \? \(/);
   assert.match(source, /Mood trend/);
-  assert.match(source, /See your patterns/);
-  assert.match(source, /Your mood over 4 weeks, and what moves it\./);
-  assert.match(source, /View my trends/);
-  assert.match(source, /name="crown"/);
+  assert.match(source, /onPress=\{openMoodTrends\}/);
+  assert.match(source, /View membership for mood trends/);
+  assert.doesNotMatch(source, /ProFeatureLockedCard|Unlock mood trends/);
+  assert.match(source, /openMoodTrends = \(\) => navigateToProSubscription\(navigation, 'trends', 'Mood trends', user\?\.id, 'lock'\)/);
+  const card = await readFile(new URL('components/ProFeatureLockedCard.tsx', root), 'utf8');
+  assert.match(card, /name="crown"/);
+  assert.match(card, /label=\{buttonLabel\}[\s\S]*?onPress=\{onUnlock\}/);
 });
 
 test('Mind offers the Pro personalised plan without gating the free actions', async () => {
