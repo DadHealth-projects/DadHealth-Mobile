@@ -21,7 +21,7 @@ test('Free Body shows assigned workout and explicit empty state; Pro library rem
   assert.match(body, /workoutLibraryAccess === true\s*\?/);
   assert.match(body, /fitnessLibrary\.weeklyWorkout\?\.id/);
   assert.match(body, /No workout has been assigned yet/);
-  assert.match(body, /workoutLibraryAccess === false \? 'Free and featured workouts'/);
+  assert.match(body, /workoutLibraryAccess === false \? 'Featured workouts'/);
 });
 
 test('Today and Body select same assigned workout; Today opens its exact ID', () => {

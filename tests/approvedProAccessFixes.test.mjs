@@ -80,5 +80,5 @@ test('Pro score details stay available separately from the gated Weekly Report',
   ]);
   assert.match(details, /useDashboard|Dad Health Score|Score details/i);
   assert.match(weekly, /const detail = report\?\.access === 'pro' \? report\.details : undefined;/);
-  assert.match(weekly, /report\.access === 'free' \? <>/);
+  assert.match(weekly, /report\.access === 'free' \? <PillButton label="View membership" onPress=\{onUpgrade\}/);
 });
