@@ -15,7 +15,6 @@ import InlineFormError from '../../components/InlineFormError';
 import LimeButton from '../../components/LimeButton';
 import ProUpgradeSection from '../../components/ProUpgradeSection';
 import ScreenHero from '../../components/mockup/ScreenHero';
-import TagPill from '../../components/dashboard/TagPill';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNetworkStatus } from '../../contexts/NetworkContext';
 import { refreshDashboardForUser, useDashboard } from '../../hooks/useDashboard';
@@ -41,7 +40,7 @@ const FOCUS = [
   { value: 'core', label: 'Core' },
 ] as const;
 
-/** Personalised AI workout generation is available to confirmed Pro and Trial users. */
+/** Personalised AI workout generation is available to verified members. */
 export default function AIWorkoutScreen() {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const route = useRoute<RouteProp<AppStackParamList, 'AIWorkout'>>();
@@ -169,7 +168,6 @@ export default function AIWorkoutScreen() {
                 Set the session constraints before generating.
               </Text>
             </View>
-            <TagPill label={aiWorkoutAccess === true ? (entitlement.trialActive ? 'Trial' : 'Pro') : aiWorkoutAccess === false ? 'Pro required' : 'Checking access'} tone="outline" />
           </View>
           <View className="flex-row rounded-[16px] bg-surface-raised overflow-hidden">
             <DropdownTrigger

@@ -46,7 +46,7 @@ function responseError(status: number, payload: ErrorPayload): WorkoutGeneration
     );
   }
   if (status === 403 && payload.code === 'pro_required') {
-    return new WorkoutGenerationError('Dad Health Pro access is required to generate AI workouts.', 'pro_required');
+    return new WorkoutGenerationError('An active membership is required to generate AI workouts.', 'pro_required');
   }
   if (status === 429) {
     return new WorkoutGenerationError(
