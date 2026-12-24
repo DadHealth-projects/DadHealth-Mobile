@@ -2,7 +2,6 @@ import React, { memo, useEffect, useMemo, useRef } from 'react';
 import { Text, View } from 'react-native';
 
 import { checkInRecommendation, type CheckInAction } from '../../lib/checkInRecommendation';
-import ProBadge from './ProBadge';
 import { trackEvent } from '../../lib/analytics';
 import ListRow from '../ui/ListRow';
 import PillButton from '../ui/PillButton';
@@ -64,8 +63,7 @@ function CheckInFollowUp({
         title="Build my plan"
         detail="A seven-day plan shaped around your goals."
         onPress={onPlan}
-        accessibilityLabel={planAccess === false ? 'Build my plan with Dad Health Pro' : 'Build my plan'}
-        trailing={planAccess === false ? <ProBadge /> : null}
+        accessibilityLabel={planAccess === false ? 'Build my plan. Membership required.' : 'Build my plan'}
       />
     </Surface>
   );

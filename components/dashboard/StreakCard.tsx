@@ -3,7 +3,6 @@ import { Feather } from '@expo/vector-icons';
 import { Text, View } from 'react-native';
 
 import { colors } from '../../theme';
-import ProBadge from './ProBadge';
 import ListRow from '../ui/ListRow';
 import Surface from '../ui/Surface';
 import { trackEvent } from '../../lib/analytics';
@@ -11,10 +10,7 @@ import { calmResetMessage, protectedDatesText, streakDateLabel } from '../../lib
 
 /**
  * The streak is the primary habit mechanic.
- *
- * Streak protection is a Pro benefit (checklist item 18): a Pro member's streak
- * survives one missed day. Free members see what that would give them rather
- * than a locked feature.
+ * The server determines protection and the remaining weekly allowance.
  */
 function StreakCard({
   status, error, onRetry, freezeAccess = null, onUpgrade, userId,
@@ -84,12 +80,10 @@ function StreakCard({
       ) : freezeAccess === false && onUpgrade ? (
         <ListRow
           divided
-          locked
           icon="shield"
           title="Freeze your streak once a week"
           onPress={onUpgrade}
-          accessibilityLabel="Freeze your streak once a week with Dad Health Pro"
-          trailing={<ProBadge />}
+          accessibilityLabel="Freeze your streak once a week. Membership required."
         />
       ) : null}
     </Surface>
