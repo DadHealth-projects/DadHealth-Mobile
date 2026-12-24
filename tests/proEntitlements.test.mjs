@@ -43,12 +43,16 @@ test('unknown subscription status does not render Free Mind locks or upgrade CTA
     read('components/dashboard/CheckInFollowUp.tsx'),
     read('components/dashboard/ScoreDetailSheet.tsx'),
   ]);
-  assert.match(mind, /planAccess === false \? \(\s*<MindPlanLockedCard/);
+  assert.match(mind, /planAccess === false \? \(\s*<MindPlanLockedCard\s+rings\s+userId=\{user\.id\}/);
+  const card = await read('components/mind/MindPlanLockedCard.tsx');
+  assert.match(card, /label="View membership" onPress=\{onUnlock\}/);
+  assert.doesNotMatch(card, /<ProFeatureLockedCard|blurred-preview/);
   assert.match(mind, /trendsAccess === false \? 'View mood trends'/);
   assert.match(dashboard, /proTeaseLocked=\{scoreInsightsAccess === false\}/);
   assert.match(dashboard, /<StreakCard[\s\S]*?freezeAccess=\{streakFreezeAccess\}/);
   // fa529f1: the plan row shows the Pro badge only for confirmed Free (false), never while unknown.
-  assert.match(followUp, /\{planAccess === false \? <ProBadge \/> : null\}/);
+  assert.doesNotMatch(followUp, /<ProBadge|with Dad Health Pro/);
+  assert.match(followUp, /onPress=\{onPlan\}/);
   assert.match(details, /!isPro && entitlementKnown/);
   const streakCard = await read('components/dashboard/StreakCard.tsx');
   assert.match(streakCard, /freezeAccess === true/);
@@ -57,7 +61,9 @@ test('unknown subscription status does not render Free Mind locks or upgrade CTA
   assert.match(dashboard, /const weeklyReportAccess = entitlement\.can\('weekly_report'\)/);
   assert.match(dashboard, /<WeeklyReportCard[\s\S]*?report=\{latestReport\.report\}/);
   const account = await read('components/AccountSheet.tsx');
-  assert.match(account, /isConfirmedFree/);
+  assert.match(account, /title: 'Membership'/);
+  assert.doesNotMatch(account, /isConfirmedFree|Upgrade to Pro/);
+  assert.match(account, /source: 'account_membership'/);
   const weeklyCard = await read('components/dashboard/WeeklyReportCard.tsx');
   assert.doesNotMatch(weeklyCard, /reportAccess|isPro/);
   assert.match(dashboard, /entitlement\.can\('score_insights'\)/);
@@ -83,7 +89,7 @@ test('routine resume refresh preserves confirmed access and unknown status does 
   assert.match(library, /requestId !== latestRequest\.current/);
   assert.match(native, /setStatus\(getVerifiedSubscriptionSnapshot\(scope\.owner\)\)/);
   assert.match(native, /statusRequestId\.current === requestId/);
-  assert.match(dadDays, /setAccessReady\(false\);[\s\S]*?loadAccess\(\)/);
+  assert.match(dadDays, /useFocusEffect\(useCallback\(\(\) => \{\s*void loadAccess\(\)/);
   assert.match(dadDays, /useFocusEffect/);
   assert.match(dadDays, /requestId !== accessRequestId\.current/);
 });

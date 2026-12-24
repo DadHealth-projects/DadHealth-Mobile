@@ -73,7 +73,7 @@ async function profileHarness() {
   h.render(); return h;
 }
 
-for (const [isPro, trialActive, title] of [[false, false, 'Free Plan'], [true, false, 'Dad Health Pro'], [true, true, 'Pro Trial']]) {
+for (const [isPro, trialActive, title] of [[false, false, 'No active membership'], [true, false, 'Membership active'], [true, true, 'Trial active']]) {
   test(`Profile verified membership renders ${title} and keeps existing navigation`, async () => {
     const h = await profileHarness(); h.data = { isPro, trialActive }; h.render();
     assert.equal(h.card.props.accessibilityLabel, `Membership. ${title}`);
@@ -88,11 +88,11 @@ test('Profile retains verified manual/paid access through refresh and failure, b
   const h = await profileHarness(); h.data = { isPro: true, trialActive: false }; h.render();
   // Card design since 1d32b15: a refresh keeps the verified title; unknown reads "Unable to load membership".
   h.data = { isPro: null, trialActive: null }; h.loading = true; h.render();
-  assert.match(h.card.props.accessibilityLabel, /Dad Health Pro/); assert.doesNotMatch(h.text, /Unable to load|Tap to try again/);
-  h.loading = false; h.render(); assert.match(h.card.props.accessibilityLabel, /Dad Health Pro/);
+  assert.match(h.card.props.accessibilityLabel, /Membership active/); assert.doesNotMatch(h.text, /Unable to load|Tap to try again/);
+  h.loading = false; h.render(); assert.match(h.card.props.accessibilityLabel, /Membership active/);
   h.owner = 'account-b'; h.render(); assert.match(h.card.props.accessibilityLabel, /Unable to load membership/);
-  assert.doesNotMatch(h.card.props.accessibilityLabel, /Dad Health Pro|Free Plan/);
-  h.data = { isPro: false, trialActive: false }; h.render(); assert.match(h.card.props.accessibilityLabel, /Free Plan/);
+  assert.doesNotMatch(h.card.props.accessibilityLabel, /Membership active|No active membership/);
+  h.data = { isPro: false, trialActive: false }; h.render(); assert.match(h.card.props.accessibilityLabel, /No active membership/);
 });
 
 // Since 1d32b15 the whole membership card is the retry ("Tap to try again"); there is no separate button.
@@ -110,14 +110,18 @@ test('Profile unknown loading settles to one card retry; repeat taps and failed 
   assert.match(h.card.props.accessibilityLabel, /Unable to load membership/); assert.equal(h.actions.length, 0);
   h.refresh = async () => { h.data = { isPro: true, trialActive: true }; };
   h.card.props.onPress(); await new Promise(resolve => setImmediate(resolve)); h.render();
-  assert.equal(h.refreshCalls, 2); assert.match(h.card.props.accessibilityLabel, /Pro Trial/); assert.equal(h.actions.length, 0);
+  assert.equal(h.refreshCalls, 2); assert.match(h.card.props.accessibilityLabel, /Trial active/); assert.equal(h.actions.length, 0);
 });
 
-test('Account Sheet upgrade and membership entries reach the same subscription screen', async () => {
+test('Account Sheet provides one neutral membership destination', async () => {
   const account = await read('components/AccountSheet.tsx');
-  // Free sees upgrade wording; unknown or Pro stays neutral ("Dad Health Pro").
-  assert.match(account, /title: isConfirmedFree \? 'Upgrade to Pro' : 'Dad Health Pro'/);
-  assert.match(account, /const isConfirmedFree = !dashboardLoading && entitlement\.can\('mind_plan'\) === false/);
-  assert.match(account, /navigateToProSubscription\(navigation, 'account', 'Dad Health Pro'/);
-  assert.match(account, /navigation\.navigate\('ProSubscription', \{ source: 'account_membership'/);
+
+  assert.match(account, /title: 'Membership'/);
+  assert.doesNotMatch(account, /Upgrade to Pro|isConfirmedFree/);
+  assert.doesNotMatch(account, /useDashboard|useEntitlement/);
+  assert.match(account, /const membershipRows: Row\[\] = session \?/);
+  assert.match(account, /navigation\.navigate\('ProSubscription', \{\s*source: 'account_membership'/);
+  assert.match(account, /closeMembership\(\(\) =>/);
+  assert.match(account, /onDismiss=\{finishMembershipDismissal\}/);
+  assert.equal((account.match(/navigation\.navigate\('ProSubscription'/g) ?? []).length, 1);
 });
