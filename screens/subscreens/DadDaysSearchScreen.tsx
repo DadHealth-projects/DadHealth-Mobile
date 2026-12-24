@@ -4,7 +4,7 @@ import { FormScrollView as ScrollView } from '../../components/FormKeyboard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Keyboard, Linking, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useFocusEffect, useNavigation, useRoute, type NavigationProp } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, type NavigationProp } from '@react-navigation/native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import { readOwnerSecret, writeOwnerSecret } from '../../lib/accountPrivacyCleanup';
@@ -18,7 +18,6 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useNetworkStatus } from '../../contexts/NetworkContext';
 import { useDashboard, type DadDateItem } from '../../hooks/useDashboard';
 import { useEntitlement } from '../../hooks/useEntitlement';
-import { useUpgradeMomentManager } from '../../contexts/UpgradeMomentContext';
 import { trackEvent } from '../../lib/analytics';
 import { dadDaysRequest, DadDaysRequestError } from '../../lib/dadDaysRequest';
 import { supabase } from '../../lib/supabase';
@@ -43,7 +42,6 @@ type QuickFilter = '60_minutes' | 'under_20' | 'raining' | 'active' | 'creative'
 
 const WEB_URL = webUrl;
 const RADIUS_KEY = 'dadHealth.dadDaysRadius';
-const FREE_LIMIT = 3;
 const BUDGETS = [{ value: 'free', label: 'Free' }, { value: 'under_20', label: 'Under £20' }, { value: 'over_20', label: 'Over £20' }] as const;
 const AGES = [{ value: 'toddler', label: 'Toddler 0-4' }, { value: 'primary', label: 'Primary 5-11' }, { value: 'teen', label: 'Teen 12+' }] as const;
 const RADII = [{ value: '5', label: '5 mi' }, { value: '10', label: '10 mi' }, { value: '20', label: '20 mi' }, { value: '50', label: '50 mi' }] as const;
@@ -58,8 +56,6 @@ const QUICK_FILTERS: Array<{ value: QuickFilter; label: string }> = [
 
 export default function DadDaysSearchScreen() {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
-  const route = useRoute();
-  const { requestMoment } = useUpgradeMomentManager();
   const { user, session } = useAuth();
   const { isOffline, showOfflineAction } = useNetworkStatus();
   const { data: dashboardData, loading: dashboardLoading, refresh: refreshDashboard } = useDashboard(user?.id);
@@ -83,9 +79,6 @@ export default function DadDaysSearchScreen() {
   const [quickFilters, setQuickFilters] = useState<QuickFilter[]>([]);
   const [isPro, setIsPro] = useState(false);
   const [searchesUsed, setSearchesUsed] = useState(0);
-  const [accessReady, setAccessReady] = useState(false);
-  const [allowanceOwner, setAllowanceOwner] = useState<string | null>(null);
-  const allowanceVisible = Boolean(user?.id && allowanceOwner === user.id);
   const [locating, setLocating] = useState(false);
   const [searching, setSearching] = useState(false);
   const searchLock = useRef(false);
@@ -94,8 +87,6 @@ export default function DadDaysSearchScreen() {
   useEffect(() => {
     searchGeneration.current++; searchLock.current = false;
     setResults([]); setSearching(false); setEmptySearch(false); setSearchError(null);
-    setAllowanceOwner(null);
-    setAccessReady(false);
     setIsPro(false);
     setSearchesUsed(0);
     return () => { searchGeneration.current++; };
@@ -159,11 +150,9 @@ const isActivitySaved = (result: SearchResult) =>
     const requestId = ++accessRequestId.current;
     const owner = user?.id;
     if (!owner || !session?.access_token || isOffline) {
-      setAccessReady(false);
       return;
     }
 
-    setAccessReady(false);
     try {
       const body = await dadDaysRequest(WEB_URL, owner);
       if (requestId !== accessRequestId.current || ageOwner.current !== owner) return;
@@ -178,17 +167,11 @@ const isActivitySaved = (result: SearchResult) =>
 
       setIsPro(body.isPro);
       setSearchesUsed(body.searchesUsed);
-      setAllowanceOwner(owner);
       if (!ageChosen.current) {
         setChildAge(body.childAge && AGES.some((option) => option.value === body.childAge) ? body.childAge as ChildAge : null);
       }
-      setAccessReady(true);
     } catch {
-      if (requestId === accessRequestId.current && ageOwner.current === owner) {
-        // Background access failures must not interrupt the search form.
-        // The authenticated search endpoint still enforces the allowance.
-        setAccessReady(false);
-      }
+      // Search still verifies access server-side when the background lookup fails.
     }
   }, [isOffline, session?.access_token, user?.id]);
 
@@ -200,7 +183,6 @@ const isActivitySaved = (result: SearchResult) =>
     let previousState = AppState.currentState;
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active' && previousState !== 'active') {
-        setAccessReady(false);
         if (!isOffline) void loadAccess();
         else accessRequestId.current += 1;
       }
@@ -265,18 +247,14 @@ const isActivitySaved = (result: SearchResult) =>
     } finally { setLocating(false); }
   }, [isOffline, locating, postcodeInput, showOfflineAction]);
 
-  const remaining = Math.max(0, FREE_LIMIT - searchesUsed);
-  const limitReached = allowanceVisible && accessReady && !isPro && dadDaysAccess === false && remaining === 0;
-  // The usage counter reports searches already used, not searches remaining.
-  const searchesUsedLabel = `${Math.min(searchesUsed, FREE_LIMIT)} of ${FREE_LIMIT} free Dad Days searches used this month.`;
   const search = useCallback(async () => {
     if (searchLock.current) return;
     if (!user || !session?.access_token) { navigation.navigate('Login'); return; }
     if (isOffline) { showOfflineAction('dad_days_search'); return; }
     if (!childAge) { setSearchError('Choose a child age for this search.'); return; }
     if (!coords) { setLocationError('Use your location or enter a postcode first.'); return; }
-    if (limitReached) {
-      requestMoment({ id: 'dadDaysCounter', trigger: 'explicit', screen: route.key, feature: 'dad_days_unlimited', isPro: entitlement.isPro, trialActive: entitlement.trialActive, loading: entitlement.loading, featureAccess: dadDaysAccess, hasCompletedAction: searchesUsed > 0, lead: `${searchesUsedLabel} Your allowance resets on the first of next month.`, userId: user?.id });
+    if (dadDaysAccess === false) {
+      navigation.navigate('ProSubscription', { source: 'dad_days_unlimited' });
       return;
     }
     const owner = user.id;
@@ -301,13 +279,13 @@ const isActivitySaved = (result: SearchResult) =>
     } catch (error) {
       if (!valid()) return;
       if (error instanceof DadDaysRequestError && error.status === 403 && error.code === 'search_limit_reached') {
-        setSearchesUsed(FREE_LIMIT); requestMoment({ id: 'dadDaysCounter', trigger: 'explicit', screen: route.key, feature: 'dad_days_unlimited', isPro: entitlement.isPro, trialActive: entitlement.trialActive, loading: entitlement.loading, featureAccess: dadDaysAccess, hasCompletedAction: searchesUsed > 0, lead: `${FREE_LIMIT} of ${FREE_LIMIT} free Dad Days searches used this month. Your allowance resets on the first of next month.`, userId: user.id });
-        trackEvent('dad_days_search_limit_reached', { searchesUsed: FREE_LIMIT }, owner);
+        setSearchError(error.message);
+        trackEvent('dad_days_search_limit_reached', { searchesUsed }, owner);
       } else setSearchError(error instanceof DadDaysRequestError ? error.message : 'We could not search for Dad Days. Please try again.');
     } finally {
       if (valid()) { searchLock.current = false; setSearching(false); }
     }
-  }, [budget, childAge, coords, dadDaysAccess, entitlement.isPro, entitlement.loading, entitlement.trialActive, isOffline, isPro, limitReached, navigation, postcode, quickFilters, radius, requestMoment, route.key, searchesUsed, searchesUsedLabel, session?.access_token, showOfflineAction, user]);
+  }, [budget, childAge, coords, dadDaysAccess, isOffline, isPro, navigation, postcode, quickFilters, radius, searchesUsed, session?.access_token, showOfflineAction, user]);
 
   const save = useCallback(async (result: SearchResult) => {
     if (!user?.id) return;
@@ -422,29 +400,10 @@ const isActivitySaved = (result: SearchResult) =>
               {openFilter === 'age' ? <DropdownOptions options={AGES} value={childAge ?? ''} onChange={(value) => { ageChosen.current = true; setChildAge(value || null); setOpenFilter(null); setSearchError(null); }} /> : null}
             </View>
 
-            {/* Moment 4 — Pro makes Dad Days personal. */}
             <InlineFormError message={isOffline ? null : searchError} />
             {emptySearch ? <Text accessibilityLiveRegion="polite" className="font-body text-white text-[14px] leading-[20px]">No activities were found nearby. Increase the radius or change the budget.</Text> : null}
 
-            {limitReached ? (
-              /* The existing Free counter remains visible after the limit. */
-              <>
-                <LimeButton label="Search for Dad Days" loadingLabel="Searching…" onPress={() => void search()} loading={searching} />
-                <Text className="font-body text-tertiary-text text-[14px] leading-[20px] text-center">
-                  {searchesUsedLabel}
-                </Text>
-              </>
-            ) : (
-              <>
-                <LimeButton label="Search for Dad Days" loadingLabel="Searching…" onPress={() => void search()} loading={searching} />
-                {/* Keep the existing Free usage counter while searches remain. */}
-                {allowanceVisible && !isPro && dadDaysAccess !== true ? (
-                  <Text className="font-body text-tertiary-text text-[14px] leading-[20px] text-center">
-                    {searchesUsedLabel}
-                  </Text>
-                ) : null}
-              </>
-            )}
+            <LimeButton label="Search for Dad Days" loadingLabel="Searching…" onPress={() => void search()} loading={searching} />
             <View className="mt-md">
               <Pressable
                 onPress={() => setSavedActivitiesOpen(true)}
