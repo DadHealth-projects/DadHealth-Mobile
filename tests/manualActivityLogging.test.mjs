@@ -53,5 +53,6 @@ test('manual activity history is Free while derived weekly trend uses the Pro en
   const service = await read('lib/manualActivities.ts');
   assert.match(service, /from\('activity_logs'\)[\s\S]*?eq\('user_id', userId\)/);
   assert.match(history, /fetchProInsight[\s\S]*manual-activity-trends/);
-  assert.match(history, /PRO_MOMENTS\.progressTrends/);
+  assert.match(history, /source="progressTrends"\s+feature="trends"/);
+  assert.doesNotMatch(history, /Free and Pro|trend preview|W1.*W2/);
 });

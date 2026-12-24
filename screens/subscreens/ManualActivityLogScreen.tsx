@@ -113,7 +113,7 @@ export default function ManualActivityLogScreen() {
           <AppTopBar actionVariant="rings" leftAccessory={<Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
           <View className="gap-xs">
             <Text className="font-heading text-white text-[34px] uppercase">Log {pillar} activity</Text>
-            <Text className="font-body text-muted-text text-[14px] leading-[20px]">Manual activity logging is free. Your activity date determines its score week.</Text>
+            <Text className="font-body text-muted-text text-[14px] leading-[20px]">Your activity date determines its score week.</Text>
           </View>
 
           {!user ? (
