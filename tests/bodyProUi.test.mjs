@@ -6,16 +6,16 @@ const screen = await readFile(new URL('../screens/FitnessScreen.tsx', import.met
 const card = await readFile(new URL('../components/body/BodyProLockedCard.tsx', import.meta.url), 'utf8');
 const library = await readFile(new URL('../hooks/useFitnessLibrary.ts', import.meta.url), 'utf8');
 
-test('Free Body cards lock AI generation; confirmed Pro and Trial retain feature actions', () => {
+test('Body actions require verified access without tier badges', () => {
   assert.match(screen, /aiWorkoutAccess === true \?/);
-  assert.match(screen, /aiWorkoutAccess === false \?/);
+  assert.match(screen, /standalone && aiWorkoutAccess !== false/);
   assert.match(screen, /mealPlannerAccess === true \?/);
-  assert.match(screen, /mealPlannerAccess === false \?/);
-  assert.match(screen, /entitlement\.trialActive === true \? <ProBadge variant="trial" \/>/);
+  assert.match(screen, /standalone && mealPlannerAccess !== false/);
+  assert.doesNotMatch(screen, /ProBadge|BodyProLockedCard/);
   assert.doesNotMatch(screen, /Unlimited|3 free \/ month/);
 });
 
-test('locked Body cards use shared blurred previews and visible Unlock actions', async () => {
+test('legacy preview remains isolated from the Body screen', async () => {
   const shared = await readFile(new URL('../components/ProFeatureLockedCard.tsx', import.meta.url), 'utf8');
 
   assert.match(card, /<ProFeatureLockedCard/);
@@ -29,16 +29,15 @@ test('locked Body cards use shared blurred previews and visible Unlock actions',
   assert.match(shared, /accessibilityLabel=\{previewLabel/);
   assert.match(shared, /<Button[\s\S]*?label=\{buttonLabel\}[\s\S]*?onPress=\{onUnlock\}/);
 
-  assert.match(screen, /body-ai-workout-blurred-preview\.png/);
-  assert.match(screen, /body-meal-planner-blurred-preview\.png/);
+  assert.doesNotMatch(screen, /blurred-preview|Unlock|previewKind/);
+  assert.match(screen, /View membership/);
 });
 
-test('logged-out Body shows blurred AI and meal previews without claiming a Free lock', () => {
+test('standalone Body keeps sign-in for both protected actions', () => {
   assert.match(screen, /const aiWorkoutAccess = hasUser \? entitlement\.can\('ai_workout'\) : null/);
   assert.match(screen, /const mealPlannerAccess = hasUser \? entitlement\.can\('meal_planner'\) : null/);
-  assert.match(screen, /\) : !hasUser \? \([\s\S]*?body-ai-workout-blurred-preview\.png[\s\S]*?Log in to continue/);
-  assert.match(screen, /\) : !hasUser \? \([\s\S]*?body-meal-planner-blurred-preview\.png[\s\S]*?Log in to continue/);
-  assert.match(screen, /trackLockView=\{false\}/);
+  assert.equal((screen.match(/!hasUser \? \(\s*<LimeButton label="Sign in" onPress=\{requireAuth\}/g) ?? []).length, 2);
+  assert.doesNotMatch(screen, /trackLockView|previewLabel/);
   assert.match(card, /trackLockView\?: boolean/);
 });
 

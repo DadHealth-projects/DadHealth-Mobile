@@ -14,11 +14,9 @@ import LimeButton from '../components/LimeButton';
 import MiniBarChart from '../components/dashboard/MiniBarChart';
 import PillarScreen from '../components/PillarScreen';
 import PillarSkeleton from '../components/skeleton/PillarSkeleton';
-import ProUpgradeSection from '../components/ProUpgradeSection';
+
 import WeightTrendCard from '../components/body/WeightTrendCard';
-import BodyProLockedCard from '../components/body/BodyProLockedCard';
 import BodyActionCard from '../components/body/BodyActionCard';
-import ProBadge from '../components/dashboard/ProBadge';
 import SectionHeader from '../components/dashboard/SectionHeader';
 import ManualActivitySection from '../components/manualActivities/ManualActivitySection';
 import TagPill from '../components/dashboard/TagPill';
@@ -29,12 +27,12 @@ import { useFitnessLibrary } from '../hooks/useFitnessLibrary';
 import { useFitnessSummary } from '../hooks/useFitnessSummary';
 import { checkInDate } from '../lib/checkInCalendar';
 import { MOOD_WEEK_LABELS } from '../lib/dashboard.utils';
-import { PRO_LOCKS, PRO_MOMENTS } from '../lib/proMoments';
+
 import type { AppStackParamList } from '../navigation/AppNavigator';
 import type { BottomTabsParamList } from '../navigation/BottomTabNavigator';
 import { syncAppleHealthIfConnected } from '../lib/appleHealth';
 import { syncHealthConnectIfConnected } from '../lib/healthConnect';
-import { navigateToProSubscription } from '../lib/proNavigation';
+
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 
@@ -90,11 +88,8 @@ export default function FitnessScreen({
   });
   const aiWorkoutAccess = hasUser ? entitlement.can('ai_workout') : null;
   const mealPlannerAccess = hasUser ? entitlement.can('meal_planner') : null;
-  const workoutLibraryAccess = hasUser
-  ? entitlement.can('workout_library') === true
-    ? true
-    : false
-  : null;
+  const libraryDecision = hasUser ? entitlement.can('workout_library') : null;
+  const workoutLibraryAccess = hasUser ? libraryDecision === true : null;
   const weeklyWorkoutAccess = hasUser && entitlement.can('free_weekly_workout') === true;
   const trendsAccess = entitlement.can('trends');
   const accountDate = checkInDate(data?.checkInCalendar);
@@ -245,7 +240,7 @@ export default function FitnessScreen({
       <FadeInView delay={120}>
         {standalone ? (
           <BodyActionCard
-            eyebrow={workoutLibraryAccess === true ? 'Available workout' : 'This week’s free workout'}
+            eyebrow={workoutLibraryAccess === true ? 'Available workout' : 'This week’s workout'}
             title={workoutName}
             description={selectedWorkout
               ? workoutMeta
@@ -306,8 +301,7 @@ export default function FitnessScreen({
 
       {user && trendsAccess !== null ? (
         <WeightTrendCard key={user.id} userId={user.id} access={trendsAccess}
-          calendar={data?.checkInCalendar} refreshing={refreshing}
-          onUnlock={() => navigateToProSubscription(navigation, 'progressTrends', 'Weight trend', user.id, 'lock', 'trends')} />
+          calendar={data?.checkInCalendar} refreshing={refreshing} />
       ) : null}
 
       <FadeInView delay={110}>
@@ -342,18 +336,12 @@ export default function FitnessScreen({
         </Surface>
       </FadeInView>
 
-      {standalone && hasUser && fitnessSummary.monthWorkouts > 0 && trendsAccess === false ? (
-        <FadeInView delay={115}>
-          <ProUpgradeSection
-            moment={PRO_MOMENTS.progressTrends}
-            source="progressTrends"
-            feature="trends"
-            userId={user?.id}
-            lead={`${fitnessSummary.monthWorkouts} ${fitnessSummary.monthWorkouts === 1 ? 'workout' : 'workouts'} logged this month. Want to see how your Body score has changed?`}
-            onPress={() => navigateToProSubscription(navigation, 'progressTrends', 'Body progress trends', user?.id, 'lock', 'trends')}
-            size="sm"
-          />
-        </FadeInView>
+      {standalone && hasUser && (aiWorkoutAccess === false || mealPlannerAccess === false
+        || trendsAccess === false || libraryDecision === false) ? (
+        <Pressable accessibilityRole="button" className="min-h-[48px] justify-center"
+          onPress={() => navigation.navigate('ProSubscription', { source: 'fitness_membership' })}>
+          <Text className="font-body-semibold text-lime text-[16px]">View membership</Text>
+        </Pressable>
       ) : null}
 
 
@@ -407,7 +395,7 @@ export default function FitnessScreen({
             <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 40 }}>
               <View className="flex-row items-center justify-between gap-sm mb-md">
                 <Text className="font-heading-bold text-muted-text text-[11px] tracking-[1px] uppercase flex-1">
-                  {!hasUser ? 'Log in to view available workouts' : workoutLibraryAccess === true ? 'All available workouts' : workoutLibraryAccess === false ? 'Free and featured workouts' : 'Checking access'}
+                  {!hasUser ? 'Log in to view available workouts' : workoutLibraryAccess === true ? 'All available workouts' : workoutLibraryAccess === false ? 'Featured workouts' : 'Checking access'}
                 </Text>
                 {hasUser && libraryEmptyKnown ? <TagPill label={`${availableWorkouts.length} shown`} tone="outline" /> : null}
               </View>
@@ -432,7 +420,7 @@ export default function FitnessScreen({
                         : !libraryEmptyKnown
                           ? 'Your workout library could not be confirmed. Please try again.'
                           : workoutLibraryAccess === false
-                            ? 'No Free workouts are available yet.'
+                            ? 'No workouts are available this week.'
                             : 'No workouts are available yet.'}
                     </Text>
                     {!fitnessLibrary.isOffline && !libraryEmptyKnown ? <LimeButton label="Retry" onPress={() => void refreshLibrary()} /> : null}
@@ -482,7 +470,7 @@ export default function FitnessScreen({
           </SafeAreaView>
         </Modal>
       ) : null}
-      {standalone ? (
+      {standalone && aiWorkoutAccess !== false ? (
         <FadeInView delay={190}>
           {aiWorkoutAccess === true ? (
             <BodyActionCard
@@ -492,34 +480,9 @@ export default function FitnessScreen({
               icon="ai"
               actionLabel={generatedWorkout ? 'View workout' : 'Generate workout'}
               onPress={openAIWorkout}
-              badge={entitlement.trialActive === true ? <ProBadge variant="trial" /> : null}
-            />
-          ) : aiWorkoutAccess === false ? (
-            <BodyProLockedCard
-              eyebrow="AI Workout"
-              title="Built around your day."
-              description="Choose your time, equipment and focus. Generate a workout you can start immediately."
-              preview={require('../assets/body-ai-workout-blurred-preview.png')}
-              previewLabel="Blurred preview of Pro AI workout features"
-              source="aiWorkout"
-              feature="ai_workout"
-              userId={user?.id}
-              buttonLabel="Unlock AI workouts →"
-              onUnlock={() => navigateToProSubscription(navigation, 'aiWorkout', 'AI Workout', user?.id, 'lock', 'ai_workout')}
             />
           ) : !hasUser ? (
-            <BodyProLockedCard
-              eyebrow="AI Workout"
-              title="Built around your day."
-              description="Choose your time, equipment and focus. Generate a workout you can start immediately."
-              preview={require('../assets/body-ai-workout-blurred-preview.png')}
-              previewLabel="Blurred preview of Pro AI workout features"
-              source="aiWorkout"
-              feature="ai_workout"
-              buttonLabel="Log in to continue →"
-              trackLockView={false}
-              onUnlock={requireAuth}
-            />
+            <LimeButton label="Sign in" onPress={requireAuth} />
 
           ) : (
             <BodyActionCard
@@ -550,7 +513,7 @@ export default function FitnessScreen({
         </BodyActionCard>
       </FadeInView>
 
-      {standalone ? (
+      {standalone && mealPlannerAccess !== false ? (
         <FadeInView delay={225}>
           {mealPlannerAccess === true ? (
             <BodyActionCard
@@ -560,34 +523,9 @@ export default function FitnessScreen({
               icon="shopping-cart"
               actionLabel="Open meal planner"
               onPress={openMealPlanner}
-              badge={entitlement.trialActive === true ? <ProBadge variant="trial" /> : null}
-            />
-          ) : mealPlannerAccess === false ? (
-            <BodyProLockedCard
-              eyebrow="Meal Planner"
-              title="Eat like you train."
-              description="A personalised 5-day plan with recipes, macros and a shopping list — built around your goals."
-              preview={require('../assets/body-meal-planner-blurred-preview.png')}
-              previewLabel="Blurred decorative day-of-meals preview"
-              source="meal_planner"
-              feature="meal_planner"
-              userId={user?.id}
-              buttonLabel="Unlock meal planner →"
-              onUnlock={() => navigateToProSubscription(navigation, 'meal_planner', 'Meal Planner', user?.id, 'lock')}
             />
           ) : !hasUser ? (
-            <BodyProLockedCard
-              eyebrow="Meal Planner"
-              title="Eat like you train."
-              description="A personalised 5-day plan with recipes, macros and a shopping list — built around your goals."
-              preview={require('../assets/body-meal-planner-blurred-preview.png')}
-              previewLabel="Blurred decorative day-of-meals preview"
-              source="meal_planner"
-              feature="meal_planner"
-              buttonLabel="Log in to continue →"
-              trackLockView={false}
-              onUnlock={requireAuth}
-            />
+            <LimeButton label="Sign in" onPress={requireAuth} />
 
           ) : (
             <BodyActionCard
@@ -605,22 +543,6 @@ export default function FitnessScreen({
         </FadeInView>
       ) : null}
 
-      {standalone && workoutLibraryAccess === false ? (
-        <FadeInView delay={230}>
-          <BodyProLockedCard
-            eyebrow={PRO_LOCKS.trainingPlans.eyebrow}
-            title={PRO_LOCKS.trainingPlans.heading}
-            description={PRO_LOCKS.trainingPlans.body}
-            previewKind="training"
-            previewLabel="Illustrative workout schedule"
-            buttonLabel={PRO_LOCKS.trainingPlans.cta}
-            source="workout_library"
-            feature="workout_library"
-            userId={user?.id}
-            onUnlock={() => navigateToProSubscription(navigation, 'workout_library', 'Workout library', user?.id, 'lock')}
-          />
-        </FadeInView>
-      ) : null}
 
       <FadeInView delay={240}>
         <BodyActionCard
