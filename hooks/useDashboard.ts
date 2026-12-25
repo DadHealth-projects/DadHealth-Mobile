@@ -927,7 +927,7 @@ export function useDashboard(userId: string | undefined) {
   const refresh = useCallback(async () => {
     if (!userId) return;
     if (isOffline) await loadDashboardCacheOnly(userId);
-    else await loadDashboard(userId);
+    else await refreshDashboardForUser(userId);
   }, [isOffline, userId]);
 
   const saveCheckIn = useCallback(async (

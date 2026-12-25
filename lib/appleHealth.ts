@@ -40,6 +40,9 @@ export class AppleHealthError extends Error {
   ) {
     super(message);
     this.name = 'AppleHealthError';
+    if (__DEV__) {
+      console.warn('[AppleHealth] Sync failure reason:', code);
+    }
   }
 }
 
