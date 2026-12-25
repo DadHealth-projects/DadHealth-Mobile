@@ -200,7 +200,7 @@ export default function RootNavigator({
     </View>
     </MindResetProvider>
       {modalOwner && (
-        <BiometricEnrollmentModal key={modalOwner} visible={biometricVisible}
+        <BiometricEnrollmentModal key={`biometric:${modalOwner}`} visible={biometricVisible}
           onShow={() => setBiometricOwner(modalOwner)}
           onDismiss={() => setBiometricOwner(current => current === modalOwner ? null : current)} />
       )}

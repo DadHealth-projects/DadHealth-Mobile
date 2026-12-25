@@ -40,9 +40,6 @@ export class AppleHealthError extends Error {
   ) {
     super(message);
     this.name = 'AppleHealthError';
-    if (__DEV__) {
-      console.warn('[AppleHealth] Sync failure reason:', code);
-    }
   }
 }
 
@@ -282,8 +279,11 @@ async function performAppleHealthSync(userId: string, days: number): Promise<App
     toRead: READ_TYPES,
   });
   await guard.assertCurrent();
-  if (authorization !== healthKit.AuthorizationRequestStatus.unnecessary) {
+  if (authorization === healthKit.AuthorizationRequestStatus.shouldRequest) {
     throw new AppleHealthError('permission_denied', 'Apple Health authorization is not ready.');
+  }
+  if (authorization !== healthKit.AuthorizationRequestStatus.unnecessary) {
+    throw new AppleHealthError('unavailable', 'Apple Health authorization status is unknown.');
   }
 
   const { data: connection, error: connectionError } = await healthClient.from('user_integrations')

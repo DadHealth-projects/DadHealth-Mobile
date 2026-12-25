@@ -1,5 +1,19 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
+import { AppState, Platform } from 'react-native';
+import { webUrl } from '../lib/webUrl';
+
+// Configure before subscribing. iOS supplies link status but NetInfo otherwise
+// requires Google's generate_204 endpoint to be reachable on this network.
+if (Platform.OS === 'ios') {
+  NetInfo.configure({
+    reachabilityUrl: webUrl,
+    reachabilityMethod: 'HEAD',
+    // An HTTP error from our own server still proves connectivity.
+    reachabilityTest: async response => response.status > 0 &&
+      (response.url === webUrl || response.url.startsWith(webUrl + '/')),
+  });
+}
 
 export type OfflineAction = 'community_post' | 'community_thread' | 'community_update' | 'cook_together' | 'dad_days_open' | 'dad_days_search' | 'dad_days_save' | 'dad_days_remove' | 'weekly_challenge' | 'present_dad' | 'ai_workout' | 'meal_plan' | 'milestone_update' | 'notification_settings' | 'profile_photo' | 'therapist_booking' | 'workout_log' | 'subscriptions';
 
@@ -81,11 +95,13 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   const isOffline = offlineFrom(state);
 
   useEffect(() => {
-    let active = true;
-    void NetInfo.fetch().then((initial) => { if (active) setState(initial); }).catch(() => undefined);
+    // NetInfo sends the initial state. A second cached fetch can overwrite a newer event.
     const unsubscribe = NetInfo.addEventListener(setState);
+    const foreground = AppState.addEventListener('change', status => {
+      if (status === 'active') void NetInfo.refresh().catch(() => undefined);
+    });
     return () => {
-      active = false;
+      foreground.remove();
       unsubscribe();
     };
   }, []);

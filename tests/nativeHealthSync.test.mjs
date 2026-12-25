@@ -29,7 +29,7 @@ function appleHarness({ steps = 'empty', workouts = [], sleep = [], timezone = '
   const healthKit = {
     isHealthDataAvailable: () => true,
     AuthorizationRequestStatus: { unnecessary: 2, shouldRequest: 1 },
-    getRequestStatusForAuthorization: async () => 2,
+    getRequestStatusForAuthorization: async () => h.authorization ?? 2,
     requestAuthorization: async (opts) => { h.requested = opts.toRead; h.requestedWrite = opts.toShare; return true; },
     queryStatisticsCollectionForQuantity: async () => {
       if (h.gate) await h.gate;
@@ -112,6 +112,18 @@ function appleHarness({ steps = 'empty', workouts = [], sleep = [], timezone = '
   h.api = exports;
   return h;
 }
+
+test('Apple Health distinguishes outstanding permission requests from unknown status without syncing', async () => {
+  for (const [status, code] of [[1,'permission_denied'], [0,'unavailable']]) {
+    const h = appleHarness();
+    h.authorization = status;
+    await assert.rejects(h.api.syncAppleHealthIfConnected('user-a', {force:true}),
+      error => error.name === 'AppleHealthError' && error.code === code);
+    assert.equal(h.requested, undefined);
+    assert.equal(h.rpc.length, 0);
+    assert.equal(h.updates.length, 0);
+  }
+});
 
 test('scope: reads steps, recorded workouts, sleep and weight; no resting heart rate or Apple Exercise Time', async () => {
   const h = appleHarness({ workouts: [[2 * DAY, 30]] });

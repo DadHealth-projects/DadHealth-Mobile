@@ -1,12 +1,66 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import ts from 'typescript';
+import vm from 'node:vm';
 
 const root = new URL('../', import.meta.url);
 
 async function source(path) {
   return readFile(new URL(path, root), 'utf8');
 }
+
+test('iOS uses first-party reachability and rechecks connectivity on resume without a competing fetch', async () => {
+  const webUrl = 'https://app.example.test';
+  let config, change, network, refreshes = 0;
+  const netInfo = {
+    configure: value => { config = value; },
+    addEventListener: fn => { network = fn; return () => { network = null; }; },
+    refresh: async () => { refreshes++; network({isConnected:true,isInternetReachable:true}); },
+  };
+  const AppState = { addEventListener: (_, fn) => {
+    change = fn;
+    return { remove: () => { change = null; } };
+  }};
+  const state = [], effects = [];
+  let index = 0;
+  const react = {
+    createContext: () => ({}), createElement: (_, props) => props.value,
+    useMemo: fn => fn(), useCallback: fn => fn, useRef: current => ({current}),
+    useEffect: fn => effects.push(fn),
+    useState(initial) {
+      const slot = index++;
+      if (slot === state.length) state.push(initial);
+      return [state[slot], value => { state[slot] = value; }];
+    },
+  };
+  const exports = {};
+  const code = ts.transpileModule(await source('contexts/NetworkContext.tsx'), {
+    compilerOptions: {module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022, jsx:ts.JsxEmit.React},
+  }).outputText;
+  vm.runInNewContext(code, {exports, require: name => ({
+    react: {...react, __esModule:true, default:react}, 'react-native': {AppState, Platform:{OS:'ios'}},
+    '@react-native-community/netinfo': {__esModule:true, default:netInfo}, '../lib/webUrl': {webUrl},
+  })[name]});
+  const render = () => { index = 0; return exports.NetworkProvider({}); };
+  render();
+  const cleanup = effects[0]();
+  assert.equal(config.reachabilityUrl, webUrl);
+  assert.equal(await config.reachabilityTest({url:webUrl+'/',status:503}), true);
+  assert.equal(await config.reachabilityTest({url:'https://portal.example.test/',status:200}), false);
+  network({isConnected:true,isInternetReachable:false});
+  assert.equal(render().isOffline,true);
+  change('background');
+  assert.equal(refreshes,0);
+  change('active');
+  assert.equal(refreshes,1);
+  assert.equal(render().isOffline,false);
+  network({isConnected:false,isInternetReachable:null});
+  assert.equal(render().isOffline,true);
+  cleanup();
+  assert.equal(network,null);
+  assert.equal(change,null);
+});
 
 test('offline foundation detects connectivity and runs a user-scoped foreground sync worker', async () => {
   const [app, network, manager, topBar, toast, pkg] = await Promise.all([

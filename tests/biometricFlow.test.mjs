@@ -59,14 +59,16 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8'
 
 test('Root retains the old biometric presenter until dismissal and defers late enrollment behind Dashboard', () => {
   const root = read('contexts/RootNavigator.tsx');
-  const begin = root.indexOf('const owner = session?.user.id;');
+  const begin = root.indexOf('const biometricVisible =');
   const end = root.indexOf('return (', begin);
   assert.ok(begin >= 0 && end > begin);
-  const visibility = Function('session', 'pendingBiometricEnrollment', 'biometricOwner', 'dashboardBusy',
-    'waitingForSession', 'showDeletionNotice', 'onboardingComplete',
+  const visibility = Function('owner', 'pendingBiometricEnrollment', 'biometricOwner', 'dashboardBusy',
+    'waitingForSession', 'showDeletionNotice', 'onboardingComplete', 'allowed',
     root.slice(begin,end) + 'return [modalOwner,biometricVisible];');
   const render = (id, pending, presented, busy = false) =>
-    visibility({ user: { id } }, pending, presented, busy, false, false, true);
+    visibility(id, pending, presented, busy, false, false, true, true);
+  assert.deepEqual(visibility('a',true,null,false,false,false,true,false), [null,false]);
+  assert.match(root, /<BiometricEnrollmentModal key=\{`biometric:\$\{modalOwner\}`\}/);
   assert.deepEqual(render('a',true,null,true), [null,false]);
   assert.deepEqual(render('a',true,null), ['a',true]);
   assert.deepEqual(render('a',false,'a'), ['a',false]);
