@@ -165,7 +165,13 @@ test('onboarding retains existing completion and registered owner draft cleanup'
  const auth=read('contexts/AuthContext.tsx');
  assert.match(auth,/applyOnboarding\(owner, true\)/);
  assert.match(auth,/if \(complete && verifiedCompletion.current === false\) beginInitialCheckIn\(owner\);\s*verifiedCompletion.current = complete;\s*setOnboarding\(\{ owner, complete, loading: false \}\)/);
- assert.equal((read('navigation/AppNavigator.tsx').match(/progress=\{progress\}/g)??[]).length,2);
+ const navigator=read('navigation/AppNavigator.tsx'),flow=read('screens/subscreens/OnboardingFlowScreen.tsx');
+ assert.match(navigator,/<OnboardingProgressProvider owner=\{setupOwner\}>/);
+ assert.match(navigator,/name="Welcome" component=\{OnboardingFlowScreen\}/);
+ assert.match(flow,/const progress = useSharedOnboardingProgress\(\)/);
+ for(const screen of ['OnboardingGoalsScreen','OnboardingCustodyScreen']){
+   assert.ok(flow.includes('<'+screen+' progress={progress}'));
+ }
  assert.match(read('contexts/RootNavigator.tsx'),/initialRouteName=\{isOnboarding \? 'Welcome' : 'Tabs'\}/);
  for(const source of [welcome,goals,family])assert.doesNotMatch(source,/navigate\('ProSubscription'/);
  const dashboard=read('screens/DashboardScreen.tsx');assert.equal((dashboard.match(/<DailyCheckInModal/g)??[]).length,1);assert.match(dashboard,/finishInitialCheckIn\(user.id\)/);
@@ -289,7 +295,7 @@ test('Focus replaces selection and both back actions preserve the same family an
   '../../lib/supabase':{supabase:{}},'../../theme':{colors:{dark:'#000',lime:'lime',text:'white'}}};
  const Focus=load('screens/subscreens/OnboardingGoalsScreen.tsx',mocks).default;
  const Family=load('screens/subscreens/OnboardingCustodyScreen.tsx',mocks).default;
- const focus=()=>Focus({navigation,progress});
+ const focus=()=>Focus({progress,onBack:navigation.goBack,onContinue:()=>navigation.navigate('OnboardingCustody')});
   const back=tree=>{
     assert.equal(nodes(tree,'Header').length,0,
       'Onboarding must not render a header chevron');
@@ -302,10 +308,11 @@ test('Focus replaces selection and both back actions preserve the same family an
 
     const scroll=nodes(tree,'ScrollView')[0];
     assert.ok(scroll);
-    assert.equal(nodes(scroll,'PillButton').length,0,
-      'Back must remain outside scrolling content');
+    assert.equal(buttons.length,1);
+    assert.equal(nodes(scroll,'PillButton')[0],control,
+      'Back must scroll with the selection controls');
 
-    const footer=nodes(tree,'View').find(n=>
+    const footer=nodes(scroll,'View').find(n=>
       n.children.some(c=>c?.type==='Button') &&
       n.children.some(c=>c===control)
     );
@@ -315,12 +322,13 @@ test('Focus replaces selection and both back actions preserve the same family an
     const primaryIndex=footer.children.findIndex(c=>c?.type==='Button');
     const backIndex=footer.children.indexOf(control);
 
+    assert.ok(primaryIndex >= 0 && backIndex >= 0);
     assert.equal(backIndex,primaryIndex+1,
       'Back must appear directly below Continue');
 
     return control.props;
   };
- const family=()=>{h.index=0;return Family({navigation,progress});};
+ const family=()=>{h.index=0;return Family({progress,onBack:navigation.goBack});};
  const button=tree=>nodes(tree,'Button')[0].props;
  const radios=tree=>nodes(tree,'Pressable').filter(n=>n.props.accessibilityRole==='radio');
  assert.equal(button(focus()).disabled,true);
