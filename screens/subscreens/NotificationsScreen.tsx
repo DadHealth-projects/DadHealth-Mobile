@@ -1,11 +1,11 @@
-import React,{useCallback} from 'react';
-import {Pressable,RefreshControl,Text,View} from 'react-native';
+import React,{useCallback,useRef,useState} from 'react';
+import {Pressable,RefreshControl,ScrollView,Text,View} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
 import {Feather} from '@expo/vector-icons';
 import {useFocusEffect,useNavigation,type NavigationProp} from '@react-navigation/native';
 import Notice from '../../components/ui/Notice';
 import SectionLabel from '../../components/ui/SectionLabel';
-import StackScreen from '../../components/ui/StackScreen';
 import Surface from '../../components/ui/Surface';
 import {useNotificationInbox} from '../../contexts/NotificationInboxContext';
 import type {AppStackParamList} from '../../navigation/AppNavigator';
@@ -24,10 +24,43 @@ function icon(type:string):React.ComponentProps<typeof Feather>['name']{
 export default function NotificationsScreen(){
  const navigation=useNavigation<NavigationProp<AppStackParamList>>(),inbox=useNotificationInbox();
  useFocusEffect(useCallback(()=>{void inbox.refresh();},[inbox.refresh]));
+ const refreshInFlight=useRef(false);
+ const [refreshing,setRefreshing]=useState(false);
+ const [refreshFailed,setRefreshFailed]=useState(false);
+
+ const handleRefresh=useCallback(async()=>{
+  if(refreshInFlight.current)return;
+  refreshInFlight.current=true;
+  setRefreshing(true);
+  setRefreshFailed(false);
+  try{
+   await inbox.refresh();
+  }catch{
+   setRefreshFailed(true);
+  }finally{
+   refreshInFlight.current=false;
+   setRefreshing(false);
+  }
+ },[inbox.refresh]);
+
  const markDisabled=inbox.busy||!inbox.loaded||!inbox.items.length;
- return <StackScreen
-  refreshControl={<RefreshControl refreshing={false} onRefresh={() => void inbox.refresh()} tintColor={colors.lime}/>}
-  header={
+ return <SafeAreaView
+  edges={['top','bottom']}
+  style={{flex:1,backgroundColor:colors.dark}}
+ >
+  <ScrollView
+   showsVerticalScrollIndicator={false}
+   keyboardShouldPersistTaps="handled"
+   contentContainerClassName="px-[20px] pt-md gap-[16px]"
+   contentContainerStyle={{paddingBottom:24}}
+   refreshControl={
+    <RefreshControl
+     refreshing={refreshing}
+     onRefresh={()=>void handleRefresh()}
+     tintColor={colors.lime}
+    />
+   }
+  >
    <View className="gap-md">
     <View className="min-h-[48px] flex-row items-center">
      <Pressable
@@ -62,7 +95,11 @@ export default function NotificationsScreen(){
    </Pressable>
     </View>
    </View>
-  }>
+  {refreshFailed && !inbox.error ? (
+   <View accessibilityRole="alert">
+    <Notice tone="error" message="We couldn’t refresh your updates."/>
+   </View>
+  ) : null}
   {inbox.error && (inbox.error !== 'We couldn’t load your updates.' || !inbox.loaded) ? <View accessibilityRole="alert"><Notice tone="error" message={inbox.error}/></View> : null}
 
   {!inbox.loaded && !inbox.error ? (
@@ -102,5 +139,6 @@ export default function NotificationsScreen(){
   {inbox.hasMore?<Pressable disabled={inbox.loading} onPress={()=>void inbox.refresh(true)} accessibilityRole="button" accessibilityState={{disabled:inbox.loading,busy:inbox.loading}}
    className="min-h-[48px] items-center justify-center rounded-full bg-surface-raised active:opacity-75" style={{opacity:inbox.loading?0.55:1}}>
    <Text className="font-heading-bold text-white text-[15px] tracking-[2px] uppercase">Show more</Text></Pressable>:null}
- </StackScreen>;
+ </ScrollView>
+ </SafeAreaView>;
 }
