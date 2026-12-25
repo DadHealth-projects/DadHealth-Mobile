@@ -7,7 +7,6 @@ import {
   getScoreMaximum,
   getScoreBand,
   getScoreProgress,
-  isDailyHealthV4,
 } from '../../lib/scorePresentation';
 import { formatScoreTrend } from '../../lib/scoreTrends';
 
@@ -16,7 +15,7 @@ function BondScoreCard({ score, trend, scoreUnavailable = false, baselineBuildin
   const value = score === null || !Number.isFinite(score) ? null : Math.round(score);
   const progress = getScoreProgress(value, scoreModelVersion);
   const maximum = getScoreMaximum(scoreModelVersion);
-  const band = isDailyHealthV4(scoreModelVersion) && !scoreUnavailable
+  const band = maximum === 95 && !scoreUnavailable
     ? getScoreBand(score)
     : null;
   const formattedTrend = formatScoreTrend(trend);
