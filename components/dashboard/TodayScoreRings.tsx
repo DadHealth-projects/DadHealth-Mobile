@@ -3,7 +3,7 @@ import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
 import ScoreRings, { type RingPillar } from '../ui/ScoreRings';
-import { getScoreBand, getScoreMaximum, isDailyHealthV4 } from '../../lib/scorePresentation';
+import { getScoreBand, getScoreMaximum, isDailyHealthV5 } from '../../lib/scorePresentation';
 import { formatScoreTrend } from '../../lib/scoreTrends';
 import { trackEvent } from '../../lib/analytics';
 import { colors, pillarColors } from '../../theme';
@@ -58,11 +58,11 @@ function TodayScoreRings({
 }: TodayScoreRingsProps) {
   const { width, fontScale } = useWindowDimensions();
   const ringSize = Math.round(Math.min(244, Math.max(164, width * 0.54)));
-  const isV4 = isDailyHealthV4(scoreModelVersion);
   const maximum = getScoreMaximum(scoreModelVersion);
-  const band = isV4 && !scoreUnavailable ? getScoreBand(score) : null;
+  const band = maximum === 95 && !scoreUnavailable ? getScoreBand(score) : null;
   const scoreMissing = scoreUnavailable || score === null;
-  const shownScore = scoreUnavailable ? 'Unavailable' : score ?? 'Not scored yet';
+  const shownScore = scoreUnavailable ? 'Unavailable'
+    : score ?? (isDailyHealthV5(scoreModelVersion) ? 'Building your score' : 'Not scored yet');
   const values = { mind: null, body: null, bond: null } as Record<RingPillar, number | null>;
   if (!scoreUnavailable) items.forEach((item) => { values[pillarKey(item.label)] = item.value; });
 
@@ -74,8 +74,8 @@ function TodayScoreRings({
   }, [proTease, proTeaseLocked, userId]);
 
   const valueText = (value: number | null) =>
-    scoreUnavailable ? 'Unavailable' : value === null ? 'No score' : `${value}${isV4 ? '' : '%'}`;
-  const summary = `Dad Health Score ${shownScore} of ${maximum}${band ? `, ${band}` : ''}. ` +
+    scoreUnavailable ? 'Unavailable' : value === null ? 'No score' : `${value}${maximum === 95 ? '' : '%'}`;
+  const summary = `Dad Health Score ${shownScore}${scoreMissing ? '' : ' of ' + maximum}${band ? `, ${band}` : ''}. ` +
     items.map((item) => `${item.label} ${valueText(item.value)}`).join(', ');
   const Ring = onInsightsPress ? Pressable : View;
   const trendText = (item: TodayScoreItem) => {

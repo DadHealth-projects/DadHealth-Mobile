@@ -40,7 +40,7 @@ test('baseline state shows valid scores from day one and hides only trends', asy
     assert.doesNotMatch(component, /baselineBuilding \? <Text[^>]*>·<\/Text>/, 'no placeholder dot replaces a valid score');
     assert.doesNotMatch(component, /score \?\? 0/, 'a missing score is never displayed as 0');
   }
-  assert.ok(card.includes("scoreUnavailable ? 'Unavailable' : score ?? 'Not scored yet'"));
+  assert.match(card, /scoreUnavailable \? 'Unavailable'\s*: score \?\? \(isDailyHealthV5\(scoreModelVersion\) \? 'Building your score' : 'Not scored yet'\)/);
   // Rings sizes clamp to the window instead of the old fixed 108/120 card sizes.
   assert.ok(card.includes('ringSize = Math.round(Math.min(244, Math.max(164, width * 0.54)))'));
   assert.ok(card.includes('compactSize = Math.round(Math.min(156, Math.max(124, width * 0.35)))'));
