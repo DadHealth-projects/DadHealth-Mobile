@@ -13,7 +13,7 @@ import { useProgressBadges } from '../../hooks/useProgressBadges';
 import { useProgressReport } from '../../hooks/useProgressReport';
 import { useDadScoreHistory } from '../../hooks/useDadScoreHistory';
 import { shareDadHealthReport } from '../../lib/reportSharing';
-import { getScoreMaximum, isDailyHealthV4 } from '../../lib/scorePresentation';
+import { getScoreMaximum, isDailyHealthV5 } from '../../lib/scorePresentation';
 import { colors } from '../../theme';
 import { trackEvent } from '../../lib/analytics';
 
@@ -40,7 +40,7 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVe
     if (Platform.OS !== 'ios' && dismissed) onDismiss?.();
   }, [visible, onDismiss]);
 
-  const isV4 = isDailyHealthV4(scoreModelVersion);
+  const dailyHealth = getScoreMaximum(scoreModelVersion) === 95;
   const sheetUserId = visible ? userId : undefined;
   const report = useProgressReport(sheetUserId, isPro);
   const badgeData = useProgressBadges(sheetUserId);
@@ -91,6 +91,10 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVe
   ] : [];
 
   const shareReport = async () => {
+    if (isDailyHealthV5(scoreModelVersion) && score === null && !scoreUnavailable) {
+      setShareMessage('You can share your score once Mind, Body and Bond each have a score.');
+      return;
+    }
     if (isPro && !report.report) {
       setShareMessage('Your monthly report is not available yet.');
       return;
@@ -125,13 +129,15 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVe
             <Surface className="pb-[8px]">
               <SectionLabel tone="subtle">What feeds each pillar</SectionLabel>
               <View className="mt-sm">
-                <PillarSource name="Mind" detail={isV4
+                <PillarSource name="Mind" detail={dailyHealth
                     ? "Daily check-ins, Mind Reset, journaling and Mind activities."
                     : "Daily mood and stress check-ins, journal entries and manual Mind activity logs."} />
-                <PillarSource name="Body" detail={isV4
+                <PillarSource name="Body" detail={dailyHealth
                     ? "Daily check-ins, movement, exercise and sleep."
                     : "Workout sessions, manual Body activity logs, sleep and connected activity."} />
-                <PillarSource name="Bond" detail={isV4
+                <PillarSource name="Bond" detail={isDailyHealthV5(scoreModelVersion)
+                    ? "Daily check-ins, time together, remote contact and completed Present Dad sessions."
+                    : dailyHealth
                     ? "Daily check-ins, Bond activities, journaling and completed Present Dad sessions."
                     : "Manual Bond activity logs, journaling and completed Present Dad sessions."} />
               </View>
