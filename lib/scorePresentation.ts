@@ -1,4 +1,9 @@
 export const DAILY_HEALTH_V4_MODEL = 'daily_health_70_30_95_v4';
+export const DAILY_HEALTH_V5_MODEL = 'daily_health_70_30_95_v5';
+
+export function isDailyHealthV5(model?: string | null): boolean {
+  return model === DAILY_HEALTH_V5_MODEL || Boolean(model?.startsWith(DAILY_HEALTH_V5_MODEL + ':'));
+}
 
 export type ScoreBand =
   | 'Room to improve'
@@ -15,7 +20,7 @@ export function isDailyHealthV4(model?: string | null): boolean {
 }
 
 export function getScoreMaximum(model?: string | null): 95 | 100 {
-  return isDailyHealthV4(model) ? 95 : 100;
+  return isDailyHealthV4(model) || isDailyHealthV5(model) ? 95 : 100;
 }
 
 export function getScoreBand(

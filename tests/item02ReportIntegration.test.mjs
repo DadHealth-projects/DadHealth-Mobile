@@ -552,6 +552,26 @@ test('protected days use readable, timezone-stable dates in text and screen-read
 
 const V4_MODEL = 'daily_health_70_30_95_v4';
 
+test('V5 saved reports preserve measured zero, missing pillars and model boundaries', () => {
+  const data = payload();
+  data.report.period.scoringModel = 'daily_health_70_30_95_v5:{"dailyHealth":{"score_scale":0.95}}';
+  data.report.totalScore = { state: 'unavailable' };
+  data.report.comparison = { state: 'unavailable', reason: 'model_mismatch' };
+  data.report.pillars.body.score = number(0);
+  data.report.pillars.bond.score = { state: 'missing' };
+  for (const pillar of Object.values(data.report.pillars)) pillar.changePoints = { state: 'unavailable' };
+  data.report.details.focus = null;
+  const saved = api.parseSavedReport(data);
+  assert.equal(scorePresentation.getScoreMaximum(saved.scoreModelVersion), 95);
+  assert.equal(saved.pillars[1].score.value, 0);
+  assert.equal(saved.pillars[2].score.state, 'missing');
+  assert.equal(saved.totalScore.state, 'unavailable');
+  assert.equal(saved.comparisonReason, 'model_mismatch');
+  assert.equal(saved.overallChange.state, 'unavailable');
+  data.report.totalScore = number(96);
+  assert.throws(() => api.parseSavedReport(data), /Invalid overall score/);
+});
+
 test('V4 saved reports preserve model metadata for Free and Pro', () => {
   for (const access of ['free', 'pro']) {
     const data = payload(access);
