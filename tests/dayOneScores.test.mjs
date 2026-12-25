@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { mergeDashboardRefreshState } from '../lib/dashboardRefreshState.js';
 
 // Client-approved 2026-11-23: valid scores are visible from day one for every
 // account; week-on-week trends wait for the server's baseline.
@@ -101,18 +102,52 @@ test('loading placeholder and score errors stay distinct from day-one scores', (
   assert.deepEqual(ringValues, NO_RINGS);
 });
 
-test('canonical scores are never value-locked; Pro gating stays on insights, not on Free scores', () => {
-  // The retired DadScoreCard `lockedValues` mode had no remaining caller. Free members see their
-  // canonical scores; Pro-only depth (history, monthly report) is gated in the score sheet.
+test('canonical scores remain visible and insights open without a promotional lock', () => {
   const today = read('screens/DashboardScreen.tsx'), sheet = read('components/dashboard/ScoreDetailSheet.tsx');
   const rings = read('components/dashboard/TodayScoreRings.tsx');
   for (const source of [today, sheet, rings]) assert.doesNotMatch(source, /lockedValues/);
-  assert.match(sheet, /entitlementKnown \? <LockedPreview title="See your score history" preview="Compare weekly scores side by side to see when your score rose or dipped." onUpgrade=\{onUpgrade\} \/> : null/);
-  assert.match(sheet, /entitlementKnown \? <LockedPreview title="Your monthly report" preview="Review workouts and journal entries alongside average sleep and mood." onUpgrade=\{onUpgrade\} \/> : null/);
-  // Locked insights are signposted with a lock, never by hiding the score.
-  const tree = DadScoreCard({ score: 34, baselineBuilding: true, items: items([40, 22, 40]), proTease: 'Your insights', proTeaseLocked: true, onInsightsPress() {} });
+  assert.doesNotMatch(sheet, /<LockedPreview/);
+  assert.match(sheet, /!isPro && entitlementKnown \? <PillButton label="View membership" onPress=\{onUpgrade\}/);
+  assert.match(sheet, /useDadScoreHistory\(isPro \? sheetUserId : undefined\)/);
+  assert.match(sheet, /useProgressReport\(sheetUserId, isPro\)/);
+  assert.match(sheet, /\{isPro \? <>[\s\S]*?Score trends[\s\S]*?reportStats\.map[\s\S]*?<\/> : null\}/);
+  let opened = 0;
+  const tree = DadScoreCard({ score: 34, baselineBuilding: true, items: items([40, 22, 40]), proTease: 'Your insights', proTeaseLocked: true, onInsightsPress() { opened++; } });
   assert.ok(texts(tree).includes('34'));
-  assert.ok(nodes(tree).some((n) => n.type === 'Feather' && n.props.name === 'lock'));
+  assert.deepEqual(ringValues, { mind: 40, body: 22, bond: 40 });
+  assert.ok(!nodes(tree).some(n => n.props.name === 'lock'));
+  nodes(tree).find(n => n.props.accessibilityLabel === 'Your insights').props.onPress();
+  assert.equal(opened, 1);
+});
+
+test('candidate partial scores preserve measured zero and suppress incomplete recommendations', () => {
+  const { availableScores, getScoreBreakdown, getDashboardScore } = load('lib/dashboard.utils.ts', { './calendarWeek': {} });
+  const version = 'daily_health_70_30_95_v5';
+  for (const missing of ['mind', 'body', 'bond']) {
+    const input = { mind_score: 0, body_score: 15, bond_score: 20, total_score: null,
+      mind_has_data: true, body_has_data: true, bond_has_data: true,
+      [missing + '_has_data']: false, weakest_pillar: missing, recommended_action: 'body_workout' };
+    const row = availableScores(input);
+    assert.equal(row.weakest_pillar, null);
+    assert.equal(row.recommended_action, null);
+    assert.equal(availableScores({ ...input, recommended_action: 'checkin' }).recommended_action, 'checkin');
+    const scores = getScoreBreakdown(row, true);
+    const props = { scoreModelVersion: version, score: getDashboardScore(row, true),
+      items: items([scores.mind, scores.body, scores.bond]), baselineBuilding: true };
+    for (const layout of ['hero', 'compact', 'section']) {
+      const tree = DadScoreCard({ ...props, layout });
+      assert.ok(texts(tree).includes('Building your score'));
+      assert.deepEqual(ringValues, { mind: 0, body: 15, bond: 20, [missing]: null });
+      assert.ok(!nodes(tree).some(n => n.props.accessibilityLabel?.includes('Building your score of')));
+    }
+    const failed = texts(DadScoreCard({ ...props, scoreUnavailable: true }));
+    assert.ok(failed.includes('Dad Health Score unavailable. Pull to refresh.'));
+    assert.ok(!failed.includes('Building your score'));
+  }
+  const complete = DadScoreCard({ scoreModelVersion: version, score: 0, items: items([0, 0, 0]), baselineBuilding: true });
+  assert.ok(texts(complete).includes('0'));
+  assert.ok(texts(complete).includes('Building first 7 day trend'));
+  assert.ok(!texts(complete).includes('Building your score'));
 });
 
 test('Mind and Body rows show the rounded score from day one with the baseline message in the trend slot', () => {
@@ -201,6 +236,26 @@ test('saved activities refresh canonical scores only after the save is confirmed
 const scorePresentation = load('lib/scorePresentation.ts', {});
 
 const V4_MODEL = 'daily_health_70_30_95_v4';
+
+test('candidate cache keeps scores and model together only for the current account', () => {
+  const model = 'daily_health_70_30_95_v5';
+  const partial = { totalScore: null, scoreModelVersion: model, mindScore: 0, bodyScore: 30,
+    bondScore: null, scoreError: null, baselineAvailable: false };
+  const failure = { totalScore: null, scoreModelVersion: null, scoreError: 'unavailable' };
+  const cached = mergeDashboardRefreshState('a', 'a', partial, failure, { score: true });
+  assert.equal(cached.scoreModelVersion, model);
+  assert.equal(cached.mindScore, 0);
+  assert.equal(cached.bodyScore, 30);
+  assert.equal(cached.scoreError, null);
+  assert.equal(cached.totalScore, null);
+  assert.equal(mergeDashboardRefreshState('b', 'a', partial, failure, { score: true }), failure);
+  const fresh = { ...partial, totalScore: 20, bondScore: 30 };
+  assert.deepEqual(mergeDashboardRefreshState('a', 'a', cached, fresh, {}), fresh);
+  assert.equal(scorePresentation.getScoreMaximum(model), 95);
+  assert.equal(scorePresentation.getScoreMaximum(model + ':{}'), 95);
+  assert.equal(scorePresentation.getScoreMaximum(model + '_unknown'), 100);
+  assert.equal(scorePresentation.getScoreProgress(95, model), 100);
+});
 
 test('V4 score presentation preserves model maximum', () => {
   const { getScoreMaximum } = scorePresentation;
@@ -315,6 +370,26 @@ test('compact Score details layout keeps day-one, trend and warning rules', () =
   assert.equal(missing.filter(t => t === 'No score').length, 3);
 });
 
+
+test('V5 pillar scores use points, spoken units and bands', () => {
+  const props = {
+    scoreModelVersion: 'daily_health_70_30_95_v5',
+    score: 95,
+    trend: null,
+    baselineBuilding: true
+  };
+
+  for (const pillar of ['Mind', 'Body']) {
+    const row = PillarScoreRow({ ...props, pillar });
+    assert.ok(texts(row).includes('95/95 · Excellent'));
+    assert.match(row.props.accessibilityLabel, /95 out of 95, Excellent/);
+  }
+
+  const card = BondScoreCard(props);
+  assert.ok(texts(card).includes('out of 95'));
+  assert.ok(texts(card).includes('Bond score · Excellent'));
+  assert.deepEqual(bars(card), ['100%']);
+});
 
 test('V4 Mind and Body rows use actual points and score bands', () => {
   for (const pillar of ['Mind', 'Body']) {
