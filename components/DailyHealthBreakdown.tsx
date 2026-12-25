@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import SectionLabel from './ui/SectionLabel';
 import Surface from './ui/Surface';
-import { isDailyHealthV4 } from '../lib/scorePresentation';
+import { isDailyHealthV4, isDailyHealthV5 } from '../lib/scorePresentation';
 import type { DailyHealthBreakdown as DailyRow } from '../lib/dailyHealthBreakdown';
 
 type Props = {
@@ -90,7 +90,7 @@ function HealthRow({
   );
 }
 
-/** Day-by-day breakdown of the genuine scoring rows, with source and (V4) point contributions. */
+/** Daily measurements and point contributions for models that use them. */
 export default function DailyHealthBreakdown({
   rows,
   loading,
@@ -105,9 +105,8 @@ export default function DailyHealthBreakdown({
     rows.find(row => row.activity_date === selectedDate) ??
     rows[0];
 
-  const showPoints = isDailyHealthV4(
-    selected?.score_model_version
-  );
+  const showPoints = isDailyHealthV4(selected?.score_model_version)
+    || isDailyHealthV5(selected?.score_model_version);
 
   return (
     <Surface className="gap-md">

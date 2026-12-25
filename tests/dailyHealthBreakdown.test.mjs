@@ -262,6 +262,7 @@ test('health breakdown UI conditionally exposes active scoring points', () => {
   assert.ok(component.includes('Manually logged'));
   assert.ok(component.includes('selected?.score_model_version'));
   assert.ok(component.includes('isDailyHealthV4('));
+  assert.ok(component.includes('isDailyHealthV5(selected?.score_model_version)'));
   assert.ok(component.includes('detail={showPoints'));
   assert.ok(component.includes('{showPoints ? ('));
   assert.ok(component.includes('selected.movement_points'));
@@ -279,6 +280,14 @@ test('V4 health breakdown preserves model metadata', () => {
   assert.ok(parse(rows).every(row =>
     row.score_model_version === 'daily_health_70_30_95_v4'
   ));
+});
+
+test('V5 keeps the original daily movement and sleep contributions without rescaling', () => {
+  const rows = fixture().map(row => ({ ...row, score_model_version: 'daily_health_70_30_95_v5' }));
+  assert.deepEqual(parse(rows).map(({ score_model_version, ...row }) => {
+    assert.equal(score_model_version, 'daily_health_70_30_95_v5');
+    return row;
+  }), parse(fixture()).map(({ score_model_version, ...row }) => row));
 });
 
 test('legacy health breakdown does not invent model metadata', () => {
