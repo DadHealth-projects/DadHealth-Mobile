@@ -65,11 +65,11 @@ export default function ProSubscriptionScreen({
   }, [verified, user?.id, periodEnd, onMembershipVerified]);
 
   const selectedProduct = subscriptions.products.find((product) => product.plan === selectedPlan);
-  const trialAvailable = selectedProduct?.trialEligibility === 'eligible';
   // Recalculated on every render from the current time; the effect below forces
   // a render when the shown dates expire or the app returns to the foreground.
   const [, refreshTrialTerms] = useReducer((tick: number) => tick + 1, 0);
   const trialTerms = trialDisclosure(selectedProduct);
+  const trialAvailable = subscriptions.storeAvailable && Boolean(trialTerms);
   const trialTermsValidUntil = trialTerms?.validUntil ?? null;
   useEffect(() => {
     if (trialTermsValidUntil === null) return;
@@ -78,8 +78,8 @@ export default function ProSubscriptionScreen({
     return () => { clearTimeout(timer); resume.remove(); };
   }, [trialTermsValidUntil]);
   const optionReady = subscriptions.storeAvailable
-    && Boolean(selectedProduct?.displayPrice.trim()) && selectedProduct?.trialEligibility !== 'unknown'
-    && Boolean(selectedProduct);
+    && Boolean(selectedProduct?.displayPrice.trim())
+    && (trialAvailable || selectedProduct?.trialEligibility === 'ineligible');
   const providerLabel = providerName(subscriptions.status?.primaryProvider ?? null);
   const manualAccess = subscriptions.status?.primaryProvider === 'manual';
   const trialAccess = subscriptions.status?.status === 'trialing' && !manualAccess;
@@ -333,6 +333,10 @@ export default function ProSubscriptionScreen({
             {user && optionReady && trialTerms ? (
               <Text className="font-body text-subtle text-[14px] leading-[20px] text-center">
                 {`Payment details are required to start your free trial. Your trial ends on ${trialTerms.trialEndsOn}. Unless you cancel before it ends, your first payment of ${trialTerms.price} will be taken on ${trialTerms.firstPaymentOn}, then ${trialTerms.price} every ${trialTerms.period} until you cancel.`}
+              </Text>
+            ) : user && optionReady && selectedProduct ? (
+              <Text className="font-body text-subtle text-[14px] leading-[20px] text-center">
+                {`${selectedProduct.displayPrice} today, then ${selectedProduct.displayPrice} each ${selectedPlan === 'annual' ? 'year' : 'month'} until you cancel.`}
               </Text>
             ) : null}
             {!membershipRecovery ? <Pressable

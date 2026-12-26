@@ -54,14 +54,14 @@ const product = (id = monthly, group = 'group-a', intro = offer()) => ({ id, pla
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-function serviceHarness() {
+function serviceHarness(os = 'ios') {
   const h = { owner: 'owner-a', requests: [], payload: free, ownership: 'standalone', opened: [], capability: async () => true };
   h.nativeOpened = 0;
   h.nativeInit = async () => true;
   h.nativeManage = async () => { h.nativeOpened++; return []; };
   const linking = { canOpenURL: (...args) => h.capability(...args), openURL: async url => { h.opened.push(url); } };
   h.api = load('lib/nativeSubscriptions.ts', {
-    'react-native': { Platform: { OS: 'ios' }, Linking: linking },
+    'react-native': { Platform: { OS: os }, Linking: linking },
     'react-native-iap': {
       initConnection: () => h.nativeInit(),
       showManageSubscriptionsIOS: () => h.nativeManage(),
@@ -70,14 +70,17 @@ function serviceHarness() {
     './supabase': { supabase: { auth: { getSession: async () => ({ data: { session: {
       access_token: 'mock-token', user: { id: h.owner },
     } }, error: null }) } } },
-  }, { process: { env: { EXPO_PUBLIC_APPLE_IAP_PRO_MONTHLY_PRODUCT_ID: monthly, EXPO_PUBLIC_APPLE_IAP_PRO_ANNUAL_PRODUCT_ID: annual } },
+  }, { process: { env: { EXPO_PUBLIC_APPLE_IAP_PRO_MONTHLY_PRODUCT_ID: monthly, EXPO_PUBLIC_APPLE_IAP_PRO_ANNUAL_PRODUCT_ID: annual,
+    EXPO_PUBLIC_GOOGLE_PLAY_PRO_PRODUCT_ID: 'membership',
+    EXPO_PUBLIC_GOOGLE_PLAY_PRO_MONTHLY_BASE_PLAN_ID: 'monthly', EXPO_PUBLIC_GOOGLE_PLAY_PRO_ANNUAL_BASE_PLAN_ID: 'annual',
+    EXPO_PUBLIC_GOOGLE_PLAY_PRO_MONTHLY_TRIAL_OFFER_ID: 'monthly-free-trial', EXPO_PUBLIC_GOOGLE_PLAY_PRO_ANNUAL_TRIAL_OFFER_ID: 'annual-free-trial' } },
     fetch: async (...args) => { h.requests.push(args); return { ok: true, json: async () => h.payload }; },
     setTimeout, clearTimeout, AbortController });
   return h;
 }
 
 function hookHarness(initial = {}) {
-  const service = serviceHarness().api;
+  const service = serviceHarness(initial.os).api;
   const slots = [], effects = []; let cursor = 0, pending = [], owner = 'owner-a';
   const depsEqual = (a, b) => a && b && a.length === b.length && a.every((value, i) => value === b[i]);
   const react = {
@@ -115,7 +118,7 @@ function hookHarness(initial = {}) {
   h.timers = timers;
   const module = load('hooks/useNativeSubscriptions.ts', { react,
     '../contexts/NetworkContext': { useNetworkStatus: () => ({ isOffline: Boolean(h.offline) }) },
-    'react-native': { Platform: { OS: 'ios' }, AppState: { currentState: 'active', addEventListener(_, fn) { h.resume = fn; return { remove() {} }; } } },
+    'react-native': { Platform: { OS: initial.os ?? 'ios' }, AppState: { currentState: 'active', addEventListener(_, fn) { h.resume = fn; return { remove() {} }; } } },
     '../lib/nativeSubscriptions': h.api }, {
       setTimeout(fn, ms) { const id = ++timerId; timers.set(id, { fn, at: now + ms }); return id; },
       clearTimeout(id) { timers.delete(id); },
@@ -437,10 +440,14 @@ test('paywall renders trial/paid CTAs, blocks unknown/loading and preserves Back
   assert.ok(trial.nodes.some((n) => n.type === 'Pressable' && n.props.accessibilityLabel === 'Start my 7-day free trial'));
   assert.match(trial.text, /Payment details are required to start your free trial\. Your trial ends on (\d{1,2} [A-Z][a-z]+ \d{4})\. Unless you cancel before it ends, your first payment of GBP 49\.99 will be taken on \1, then GBP 49\.99 every year until you cancel\./);
   const paid = screen({ products: [{ plan: 'annual', displayPrice: 'GBP 49.99', trialEligibility: 'ineligible' }] });
+  assert.match(paid.text, /GBP 49\.99 today, then GBP 49\.99 each year until you cancel/);
   assert.match(paid.text, /Subscribe/); assert.doesNotMatch(paid.text, /START MY 7-DAY|Start my 7-day|trial ends|first payment/);
   const unknown = screen({ products: [{ plan: 'annual', displayPrice: 'GBP 49.99', trialEligibility: 'unknown' }] });
   assert.equal(unknown.nodes.filter((n) => n.type === 'Pressable' && ['Start my 7-day free trial', 'Subscribe'].includes(n.props.accessibilityLabel)).length, 0);
   assert.doesNotMatch(unknown.text, /trial ends|first payment/);
+  const missingOffer = screen({products:[{plan:'annual',displayPrice:'GBP 49.99',trialEligibility:'eligible',hasSevenDayTrial:false}]});
+  assert.doesNotMatch(missingOffer.text,/START MY 7-DAY|Start my 7-day|trial ends|GBP 49.99 today/);
+  assert.equal(missingOffer.nodes.some(n=>n.props.accessibilityLabel==='Subscribe'),false);
   assert.doesNotMatch(unknown.text, /"Retry"/);
   unknown.nodes.find((n) => n.props?.accessibilityLabel === 'Close membership').props.onPress();
   assert.deepEqual(unknown.actions, ['back']);
@@ -452,7 +459,7 @@ test('paywall renders trial/paid CTAs, blocks unknown/loading and preserves Back
 
 test('loaded paywall keeps its CTA and wording during refresh but blocks purchase until settled', () => {
   for (const eligibility of ['eligible', 'ineligible']) {
-    const products = [{ plan: 'annual', displayPrice: 'GBP 49.99', trialEligibility: eligibility }];
+    const products = [{ plan: 'annual', displayPrice: 'GBP 49.99', trialEligibility: eligibility, hasSevenDayTrial: eligibility === 'eligible' }];
     const label = eligibility === 'eligible' ? 'Start my 7-day free trial' : 'Subscribe';
     for (const progress of [{ catalogLoading: true }, { statusLoading: true }]) {
       const refreshing = screen({ products, ...progress });
@@ -803,7 +810,7 @@ test('period-end display uses UTC across device timezones and midnight boundarie
 
 test('unified paywall keeps crown, checklist before plans, store prices and right-side radios', () => {
   const h = screen({ products: [
-    { plan: 'annual', displayPrice: 'CAD 81.23', trialEligibility: 'eligible' },
+    { plan: 'annual', displayPrice: 'CAD 81.23', trialEligibility: 'eligible', hasSevenDayTrial: true },
     { plan: 'monthly', displayPrice: 'CAD 9.87', trialEligibility: 'ineligible' },
   ] });
   assert.equal(h.nodes.filter(n => n.type === 'Icon' && n.props.name === 'crown').length, 1);
@@ -1733,4 +1740,74 @@ test('mandatory recovery retains settings and removes dismissal', () => {
   assert.ok(settings);
   settings.props.onPress();
   assert.deepEqual(h.actions, ['Settings']);
+});
+const playFree = { billingPeriod: 'P7D', priceAmountMicros: '0', billingCycleCount: 1, recurrenceMode: 2 };
+test('Play restore keeps pending receipts open and completion never acknowledges twice', async () => {
+  const h = hookHarness({ os:'android' });
+  h.catalog = [playProduct(playOffer('monthly',null,playPaid))];
+  await h.flush();
+  const completed = { ...receipt(), productId:'membership' };
+  h.available = [{ ...completed, purchaseState:'pending' }];
+  await h.result.restore(); await h.flush();
+  assert.equal(h.verifies.length,0);
+  assert.match(h.result.notice,/pending approval/);
+  h.update(completed); await h.flush();
+  h.update(completed); await h.flush();
+  assert.equal(h.verifies.length,1);
+  assert.equal(h.finishes.length,0,'Android finishTransaction would repeat the server acknowledgement');
+  h.unmount();
+});
+const playPaid = { billingPeriod: 'P1M', priceAmountMicros: '6990000', formattedPrice: '£6.99', billingCycleCount: 0, recurrenceMode: 1 };
+const playOffer = (basePlanId, offerId, ...pricingPhaseList) => ({
+  basePlanId, offerId, offerToken: offerId || 'paid', pricingPhases: { pricingPhaseList },
+});
+const playProduct = (...subscriptionOfferDetailsAndroid) => ({ platform: 'android', id: 'membership', subscriptionOfferDetailsAndroid });
+for (const plan of ['monthly','annual']) {
+  test('Play validates eligible and ordinary paid ' + plan + ' terms', () => {
+    const { api } = serviceHarness('android');
+    const paid = plan === 'monthly' ? playPaid : { ...playPaid, formattedPrice: '£49.99', billingPeriod: 'P1Y', priceAmountMicros: '49990000' };
+    const base = playOffer(plan, null, paid);
+    for (const billingPeriod of ['P7D','P1W']) {
+      const trial = playOffer(plan, plan+'-free-trial', { ...playFree, billingPeriod }, paid);
+      const [product] = api.mapNativePlanProducts([playProduct(base,trial)]);
+      assert.equal(product.trialEligibility,'eligible');
+      assert.equal(product.displayPrice,paid.formattedPrice);
+      assert.equal(product.offerToken,trial.offerToken);
+    }
+    const [ordinary] = api.mapNativePlanProducts([playProduct(base)]);
+    assert.equal(ordinary.trialEligibility,'ineligible');
+    assert.equal(ordinary.offerToken,'paid');
+  });
+}
+test('Play rejects malformed trials, promotions, repeated cycles and wrong recurring periods', () => {
+  const { api } = serviceHarness('android');
+  const trial = (...phases) => playOffer('monthly','monthly-free-trial',...phases);
+  for (const bad of [playOffer('monthly','other',playFree,playPaid),trial(playFree,playFree,playPaid),
+    trial({...playFree,billingCycleCount:2},playPaid),trial({...playFree,billingPeriod:'P14D'},playPaid),
+    trial(playFree,{...playPaid,billingPeriod:'P1Y'}),trial(playFree,{...playPaid,recurrenceMode:2}),
+    trial(playFree,{...playPaid,formattedPrice:''}),trial(playPaid),{...trial(playFree,playPaid),offerToken:''}]) {
+    assert.equal(api.mapNativePlanProducts([playProduct(bad)]).length,0);
+    const [base] = api.mapNativePlanProducts([playProduct(bad,playOffer('monthly',null,playPaid))]);
+    assert.equal(base.offerToken,'paid');
+    assert.equal(base.hasSevenDayTrial,false);
+  }
+});
+test('Play checks approved trial before dispatch, blocks duplicate taps and stale accounts', async () => {
+  const h = hookHarness({ os:'android' });
+  h.catalog = [playProduct(playOffer('monthly','monthly-free-trial',playFree,playPaid))];
+  await h.flush();
+  const approved = { provider:'google',productId:'membership',basePlanId:'monthly',trialOfferId:'monthly-free-trial',obfuscatedAccountId:'owner' };
+  h.api.prepareNativePurchase = async () => ({...approved,trialOfferId:'other'});
+  await h.result.purchase('monthly');
+  assert.equal(h.requests.length,0);
+  const wait = deferred();
+  h.api.prepareNativePurchase = () => wait.promise;
+  const pending = h.result.purchase('monthly');
+  h.switch('other');wait.resolve(approved);await pending;await h.flush();
+  assert.equal(h.requests.length,0);
+  h.api.prepareNativePurchase = async () => approved;
+  await Promise.all([h.result.purchase('monthly'),h.result.purchase('monthly')]);
+  assert.equal(h.requests.length,1);
+  assert.equal(h.requests[0].request.google.subscriptionOffers[0].offerToken,'monthly-free-trial');
+  h.unmount();
 });

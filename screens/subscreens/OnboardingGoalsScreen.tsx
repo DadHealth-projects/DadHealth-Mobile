@@ -71,11 +71,13 @@ export default function OnboardingGoalsScreen({ navigation, progress, onContinue
         {progress.error ? (
           <Text className="font-body text-[#F87171] text-[14px] leading-[20px]">{progress.error}</Text>
         ) : null}
-        <LimeButton
+        {!progress.ready && progress.error ? (
+          <LimeButton label="Retry" onPress={progress.retry} />
+        ) : <LimeButton
           label="Continue"
           onPress={() => { if (canContinue) { if (onContinue) onContinue(); else navigation?.navigate('OnboardingCustody'); } }}
           disabled={!canContinue}
-        />
+        />}
         <PillButton
           label="Back"
           variant="secondary" shape="button"

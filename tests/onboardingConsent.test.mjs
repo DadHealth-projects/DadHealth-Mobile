@@ -201,6 +201,22 @@ function restoreLifecycleMocks() {
   apps,networks,
  };
 }
+test('stalled setup restore allows manual retry and late completion cannot replace answers',async()=>{
+ const h=renderHarness(),reads=[],timers=new Set();
+ const q={select:()=>q,eq:()=>q,maybeSingle:()=>new Promise(resolve=>reads.push(resolve))};
+ const hook=load('hooks/useOnboardingProgress.ts',{react:h.react,...restoreLifecycleMocks(),
+  '../lib/supabase':{supabase:{from:()=>q}},'../lib/accountPrivacyCleanup':{readOwnerSecret:async()=>null,writeOwnerSecret:async()=>{}}
+ },{setTimeout:fn=>{timers.add(fn);return fn;},clearTimeout:id=>timers.delete(id)}).default;
+ h.run=()=>hook('owner');h.render();await h.flush();
+ for(const fn of timers)fn();await h.flush();
+ assert.ok(h.value.error);assert.equal(h.value.ready,false);
+ h.value.retry();await h.flush();
+ reads[1]({data:{goals:['saved']}});await h.flush();
+ assert.equal(h.value.ready,true);assert.equal(h.value.error,'');
+ reads[0]({data:{goals:['late']}});await h.flush();
+ assert.equal(h.value.choices.goals[0],'saved');assert.equal(timers.size,0);h.unmount();
+});
+
 test('failed onboarding restoration recovers on reconnect and foreground, then unsubscribes',async()=>{
  const h=renderHarness(),lifecycle=restoreLifecycleMocks();let calls=0,succeed=false;
  const q={select:()=>q,eq:()=>q,maybeSingle:async()=>{calls++;return succeed?{data:{goals:['saved'],custody_pattern:'no_children',kids_ages:[]}}:{error:{code:'network'}};}};
@@ -294,6 +310,12 @@ test('Focus replaces selection and both back actions preserve the same family an
   '../../contexts/AuthContext':{useAuth:()=>({user:{id:'a'}})},'../../lib/onboarding':onboarding,
   '../../lib/supabase':{supabase:{}},'../../theme':{colors:{dark:'#000',lime:'lime',text:'white'}}};
  const Focus=load('screens/subscreens/OnboardingGoalsScreen.tsx',mocks).default;
+ let retries=0;
+ const failed=Focus({navigation,progress:{...progress,ready:false,error:'Restore failed',retry:()=>retries++}});
+ const retry=nodes(failed,'Button').find(button=>button.props.label==='Retry');
+ assert.ok(retry);retry.props.onPress();assert.equal(retries,1);
+ assert.ok(nodes(failed,'PillButton').some(button=>button.props.label==='Back'));
+ assert.deepEqual(history,['Welcome','OnboardingGoals']);
  const Family=load('screens/subscreens/OnboardingCustodyScreen.tsx',mocks).default;
  const focus=()=>Focus({progress,onBack:navigation.goBack,onContinue:()=>navigation.navigate('OnboardingCustody')});
   const back=tree=>{

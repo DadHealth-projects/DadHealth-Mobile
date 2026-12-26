@@ -38,6 +38,7 @@ export interface NativePlanProduct {
   subscriptionGroupId: string | null;
   offerToken: string | null;
   basePlanId: string | null;
+  trialOfferId?: string;
 }
 
 /** Length of the free trial accepted by the store offer checks below. */
@@ -400,20 +401,30 @@ function androidPlanProduct(
   basePlanId: string,
   trialOfferId: string,
 ): NativePlanProduct | null {
-  const matching = product.subscriptionOfferDetailsAndroid.filter((offer) => offer.basePlanId === basePlanId);
-  const offer = matching.find((item) => Boolean(trialOfferId) && item.offerId === trialOfferId)
-    ?? matching.find((item) => !item.offerId)
-    ?? matching[0];
+  if (!basePlanId) return null;
+  const matching = product.subscriptionOfferDetailsAndroid.filter(offer => {
+    if (offer.basePlanId !== basePlanId || !offer.offerToken?.trim()) return false;
+    const phases = offer.pricingPhases?.pricingPhaseList;
+    const paid = phases?.at(-1);
+    // Play RecurrenceMode 1 is infinite, 2 is finite.
+    if (!paid || paid.recurrenceMode !== 1 || paid.billingCycleCount !== 0
+      || paid.billingPeriod !== (plan === 'monthly' ? 'P1M' : 'P1Y')
+      || !/^[1-9]\d*$/.test(paid.priceAmountMicros) || !paid.formattedPrice?.trim()) return false;
+    if (!offer.offerId) return phases.length === 1;
+    const free = phases[0];
+    return Boolean(trialOfferId) && offer.offerId === trialOfferId && phases.length === 2
+      && free.recurrenceMode === 2 && free.billingCycleCount === 1 && free.priceAmountMicros === '0'
+      && (free.billingPeriod === 'P7D' || free.billingPeriod === 'P1W');
+  });
+  const offer = matching.find(item => item.offerId) ?? matching.find(item => !item.offerId);
   if (!offer) return null;
-  const phases = offer.pricingPhases.pricingPhaseList;
-  const recurring = [...phases].reverse().find((phase) => phase.priceAmountMicros !== '0') ?? phases.at(-1);
-  const hasSevenDayTrial = phases.some(
-    (phase) => phase.priceAmountMicros === '0' && phase.billingPeriod === 'P7D',
-  );
+  const recurring = offer.pricingPhases.pricingPhaseList.at(-1)!;
+  const hasSevenDayTrial = Boolean(offer.offerId);
   return {
     plan,
     productId: product.id,
-    displayPrice: recurring?.formattedPrice ?? product.displayPrice,
+    displayPrice: recurring.formattedPrice,
+    trialOfferId: offer.offerId ?? undefined,
     hasSevenDayTrial,
     trialEligibility: hasSevenDayTrial ? 'eligible' : 'ineligible',
     subscriptionGroupId: null,

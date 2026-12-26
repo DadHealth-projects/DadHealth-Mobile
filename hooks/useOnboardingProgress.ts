@@ -52,6 +52,13 @@ export default function useOnboardingProgress(owner?: string) {
     setState({ owner, choices: empty, ready: false, error: '' });
     if (!owner) return;
     const valid = () => active && current.current === owner;
+    const failed = () => {
+      if (!valid()) return;
+      active = false;
+      setState(s => ({ ...s, error: 'We couldn’t restore your setup. Check your connection and try again.' }));
+    };
+    // Bound both profile and secure draft reads. Ignore a late result after Retry.
+    const deadline = setTimeout(failed, 15_000);
     void (async () => {
       try {
         const [profile, raw] = await Promise.all([
@@ -74,9 +81,10 @@ export default function useOnboardingProgress(owner?: string) {
           ages: strings(draft?.ages) ? draft.ages : strings(p?.kids_ages) ? p.kids_ages : [],
         };
         if (valid()) { choices.current = restored; setState({ owner, choices: restored, ready: true, error: '' }); }
-      } catch { if (valid()) setState(s => ({ ...s, error: 'We couldn’t restore your setup. We’ll try again when you reconnect or return to the app.' })); }
+      } catch { failed(); }
+      finally { clearTimeout(deadline); }
     })();
-    return () => { active = false; alive.current = false; };
+    return () => { clearTimeout(deadline); active = false; alive.current = false; };
   }, [owner, restoreAttempt]);
   function change(patch: Partial<SetupChoices>) {
     if (!owner || current.current !== owner || state.owner !== owner || !state.ready) return;
@@ -87,5 +95,10 @@ export default function useOnboardingProgress(owner?: string) {
       .catch(() => { if (alive.current && current.current === owner) setState(s => ({ ...s, error: 'Your latest choices haven’t been saved on this device yet.' })); });
   }
   return { pendingSaveOwner, choices: state.owner === owner ? state.choices : empty, ready: state.owner === owner && state.ready,
-    error: state.owner === owner ? state.error : '', change };
+    error: state.owner === owner ? state.error : '', change,
+    retry: () => {
+      if (owner && current.current === owner && state.owner === owner && !state.ready && state.error) {
+        setRestoreAttempt(value => value + 1);
+      }
+    } };
 }

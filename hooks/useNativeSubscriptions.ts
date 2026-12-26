@@ -326,6 +326,9 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
         void refreshMembership();
       }
 
+      // Play acknowledgement belongs to the verified server save. On Android
+      // finishTransaction would send the same acknowledgement a second time.
+      if (Platform.OS === 'android') transaction.finished = true;
       if (!transaction.finished) {
         try {
 
@@ -528,7 +531,8 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
         returned = await (purchaseRecovery ? boundedOnboardingStore(request, 45000) : request);
 
       } else {
-        if (product.basePlanId !== preparation.basePlanId || !product.offerToken) {
+        if (product.basePlanId !== preparation.basePlanId || !product.offerToken
+          || (product.hasSevenDayTrial && (!product.trialOfferId || product.trialOfferId !== preparation.trialOfferId))) {
           throw new Error('This subscription offer is not available right now.');
         }
         markPurchaseRecovery(true);
@@ -627,12 +631,14 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
       if (!valid()) return;
       const configured = new Set(nativeProductIds());
       const purchases = available.filter((item) => configured.has(item.productId));
+      const pendingApproval = Platform.OS === 'android' && purchases.some(item => item.purchaseState === 'pending');
       let verified = 0;
       let failed = 0;
       let ownershipConflict = false;
       let finishFailed = false;
       for (const restored of purchases) {
         if (!valid()) return;
+        if (Platform.OS === 'android' && restored.purchaseState !== 'purchased') continue;
         try {
           const verification = settleTransaction(restored);
           const result = await (purchaseRecovery ? boundedOnboardingStore(verification, 45000) : verification);
@@ -668,6 +674,10 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
         setError(restoredAccess
           ? 'Your membership is confirmed, but store completion needs attention. Retry Restore purchases.'
           : 'Your purchases were checked, but no active store subscription was confirmed and store completion needs attention. Retry Restore purchases.');
+      } else if (pendingApproval && !restoredAccess) {
+        markPurchaseRecovery(true);
+        setError(null);
+        setNotice('Your purchase is pending approval from the store.');
       } else {
         setError(null);
         setNotice(restoredAccess ? 'Your membership has been restored.'
