@@ -128,7 +128,7 @@ test('network-only feature actions use connectivity notices rather than feature 
     ['screens/subscreens/ProfileScreen.tsx', "showOfflineAction('profile_photo')"],
     ['screens/subscreens/ProSubscriptionScreen.tsx', "showOfflineAction('subscriptions')"],
 
-    ['screens/subscreens/TherapistDirectoryScreen.tsx', "showOfflineAction('therapist_booking')"],
+    ['hooks/useTherapists.ts', 'if (!userId || isOffline || active.current) return;'],
     ['components/fitness/ActiveWorkout.tsx', "showOfflineAction('workout_log')"],
   ];
 
