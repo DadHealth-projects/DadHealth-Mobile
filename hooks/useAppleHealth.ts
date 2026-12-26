@@ -19,6 +19,7 @@ export function useAppleHealth(userId?: string) {
   const [integration, setIntegration] = useState<AppleHealthIntegration | null>(null);
   const [loading, setLoading] = useState(Boolean(userId));
   const [saving, setSaving] = useState(false);
+  const [connectionUnavailable, setConnectionUnavailable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Results that arrive after an account switch must never reach this account's screen.
   const owner = useRef(userId);
@@ -41,6 +42,7 @@ export function useAppleHealth(userId?: string) {
     setCapability(getAppleHealthCapability());
     if (!userId) {
       setIntegration(null);
+      setConnectionUnavailable(false);
       setAuthorization('unknown');
       setLoading(false);
       return;
@@ -57,10 +59,12 @@ export function useAppleHealth(userId?: string) {
       ]);
       if (!mounted.current || owner.current !== userId || request !== refreshRequest.current) return;
       setIntegration(nextIntegration);
+      setConnectionUnavailable(false);
       setAuthorization(nextAuthorization);
       setError(null);
     } catch {
       if (!mounted.current || owner.current !== userId || request !== refreshRequest.current) return;
+      setConnectionUnavailable(true);
       setError('We couldn’t load your Apple Health connection. Please try again.');
     } finally {
       if (mounted.current && owner.current === userId && request === refreshRequest.current) setLoading(false);
@@ -69,6 +73,7 @@ export function useAppleHealth(userId?: string) {
 
   useEffect(() => {
     setIntegration(null);
+    setConnectionUnavailable(false);
     setAuthorization('unknown');
     setError(null);
     setSaving(false);
@@ -161,6 +166,7 @@ export function useAppleHealth(userId?: string) {
       if (!mounted.current || owner.current !== userId) return false;
       refreshRequest.current += 1;
       setIntegration(null);
+      setConnectionUnavailable(false);
       setAuthorization('unknown');
       setLoading(false);
       return true;
@@ -173,7 +179,7 @@ export function useAppleHealth(userId?: string) {
     }
   }, [userId]);
 
-  return { capability, authorization, integration, loading, saving, error, refresh, connect, sync, disconnect };
+  return { capability, authorization, integration, connectionUnavailable, loading, saving, error, refresh, connect, sync, disconnect };
 }
 
 function getAppleHealthConnectionError(error: unknown) {

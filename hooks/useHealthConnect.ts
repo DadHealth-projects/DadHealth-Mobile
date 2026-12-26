@@ -20,6 +20,7 @@ export function useHealthConnect(userId?: string) {
   const [integration, setIntegration] = useState<HealthConnectIntegration | null>(null);
   const [loading, setLoading] = useState(Boolean(userId));
   const [saving, setSaving] = useState(false);
+  const [connectionUnavailable, setConnectionUnavailable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Results that arrive after an account switch must never reach this account's screen.
   const owner = useRef(userId);
@@ -46,6 +47,7 @@ export function useHealthConnect(userId?: string) {
       setCapability(nextCapability);
       if (!userId) {
         setIntegration(null);
+        setConnectionUnavailable(false);
         setAuthorization('unknown');
         setError(null);
         return;
@@ -59,10 +61,12 @@ export function useHealthConnect(userId?: string) {
       ]);
       if (!mounted.current || owner.current !== userId || request !== refreshRequest.current) return;
       setIntegration(nextIntegration);
+      setConnectionUnavailable(false);
       setAuthorization(nextAuthorization);
       setError(null);
     } catch {
       if (!mounted.current || owner.current !== userId || request !== refreshRequest.current) return;
+      setConnectionUnavailable(true);
       setError('We couldn’t load your Health Connect connection. Please try again.');
     } finally {
       if (mounted.current && owner.current === userId && request === refreshRequest.current) setLoading(false);
@@ -71,6 +75,7 @@ export function useHealthConnect(userId?: string) {
 
   useEffect(() => {
     setIntegration(null);
+    setConnectionUnavailable(false);
     setAuthorization('unknown');
     setError(null);
     setSaving(false);
@@ -163,6 +168,7 @@ export function useHealthConnect(userId?: string) {
       if (!mounted.current || owner.current !== userId) return false;
       refreshRequest.current += 1;
       setIntegration(null);
+      setConnectionUnavailable(false);
       setAuthorization('unknown');
       setLoading(false);
       return true;
@@ -179,6 +185,7 @@ export function useHealthConnect(userId?: string) {
     capability,
     authorization,
     integration,
+    connectionUnavailable,
     loading,
     saving,
     error,
