@@ -116,50 +116,34 @@ export default function CreateCommunityPostScreen() {
       const { error: insertError } = await supabase
         .from('posts')
         .insert(pending.payload);
-      if (insertError) {
-        const isHourlyLimit =
-  insertError.code === 'P0001' &&
-  insertError.message?.includes('community_hourly_post_limit');
-
-if (isHourlyLimit) {
-          pendingPost.current = null;
-          setSubmissionUncertain(false);
-          setSafeToRetry(false);
-          setError("You've already shared a post this hour. Please try again later.");
-          return;
-        }
-        if (isTransportFailure(insertError)) {
-          setSubmissionUncertain(true);
-          setSafeToRetry(false);
-          setError('We could not confirm whether your post was published. Check its status before trying again.');
-          return;
-        }
-        setError('We could not publish your post. Please try again.');
-        pendingPost.current = null;
-        return;
-      }
+      if (insertError) throw insertError;
       markDashboardStale(user.id);
       trackEvent('community_post_created', { tag, anonymous, content_length: content.length }, user.id);
       pendingPost.current = null;
       setSubmissionUncertain(false);
       navigation.goBack();
     } catch (requestError) {
-      const caughtError = requestError && typeof requestError === 'object'
-        ? requestError as { code?: unknown; constraint?: unknown; message?: unknown; details?: unknown; detail?: unknown; hint?: unknown }
-        : null;
-      const caughtIdentifiesHourlyConstraint = caughtError !== null
-        && [caughtError.constraint, caughtError.message, caughtError.details, caughtError.detail, caughtError.hint]
-          .some((value) => typeof value === 'string' && value.includes('limit_posts_per_hour'));
-      if (caughtError?.code === '23505' && caughtIdentifiesHourlyConstraint) {
-        pendingPost.current = null;
-        setSubmissionUncertain(false);
-        setSafeToRetry(false);
-        setError("You've already shared a post this hour. Please try again later.");
+      const error = requestError && typeof requestError === 'object'
+        ? requestError as Record<string, unknown> : {};
+      const code = typeof error.code === 'string' ? error.code : '';
+      const message = typeof error.message === 'string' ? error.message : '';
+      const hourly = (code === 'P0001' && message === 'community_hourly_post_limit')
+        || (code === '23505' && [error.constraint, message, error.details, error.detail, error.hint]
+          .some(value => value === 'limit_posts_per_hour'
+            || (typeof value === 'string' && value.includes('constraint "limit_posts_per_hour"'))));
+      setSafeToRetry(false);
+      // Only confirmed rejections release the ID. Connection and unknown completion errors need reconciliation.
+      const databaseRejection = /^(?:22|23|42)[A-Z0-9]{3}$/.test(code) || code === 'P0001';
+      if (!databaseRejection || isTransportFailure({ code, message })) {
+        setSubmissionUncertain(true);
+        setError('We could not confirm whether your post was published. Check its status before trying again.');
         return;
       }
-      setSubmissionUncertain(true);
-      setSafeToRetry(false);
-      setError('We could not confirm whether your post was published. Check its status before trying again.');
+      pendingPost.current = null;
+      setSubmissionUncertain(false);
+      setError(hourly
+        ? "You've reached the hourly posting limit. Try again later."
+        : 'We could not publish your post. Please try again.');
     } finally {
       savingRef.current = false;
       setSaving(false);
