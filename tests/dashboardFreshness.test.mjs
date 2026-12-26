@@ -73,8 +73,8 @@ test('dashboard hook applies the window only to focus/resume and keeps explicit 
 
 test('writes that feed dashboard data mark it stale after server confirmation', async () => {
   const sites = {
-    'lib/appleHealth.ts': /if \(workoutError\) throw workoutError;[\s\S]{0,100}finally \{\s*await guard\.assertCurrent\(\);\s*markDashboardStale\(userId\);/,
-    'lib/healthConnect.ts': /if \(workoutError\) throw workoutError;[\s\S]{0,100}finally \{\s*await guard\.assertCurrent\(\);\s*markDashboardStale\(userId\);/,
+    'lib/appleHealth.ts': /if \(workoutError\) throw workoutError;\s*}\s*if \(deferCompletion\) \{\s*await guard\.assertCurrent\(\);[\s\S]*?if \(finish\.error\) throw finish\.error;\s*syncedAt = finish\.data\?\.synced_at \?\? null;\s*}\s*}\s*}\s*finally \{\s*await guard\.assertCurrent\(\);\s*markDashboardStale\(userId\);/,
+    'lib/healthConnect.ts': /if \(workoutError\) throw workoutError;\s*}\s*if \(deferCompletion\) \{\s*await guard\.assertCurrent\(\);[\s\S]*?if \(finish\.error\) throw finish\.error;\s*syncedAt = finish\.data\?\.synced_at \?\? null;\s*}\s*}\s*}\s*finally \{\s*await guard\.assertCurrent\(\);\s*markDashboardStale\(userId\);/,
     'lib/communityPostActions.ts': /if \(error \|\| data !== true\) return 'We could not delete this post\.';\s*markDashboardStale\(userId\);/,
     'hooks/useCookTogetherRecipes.ts': /if \(completeError\) return[^\n]*\n\s*markDashboardStale\(userId\);/,
     'hooks/usePresentDadMode.ts': /if \(result\.error\) throw result\.error;[\s\S]{0,80}markDashboardStale\(userId\);/,

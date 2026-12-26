@@ -37,7 +37,7 @@ function appleHarness({ steps = 'empty', workouts = [], sleep = [], timezone = '
       if (steps === 'empty') return [];
       return steps.map(([offsetMs, value]) => ({ startDate: new Date(now - offsetMs), sumQuantity: { quantity: value } }));
     },
-    queryWorkoutSamples: async () => workouts.map(([startOffset, minutes]) => ({
+    queryWorkoutSamples: async () => workouts.map(([startOffset, minutes, uuid]) => ({ uuid,
       startDate: new Date(now - startOffset), endDate: new Date(now - startOffset + minutes * 60_000), duration: { quantity: minutes * 60, unit: 's' },
     })),
     queryCategorySamples: async () => sleep,
@@ -77,6 +77,10 @@ function appleHarness({ steps = 'empty', workouts = [], sleep = [], timezone = '
           ? { data: null, error: new Error('calendar unavailable') }
           : { data: { timezone, changes }, error: null };
       }
+      if (name === 'sync_imported_workouts') {
+        h.rpc.push([name,plain(args)]);
+        return { data:0, error:h.workoutError };
+      }
       h.rpc.push([name, plain(args)]); if (h.rpcError) return { data: null, error: { message: h.rpcError } }; return { data: { metrics_written: args.p_metrics.length, sleep_written: args.p_sleep.length, synced_at: args.p_complete ? new Date().toISOString() : null }, error: null }; },
   };
   const exports = {};
@@ -87,10 +91,10 @@ function appleHarness({ steps = 'empty', workouts = [], sleep = [], timezone = '
       './supabase': { supabase },
       './healthTransport': { healthTransport: async (owner) => ({ client: supabase, guard: core.createHealthSyncGuard(owner, async () => h.session) }) },
       './healthDataChanges': { notifyHealthDataChanged() {} },
-    './dashboardFreshness': { markDashboardStale: () => {} },
+    './dashboardFreshness': { markDashboardStale: id => { h.stale = id; } },
       './healthSyncCore': core,
       './appleHealthWeight': {
-        syncAppleWeights: async () => ({
+        syncAppleWeights: async () => h.weight ?? ({
           imported: 0,
           exported: 0,
           importFailed: false,
@@ -105,7 +109,7 @@ function appleHarness({ steps = 'empty', workouts = [], sleep = [], timezone = '
         return exports;
       })(),
       './checkInCalendar': calendar,
-      './healthRefreshWindow': { nextRefreshDays: async () => 7, markRefreshCompleted: async () => {} },
+      './healthRefreshWindow': { nextRefreshDays: async () => 7, markRefreshCompleted: async (_,owner,days) => { h.completedDays = days; } },
       '@kingstinct/react-native-healthkit': healthKit,
     })[name] ?? assert.fail(`unexpected import ${name}`),
   });
@@ -228,13 +232,10 @@ test('wiring: routine syncs pick the window from the per-account schedule and re
       '',
       `  const result = await ${fn}(userId, days);`,
       '  await guard.assertCurrent();',
-      '',
-      '  if (result.syncedAt) {',
-      `    await markRefreshCompleted('${provider}', userId, days);`,
-      '    await guard.assertCurrent();',
-      '  }',
+
     ].join('\n');
     assert.ok(src.replace(/\r\n/g, '\n').includes(expected), file);
+    assert.ok(src.includes(`await markRefreshCompleted('${provider}', userId, windowDays)`));
   }
   const store = read('lib/healthRefreshWindow.ts');
   assert.ok(store.includes('dadhealth.health.extended.v1.${provider}.${userId}'), 'per account and provider');
@@ -489,4 +490,49 @@ test('PERF-03: session invalidation discards previous success interval', async (
 
   await h.api.syncAppleHealthIfConnected('user-a');
   assert.equal(h.rpc.length, 2);
+});
+
+test('syncAppleHealth stamps only after workout import and keeps failed attempts retryable',async()=>{
+  const h=appleHarness({workouts:[[DAY,20,'session']]});
+  h.workout=true;
+  h.workoutError=Error('import failed');
+  await assert.rejects(h.api.syncAppleHealth('user-a'),/import failed/);
+  assert.equal(h.stale,'user-a', 'daily saves remain visible after a failed workout import');
+  h.stale=null;
+  const calls=()=>h.rpc;
+  assert.equal(calls()[0][1].p_complete,false);
+  assert.equal(calls()[1][0],'sync_imported_workouts');
+  h.workoutError=null;
+  const result=await h.api.syncAppleHealthIfConnected('user-a');
+  assert.ok(result.syncedAt);
+  assert.equal(h.stale,'user-a');
+  assert.equal(calls().at(-2)[0],'sync_imported_workouts');
+  assert.equal(calls().at(-1)[1].p_complete,true);
+  assert.equal(calls().at(-1)[1].p_metrics.length,0);
+});
+
+test('syncAppleHealth incomplete weight work cannot stamp or suppress retry', async()=>{
+  const h=appleHarness();
+  await h.api.syncAppleHealth('user-a');
+  for (const weight of [{importFailed:true},{exportConflict:true},{writePermission:true,pending:true}]) {
+    h.weight=weight;
+    const partial=await h.api.syncAppleHealth('user-a');
+    assert.equal(partial.syncedAt,null);
+    h.weight=null;
+    assert.ok((await h.api.syncAppleHealthIfConnected('user-a')).syncedAt);
+  }
+});
+
+test('syncAppleHealth joining seven-day work cannot record thirty days',async()=>{
+  const h=appleHarness();
+  let release;
+  h.gate=new Promise(resolve=>release=resolve);
+  const short=h.api.syncAppleHealth('user-a',7);
+  const extended=h.api.syncAppleHealthIfConnected('user-a',{force:true,days:30});
+  await new Promise(resolve=>setImmediate(resolve));
+  release();
+  await Promise.all([short,extended]);
+  assert.notEqual(h.completedDays,30);
+  await h.api.syncAppleHealthIfConnected('user-a',{force:true,days:30});
+  assert.equal(h.completedDays,30);
 });
