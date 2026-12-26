@@ -79,21 +79,35 @@ export async function newPrivacyOperation(owner: string, kind: PrivacyKind): Pro
 }
 export async function privacyRequest(owner: string, path: string, signal: AbortSignal, body?: unknown, recovery?: string) {
   const requestId = Crypto.randomUUID();
-  try {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const request = async () => {
     const { data, error } = await supabase.auth.getSession();
-    if (signal.aborted || (data.session && data.session.user.id !== owner) || (!recovery && (error || !data.session))) {
+    if (controller.signal.aborted || (data.session && data.session.user.id !== owner) || (!recovery && (error || !data.session))) {
       throw new PrivacyRequestError('account_changed');
     }
     const base = webUrl;
-    const response = await fetch(base + '/api/account/' + path, { method: body ? 'POST' : 'GET', signal,
+    const response = await fetch(base + '/api/account/' + path, { method: body ? 'POST' : 'GET', signal: controller.signal,
       headers: { 'X-Privacy-Request-ID': requestId, ...(data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {}),
         ...(recovery ? { 'X-Privacy-Recovery': recovery } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}) });
     const result = await response.json();
     if (!response.ok) throw new PrivacyRequestError(typeof result?.reason === 'string' ? result.reason : 'operation_unavailable');
     return result;
-  } catch (error) {
-    throw error;
+  };
+  if (signal.aborted) throw new PrivacyRequestError('account_changed');
+  signal.addEventListener('abort', abort);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    const stop = () => reject(new PrivacyRequestError(signal.aborted ? 'account_changed' : 'operation_unavailable'));
+    controller.signal.addEventListener('abort', stop, { once: true });
+    timer = setTimeout(abort, 15000);
+  });
+  try {
+    return await Promise.race([request(), deadline]);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', abort);
   }
 }
 export function privacyStatusMessage(status: PrivacyStatus | null) {

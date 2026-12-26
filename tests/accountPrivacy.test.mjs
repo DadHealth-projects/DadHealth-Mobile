@@ -21,8 +21,8 @@ function loadWebUrlFixture() {
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import ts from 'typescript';import {readFileSync} from 'node:fs';
 const id='05000000-0000-4000-8000-000000000011',owner='05000000-0000-4000-8000-000000000001';
 function harness(options={}){const h={session:{user:{id:owner},access_token:'fixture-only'},calls:[],result:null,ok:true,writes:[],logs:[]};const exports={};
-const deps={'../FormKeyboard':{FormScrollView:'ScrollView',FormKeyboardAvoidingView:'KeyboardAvoidingView'},'expo-crypto':{getRandomBytesAsync:async()=>new Uint8Array(32).fill(7),randomUUID:()=>id},'./supabase':{supabase:{auth:{getSession:async()=>({data:{session:h.session},error:null}),getUser:async()=>({data:{user:h.session?{...h.session.user,email:'private@example.invalid',app_metadata:{provider:'email'}}:null},error:null}),signInWithPassword:async()=>{h.session={user:{id:owner},access_token:'fresh-private-token'};return {error:null};}}}},'./oauth':{},'expo-secure-store':{setItemAsync:async(k,v)=>h.writes.push({k,v})}};
-vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../lib/accountPrivacy.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,Date,Uint8Array,btoa,__DEV__:options.dev??false,console:{info:(...v)=>h.logs.push(v)},process:{env:{EXPO_PUBLIC_WEB_URL:'https://fixture.invalid',EXPO_PUBLIC_PRIVACY_DEBUG:options.debug?'true':'false'}},require:id=>{if (id === './webUrl' || id === '../lib/webUrl' || id === '../../lib/webUrl') return loadWebUrlFixture();assert.ok(id in deps,id);return deps[id];},fetch:async(url,init)=>{h.calls.push({url,init});return {ok:h.ok,status:h.ok?200:503,headers:{get:()=>id},json:async()=>h.result};}});return {h,api:exports};}
+const deps={'../FormKeyboard':{FormScrollView:'ScrollView',FormKeyboardAvoidingView:'KeyboardAvoidingView'},'expo-crypto':{getRandomBytesAsync:async()=>new Uint8Array(32).fill(7),randomUUID:()=>id},'./supabase':{supabase:{auth:{getSession:options.session??(async()=>({data:{session:h.session},error:null})),getUser:async()=>({data:{user:h.session?{...h.session.user,email:'private@example.invalid',app_metadata:{provider:'email'}}:null},error:null}),signInWithPassword:async()=>{h.session={user:{id:owner},access_token:'fresh-private-token'};return {error:null};}}}},'./oauth':{},'expo-secure-store':{setItemAsync:async(k,v)=>h.writes.push({k,v})}};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../lib/accountPrivacy.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,AbortController,setTimeout:options.timer??setTimeout,clearTimeout,Date,Uint8Array,btoa,__DEV__:options.dev??false,console:{info:(...v)=>h.logs.push(v)},process:{env:{EXPO_PUBLIC_WEB_URL:'https://fixture.invalid',EXPO_PUBLIC_PRIVACY_DEBUG:options.debug?'true':'false'}},require:id=>{if (id === './webUrl' || id === '../lib/webUrl' || id === '../../lib/webUrl') return loadWebUrlFixture();assert.ok(id in deps,id);return deps[id];},fetch:async(url,init)=>{h.calls.push({url,init});return {ok:h.ok,status:h.ok?200:503,headers:{get:()=>id},json:async()=>h.result};}});return {h,api:exports};}
 const op={id,owner,kind:'delete',recovery:'a'.repeat(43)};
 const status=()=>({id,kind:'delete',state:'cleanup_pending',accountRemoved:true,cleanupCompleted:false,updatedAt:'2026-11-18T10:00:00Z'});
 test('deletion status separates removed account from completed cleanup',()=>{const {api}=harness();const s=api.parsePrivacyStatus(status(),op);assert.match(api.privacyStatusMessage(s),/cleanup is still in progress/);assert.throws(()=>api.parsePrivacyStatus({...s,cleanupCompleted:true},op));});
@@ -511,4 +511,31 @@ test('tracked export failure shows a terminal status and support, not a pending 
  assert.match(ui.text(),/Export not completed/);assert.ok(ui.link('Contact privacy support'));assert.ok(ui.button('Done'));
  assert.doesNotMatch(ui.text(),/Check your email|Request received|We’re preparing your data/);
  ui.unmount();
+});
+for(const phase of ['session','body']) test('privacy deadline covers stalled '+phase+' and prevents late writes',async()=>{
+ let expire,release;
+ const stalled=new Promise(resolve=>{release=resolve;});
+ const {api,h}=harness({timer:fn=>{expire=fn;},session:phase==='session'?()=>stalled:undefined});
+ h.result=stalled;
+ const request=api.privacyRequest(owner,'export',new AbortController().signal,{operationId:id});
+ await new Promise(r=>setImmediate(r));
+ assert.equal(typeof expire,'function');
+ expire();
+ await assert.rejects(request,e=>e.reason==='operation_unavailable');
+ release({data:{session:h.session}});
+ await new Promise(r=>setImmediate(r));
+ assert.equal(h.calls.length,phase==='session'?0:1);
+ if(h.calls.length) assert.equal(h.calls[0].init.signal.aborted,true);
+});
+test('failed history offers inline retry, coalesces taps and clears error on verified empty history',async()=>{
+ const h=exportHook(),ui=privacyUi();
+ h.latest=()=>{throw Error('offline');};
+ await h.settle();ui.request=h.hook;ui.render();
+ assert.ok(ui.button('Retry'));
+ assert.ok(!ui.button('Confirm my identity'));
+ h.latest=null;
+ ui.button('Retry').props.onPress();ui.button('Retry').props.onPress();
+ await h.settle();ui.request=h.hook;ui.render();
+ assert.equal(h.calls.length,2);
+ assert.ok(ui.button('Confirm my identity'));
 });
