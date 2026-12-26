@@ -371,3 +371,15 @@ test('interrupted sign-out cleanup leaves remaining pages discoverable', async (
 
   assert.equal(w.keychain.size, 0);
 });
+test('failed logout cannot resume a detached manager, new owner or later deletion pause', async () => {
+  for (const scenario of ['same', 'detached', 'switched', 'deletion']) {
+    const { sync, w, completion } = world();
+    await sync.pauseAndClearOfflineUser('A');
+    if (scenario === 'detached') sync.setOfflineSyncUser(null);
+    if (scenario === 'switched') sync.setOfflineSyncUser('B');
+    if (scenario === 'deletion') await sync.pauseAndClearOfflineUser('A');
+    sync.resumeOfflineSyncUser('A');
+    await completion.recordMindResetCompletion('A', 120);
+    assert.equal(credits(w), scenario === 'same' ? 1 : 0, scenario);
+  }
+});

@@ -65,7 +65,7 @@ test('pillar refresh preserves loaded content and retains first-load skeletons',
   assert.match(pillar, /showSkeleton && skeleton \? skeleton : children/);
   assert.match(dashboard, /const showHomeSkeleton =\s*!data && loading && !dashboardError/); // 07cd0d0
   assert.doesNotMatch(home, /RefreshControl|Skeleton|usePublicHome/);
-  assert.match(communityFeed, /feed\.loading \|\| refreshing \?/);
+  assert.match(communityFeed, /feed\.posts\.length === 0 \? \(\s*feed\.loading \|\| refreshing \|\| circleBusy \? \[0, 1, 2\]\.map/);
   assert.doesNotMatch(pillar, /useFocusEffect/);
   // Today's focus refresh lives in the dashboard hook: skipped on first focus, then only when idle.
   const dashboardHook = await readFile(new URL('hooks/useDashboard.ts', root), 'utf8');
