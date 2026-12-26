@@ -106,6 +106,11 @@ export default function LoginScreen() {
     return () => clearInterval(timer);
   }, [resendUntil]);
   const authRequestActive = useRef(false);
+  const resetEmail = useRef<string | null>(email);
+  useEffect(() => {
+    resetEmail.current = email;
+    return () => { resetEmail.current = null; };
+  }, [email]);
   const passwordInputRef = useRef<TextInputInstance>(null);
 
   const [loading, setLoading] = useState<null | LoadingKind>(null);
@@ -121,10 +126,10 @@ export default function LoginScreen() {
 
     (async () => {
       const [available, hasCreds, label, apple] = await Promise.all([
-        isBiometricAvailable(),
-        hasBiometricCredentials(),
-        getBiometricLabel(),
-        isAppleAuthAvailable(),
+        isBiometricAvailable().catch(() => false),
+        hasBiometricCredentials().catch(() => false),
+        getBiometricLabel().catch(() => 'Biometrics'),
+        isAppleAuthAvailable().catch(() => false),
       ]);
 
       if (!active) return;
@@ -282,6 +287,7 @@ export default function LoginScreen() {
 
   try {
     const { error: err } = await resetPassword(email);
+    if (resetEmail.current !== email) return;
 
     if (err) {
       setError(err);
@@ -290,9 +296,9 @@ export default function LoginScreen() {
 
     setInfo("If an account exists with this email, we'll send password reset instructions.");
   } catch {
-    setError('Something went wrong. Please try again.');
+    if (resetEmail.current === email) setError('Couldn’t send the reset link. Try again.');
   } finally {
-    finishRequest();
+    if (resetEmail.current !== null) finishRequest();
   }
 };
 
