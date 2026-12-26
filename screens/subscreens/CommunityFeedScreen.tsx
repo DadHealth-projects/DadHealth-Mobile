@@ -148,7 +148,7 @@ export default function CommunityFeedScreen() {
         if (!circleJoined) trackEvent('circle_joined', { circle_id: circleId }, user.id);
         setCircleJoined(!circleJoined);
         setActiveCircleTab('discussion');
-        await loadCircle(true);
+        await Promise.all([loadCircle(true), circleJoined ? undefined : feed.refresh()]);
       }
     } catch {
       setMembershipError(`We could not ${circleJoined ? 'leave' : 'join'} this Circle. Please try again.`);
@@ -255,7 +255,7 @@ export default function CommunityFeedScreen() {
           }
         </View> : <View style={{ marginTop: 20, gap: 16 }}>
             {feed.posts.length === 0 ? (
-              feed.loading || refreshing ? [0, 1, 2].map((item) => <View key={item} className="h-[170px] rounded-[24px] bg-surface" />)
+              feed.loading || refreshing || circleBusy ? [0, 1, 2].map((item) => <View key={item} className="h-[170px] rounded-[24px] bg-surface" />)
                 : feed.isOffline ? <Text className="font-body text-muted-text text-[14px]">You’re offline. Circle posts need an internet connection.</Text>
                 : feed.error ? null : <Text className="font-body text-muted-text text-[14px]">No posts yet. Be the first to share.</Text>
             )

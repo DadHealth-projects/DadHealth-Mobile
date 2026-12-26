@@ -111,15 +111,6 @@ export type CircleItem = {
   joined: boolean;
 };
 
-export type CommunityPostItem = {
-  id: string;
-  tag: string | null;
-  authorName: string;
-  authorInitials: string;
-  anonymous: boolean;
-  body: string;
-};
-
 export type BadgeItem = { icon: string; name: string };
 
 
@@ -184,7 +175,6 @@ export type DashboardData = {
 
   // ── Community (web dashboardPreview/CommunityScreen.tsx) ──
   circles: CircleItem[];
-  posts: CommunityPostItem[];
 
   // ── Progress (web dashboardPreview/ProgressScreen.tsx) ──
   reportStats: { workouts: number; journal: number; dadDates: number };
@@ -370,7 +360,6 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
     circlesResult,
     userCirclesResult,
     badgesResult,
-    postsResult,
     subscriptionStatusResult,
   ] = await Promise.all([
     supabase.from('user_profile').select('display_name,goals,is_pro,subscription_status').eq('user_id', userId).maybeSingle(),
@@ -404,7 +393,6 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
     supabase.from('circles').select('id,icon,name,members_count').order('members_count', { ascending: false }).limit(6),
     supabase.from('user_circles').select('circle_id').eq('user_id', userId),
     supabase.from('earned_badges').select('badges(icon,name)').eq('user_id', userId),
-    supabase.from('posts').select('id,content,tag,anonymous,author_initials,author_name').order('created_at', { ascending: false }).limit(20),
     withTimeout(loadNativeSubscriptionStatus(userId), DASHBOARD_ENTITLEMENT_BUDGET_MS).then(
       (status) => {
         rememberSubscriptionStatus(userId, status, subscriptionGeneration);
@@ -498,27 +486,6 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
       }];
     });
 
-  const posts = ((postsResult.error ? [] : (postsResult.data ?? [])) as Array<Record<string, unknown>>)
-    .flatMap((row) => {
-      const body = textOrNull(row.content);
-      if (!body) return [];
-      const anonymous = row.anonymous === true;
-      // Web (`enrichCommunityPostRow`) shows "Anonymous" for anonymous posts and
-      // the stored display name otherwise, falling back to "Member".
-      const authorName = anonymous ? 'Anonymous' : textOrNull(row.author_name) ?? 'Member';
-      const storedInitials = textOrNull(row.author_initials);
-      return [{
-        id: String(row.id ?? body.slice(0, 12)),
-        tag: textOrNull(row.tag),
-        anonymous,
-        authorName,
-        authorInitials: anonymous
-          ? '?'
-          : (storedInitials ?? authorName.charAt(0)).slice(0, 2).toUpperCase(),
-        body,
-      }];
-    });
-
   // Progress ─────────────────────────────────────────────────────────────────
   const badges = ((badgesResult.error ? [] : (badgesResult.data ?? [])) as Array<{ badges?: BadgeItem | BadgeItem[] | null }>)
     .map((row) => (Array.isArray(row.badges) ? row.badges[0] : row.badges))
@@ -594,7 +561,6 @@ async function fetchDashboard(userId: string): Promise<DashboardFetchResult> {
     milestones,
 
     circles,
-    posts,
 
     reportStats: {
       workouts: monthWorkouts,
