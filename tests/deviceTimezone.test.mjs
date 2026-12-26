@@ -49,9 +49,29 @@ test('device timezone comes from the platform IANA zone', () => {
   assert.equal(currentDeviceTimezone(), Intl.DateTimeFormat().resolvedOptions().timeZone);
 });
 
-test('the manager runs for the signed-in account online, on launch and on each return to the app', () => {
+test('the manager runs for the signed-in account online, on launch and on each return to the app', async () => {
   const app = read('App.js'), manager = read('components/TimezoneSyncManager.tsx');
-  assert.match(app, /<OfflineSyncManager \/>\s*<TimezoneSyncManager \/>/);
+  assert.match(app, /<OfflineSyncManager \/>/);
+  assert.equal(app.match(/<TimezoneSyncManager \/>/g)?.length, 1);
+  let activate, cleanup, calls = 0;
+  const api = {};
+  vm.runInNewContext(ts.transpile(manager,{module:ts.ModuleKind.CommonJS}),{
+    exports:api, require:()=>({
+      useEffect:fn=>{cleanup=fn();},
+      useAuth:()=>({user:{id:'a'}}),useNetworkStatus:()=>({isKnown:true,isOffline:false}),
+      AppState:{addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}},
+      currentDeviceTimezone:()=> 'Europe/London',
+      syncProfileTimezone:async owner=>{calls++;assert.equal(owner,'a');},
+    }),
+  });
+  api.default();
+  assert.equal(calls,1);
+  await new Promise(resolve=>setImmediate(resolve));
+  activate('background');
+  assert.equal(calls,1);
+  activate('active');
+  assert.equal(calls,2);
+  cleanup();
   assert.match(manager, /if \(!userId \|\| !isKnown \|\| isOffline\) return;/);
   assert.match(manager, /AppState\.addEventListener\('change', \(state\) => \{ if \(state === 'active'\) sync\(\); \}\)/);
   assert.match(manager, /syncProfileTimezone\(userId, currentDeviceTimezone\(\)\)/);

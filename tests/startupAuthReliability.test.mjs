@@ -49,7 +49,7 @@ function harness() {
  useMemo:(f,deps)=>{const i=h.index++,old=h.slots[i];if(!old||!same(old.deps,deps))h.slots[i]={deps,value:f()};return h.slots[i].value;},
  useEffect:(f,deps)=>{const i=h.index++,old=h.slots[i];if(!old||!same(old.deps,deps)){h.slots[i]={deps,cleanup:old?.cleanup};h.effects.push(()=>{h.slots[i].cleanup?.();h.slots[i].cleanup=f();});}}};
  react.useCallback=(f,d)=>react.useMemo(()=>f,d);react.default=react;
- const supabase={rpc:async name=>{assert.equal(name,'privacy_current_account_available');h.availabilityCalls++;return h.availability;},auth:{onAuthStateChange:f=>{h.auth=f;return {data:{subscription:{unsubscribe(){}}}};}},from:()=>{
+ const supabase={rpc:async name=>{assert.equal(name,'privacy_current_account_available');h.availabilityCalls++;return h.availability;},auth:{getSession:async()=>({data:{session:{user:{id:h.currentId}}}}),signOut:async()=>({error:Error('failed')}),onAuthStateChange:f=>{h.auth=f;return {data:{subscription:{unsubscribe(){}}}};}},from:()=>{
   const q={select:()=>q,eq:()=>q,maybeSingle:()=>new Promise(resolve=>h.requests.push(resolve))};return q;
  }};
  const mod=load('contexts/AuthContext.tsx',{react,
@@ -77,7 +77,7 @@ function harness() {
  '../lib/analytics':{analyticsLifecycle:()=>()=>{}},
  '../lib/onboardingHandoff':h.handoff=load('lib/onboardingHandoff.ts',{}),
  '../components/settings/AccountPrivacySheet':{AccountPrivacyRecovery:()=>null},
- '../lib/onboarding':load('lib/onboarding.ts',{}),'../lib/offlineSync':{pauseAndClearOfflineUser:async()=>{}},'../lib/healthSyncCore':{invalidateHealthSyncs(){}}});
+ '../lib/onboarding':load('lib/onboarding.ts',{}),'../lib/offlineSync':{pauseAndClearOfflineUser:async()=>{},resumeOfflineSyncUser:id=>h.resumed=id},'../lib/healthSyncCore':{invalidateHealthSyncs(){}}});
  h.render=()=>{h.index=0;h.dirty=false;h.value=mod.AuthProvider({children:null}).value;h.effects.splice(0).forEach(f=>f());};
  h.flush=async()=>{for(let i=0;i<4;i++){await new Promise(r=>setImmediate(r));if(h.dirty)h.render();}};
  h.nextRequest=async()=>{
@@ -87,7 +87,7 @@ function harness() {
     assert.ok(h.requests.length, 'Expected a pending profile request');
     return h.requests.shift();
   };
-  h.signIn=id=>{h.auth('SIGNED_IN',id?{user:{id}}:null);h.render();};h.render();return h;
+  h.signIn=id=>{h.currentId=id;h.auth('SIGNED_IN',id?{user:{id}}:null);h.render();};h.render();return h;
 }
 const complete={data:{goals:['health'],custody_pattern:'daily'},error:null};
 
@@ -201,10 +201,11 @@ test('Apple Health initial sync waits for idle and cleanup cancels it; foregroun
  react:{useCallback:f=>f,useEffect:f=>effect=f},
  'react-native':{AppState:{addEventListener:(_e,f)=>{foreground=f;return {remove:()=>removed=true};}}},
  '../contexts/AuthContext':{useAuth:()=>({user:{id:'a'},onboardingComplete:true})},
+ '../contexts/NetworkContext':{useNetworkStatus:()=>({isKnown:true,isOffline:false})},
  '../lib/appleHealth':{syncAppleHealthIfConnected:async(userId,opts)=>{assert.equal(userId,'a');options.push(opts);syncs++;}},
  },{requestIdleCallback:f=>{idle=f;return 7;},cancelIdleCallback:id=>cancelled=id});
  mod.default();const cleanup=effect();assert.equal(syncs,0);idle();assert.equal(syncs,1);
- foreground('active');assert.equal(syncs,2);assert.equal(options.length,2);assert.ok(options.every(o=>o?.force===true&&o.days===undefined));cleanup();assert.equal(cancelled,7);assert.equal(removed,true);
+ foreground('active');assert.equal(syncs,2);assert.equal(options.length,2);assert.ok(options.every(o=>!o?.force&&o?.days===undefined));cleanup();assert.equal(cancelled,7);assert.equal(removed,true);
 });
 
 test('foreground confirmation before the write response hands off exactly once',async()=>{
@@ -272,4 +273,36 @@ test('foreground refresh start and stop handle asynchronous lifecycle failures',
  },{process:{env:{EXPO_PUBLIC_SUPABASE_URL:'https://example.invalid',EXPO_PUBLIC_SUPABASE_ANON_KEY:'test-only'}}});
  await change('background');await change('active');
  assert.deepEqual(calls,['stop','start']);
+});
+
+for(const provider of ['AppleHealth','HealthConnect']) test(provider+' automatic refresh respects connectivity and never forces',async()=>{
+  let effect, offline=true, listener;
+  const calls=[];
+  const name=provider[0].toLowerCase()+provider.slice(1);
+  const mod=load('components/'+provider+'Manager.tsx',{
+    react:{useCallback:f=>f,useEffect:f=>effect=f},
+    'react-native':{Platform:{OS:'android'},AppState:{addEventListener:(_,fn)=>{listener=fn;return {remove(){}}}}},
+    '../contexts/AuthContext':{useAuth:()=>({user:{id:'a'},onboardingComplete:true})},
+    '../contexts/NetworkContext':{useNetworkStatus:()=>({isKnown:true,isOffline:offline})},
+    ['../lib/'+name]:{['sync'+provider+'IfConnected']:async(...args)=>calls.push(args)},
+  },{requestIdleCallback:fn=>fn(),cancelIdleCallback(){}});
+  mod.default();const cleanup=effect();
+  assert.equal(calls.length,0);
+  cleanup?.();offline=false;
+  mod.default();effect();
+  assert.equal(calls.length,1);
+  listener('active');
+  assert.equal(calls.length,2);
+  assert.ok(calls.every(([id,opts])=>id==='a'&&!opts?.force));
+});
+
+test('failed logout resumes only verified same-owner sync and respects deletion barriers',async()=>{
+  for(const variant of ['same','changed','deletion','unknown']){
+    const h=harness();h.signIn('a');await h.flush();
+    if(variant==='changed') h.currentId='b';
+    if(variant==='deletion') h.availability={data:false};
+    if(variant==='unknown') h.availability={error:Error('offline')};
+    await h.value.signOut();
+    assert.equal(h.resumed,variant==='same'?'a':undefined,variant);
+  }
 });
