@@ -151,11 +151,12 @@ test('health change notifications carry only the owner, unsubscribe, and cannot 
   assert.deepEqual(seen, ['a']);
 });
 
-function healthScreenHarness(platform = 'android') {
+function healthScreenHarness(platform = 'android', disconnectOnly = false) {
   const r = renderer(); let tree; const alerts = []; const health = { integration: { last_sync_at: '2026-12-04T12:00:00Z' }, authorization: 'ready',
     capability: 'available', loading: false, saving: false, error: null,
     refresh: async () => {}, connect: async () => ({ readableData: true, syncedAt: 'saved' }),
     sync: async () => ({ readableData: true, syncedAt: 'saved' }), disconnect: async () => true, openSettings: async () => {} };
+  health.refresh = () => health.onRefresh?.();
   const mocks = { react: r.react, 'react-native': { Platform: { OS: platform }, AppState: {
       addEventListener: () => ({ remove() {} })
     }, Alert: {
@@ -171,8 +172,8 @@ function healthScreenHarness(platform = 'android') {
   // Rings stage 1: shared primitives. PillButton keeps LimeButton's label/onPress/loading/disabled contract.
   for (const name of ['ListRow', 'Notice', 'PillButton', 'SectionLabel', 'StackHeader', 'StackScreen', 'Surface']) mocks['../../components/ui/' + name] = { __esModule: true, default: name };
   const api = load('screens/subscreens/HealthPermissionsScreen.tsx', mocks);
-  const content = api.default().type;
-  const render = () => { tree = r.render(() => content()); return tree; };
+  const content = api.default({disconnectOnly});
+  const render = () => { tree = r.render(() => content.type(content.props)); return tree; };
   render(); return { health, alerts, render, get tree() { return tree; }, async press(label) {
     const node = nodes(tree).find(n => n.props.label === label || (n.type === 'Pressable' && text(n).trim() === label));
     assert.ok(node, label); node.props.onPress(); await new Promise(resolve => setImmediate(resolve)); render();
@@ -242,4 +243,16 @@ test('health presentation distinguishes partial, unavailable, disconnected and A
   assert.equal(nodes(h.tree).find(n => n.props.label === 'Connect').props.disabled, false);
   const apple = healthScreenHarness('ios'); assert.match(text(apple.tree), /Apple Health\s+Linked/);
   assert.doesNotMatch(text(apple.tree), /access granted/i);
+});
+for(const os of ['ios','android']) for(const restricted of [true,false]) test(os+' unavailable connection retries without reporting disconnected, restricted='+restricted,async()=>{
+ const h=healthScreenHarness(os,restricted);
+ let calls=0;
+ Object.assign(h.health,{integration:null,connectionUnavailable:true,error:'offline',onRefresh:async()=>{
+   calls++; h.health.connectionUnavailable=false; h.health.error=null;
+ }});
+ h.render();
+ assert.doesNotMatch(text(h.tree),/Not connected|No connection found/i);
+ assert.equal(nodes(h.tree).filter(n=>n.props.label==='Retry').length,1);
+ await h.press('Retry');assert.equal(calls,1);
+ assert.match(text(h.tree),restricted?/No connection found/:/Not connected/i);
 });

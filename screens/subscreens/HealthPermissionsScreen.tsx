@@ -1,5 +1,6 @@
 import React, { useCallback, useRef } from 'react';
 import { Alert, AppState, Platform, Pressable, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation, type NavigationProp } from '@react-navigation/native';
 
@@ -152,6 +153,26 @@ function HealthPermissionsContent({ disconnectOnly }: { disconnectOnly: boolean 
       actionRunning.current = false;
     }
   }, [health.disconnect]);
+
+  if (user && !linked && health.connectionUnavailable) {
+    const retry = async () => {
+      if (actionRunning.current || health.loading) return;
+      actionRunning.current = true;
+      try { await health.refresh(); }
+      finally { actionRunning.current = false; }
+    };
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.dark }} className="px-[20px] pt-sm">
+        <StackHeader title="Health permissions" onBack={() => navigation.goBack()} />
+        <View className="flex-1 justify-center gap-md">
+          <Text accessibilityRole="alert" className="text-center font-body text-subtle text-[16px]">
+            We couldn’t confirm your {providerName} connection.
+          </Text>
+          <PillButton label="Retry" disabled={health.loading} loading={health.loading} onPress={retry} />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <StackScreen
