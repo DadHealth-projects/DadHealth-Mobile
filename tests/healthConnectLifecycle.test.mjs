@@ -40,7 +40,9 @@ function harness({ revoked = false, fails = false, partial = false, changes = []
       if (fails) throw new Error('native failure');
       return [];
     },
-    readRecords: async () => ({ records: [] }),
+    readRecords: async type => ({ records: type === 'ExerciseSession' && h.workout ? [{
+      metadata:{id:'session'}, startTime:new Date(Date.now()-60000), endTime:new Date(),
+    }]:[] }),
   };
   const client = {
     from: table => { const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: table === 'user_profile' ? { timezone: 'Europe/London' } : { id: 'fixture-link' }, error: null }) }; return q; },
@@ -71,14 +73,16 @@ function harness({ revoked = false, fails = false, partial = false, changes = []
             : null
         };
       }
-      calls.push({ name, args }); return { data: { synced_at: args.p_complete ? '2026-11-26T12:00:00Z' : null }, error: null }; },
+      calls.push({ name, args });
+      if (name === 'sync_imported_workouts') return {data:0,error:h.workoutError};
+      return { data: { synced_at: args.p_complete ? '2026-11-26T12:00:00Z' : null }, error: null }; },
   };
   vm.runInNewContext(compile('healthConnect.ts'), { exports, Date, __DEV__: false, require: name => ({
     'react-native': { Platform: { OS: 'android' }, NativeModules: {}, TurboModuleRegistry: { get: () => ({}) } },
     'react-native-health-connect': native,
     './healthSyncCore': core,
     './healthConnectWeight': {
-      syncHealthConnectWeights: async () => ({
+      syncHealthConnectWeights: async () => h.weight ?? ({
         imported: 0,
         exported: 0,
         importFailed: false,
@@ -96,8 +100,8 @@ function harness({ revoked = false, fails = false, partial = false, changes = []
     './healthTransport': { healthTransport: async () => ({ client, guard: core.createHealthSyncGuard('a', async () => h.session) }) },
     './supabase': { supabase: client },
     './healthDataChanges': { notifyHealthDataChanged() {} },
-    './dashboardFreshness': { markDashboardStale() {} },
-    './healthRefreshWindow': { nextRefreshDays: async () => 7, markRefreshCompleted: async () => {} },
+    './dashboardFreshness': { markDashboardStale: id => { h.stale = id; } },
+    './healthRefreshWindow': { nextRefreshDays: async () => 7, markRefreshCompleted: async (_,owner,days) => { h.completedDays = days; } },
   })[name] ?? assert.fail(name) });
   h.api = exports;
   return h;
@@ -426,4 +430,49 @@ test('PERF-03: session invalidation discards previous success interval', async (
 
   await h.api.syncHealthConnectIfConnected('a');
   assert.equal(h.calls.length, 2);
+});
+
+test('syncHealthConnect stamps only after workout import and keeps failed attempts retryable',async()=>{
+  const h=harness();
+  h.workout=true;
+  h.workoutError=Error('import failed');
+  await assert.rejects(h.api.syncHealthConnect('a'),/import failed/);
+  assert.equal(h.stale,'a', 'daily saves remain visible after a failed workout import');
+  h.stale=null;
+  const calls=()=>h.calls.map(({name,args})=>[name,args]);
+  assert.equal(calls()[0][1].p_complete,false);
+  assert.equal(calls()[1][0],'sync_imported_workouts');
+  h.workoutError=null;
+  const result=await h.api.syncHealthConnectIfConnected('a');
+  assert.ok(result.syncedAt);
+  assert.equal(h.stale,'a');
+  assert.equal(calls().at(-2)[0],'sync_imported_workouts');
+  assert.equal(calls().at(-1)[1].p_complete,true);
+  assert.equal(calls().at(-1)[1].p_metrics.length,0);
+});
+
+test('syncHealthConnect incomplete weight work cannot stamp or suppress retry', async()=>{
+  const h=harness();
+  await h.api.syncHealthConnect('a');
+  for (const weight of [{importFailed:true},{exportConflict:true},{writePermission:true,pending:true}]) {
+    h.weight=weight;
+    const partial=await h.api.syncHealthConnect('a');
+    assert.equal(partial.syncedAt,null);
+    h.weight=null;
+    assert.ok((await h.api.syncHealthConnectIfConnected('a')).syncedAt);
+  }
+});
+
+test('syncHealthConnect joining seven-day work cannot record thirty days',async()=>{
+  const h=harness();
+  let release;
+  h.gate=new Promise(resolve=>release=resolve);
+  const short=h.api.syncHealthConnect('a',7);
+  const extended=h.api.syncHealthConnectIfConnected('a',{force:true,days:30});
+  await new Promise(resolve=>setImmediate(resolve));
+  release();
+  await Promise.all([short,extended]);
+  assert.notEqual(h.completedDays,30);
+  await h.api.syncHealthConnectIfConnected('a',{force:true,days:30});
+  assert.equal(h.completedDays,30);
 });

@@ -15,6 +15,7 @@ import { healthTransport } from './healthTransport';
 import { syncHealthConnectWeights, type HealthConnectWeightSyncResult } from './healthConnectWeight';
 import { markDashboardStale } from './dashboardFreshness';
 import {
+  weightWorkComplete,
   scoringHealthWindow,
   invalidateHealthSyncs,
   getHealthSyncGeneration,
@@ -80,9 +81,9 @@ const READ_PERMISSIONS: HealthConnectPermission[] = [
 ];
 const HEALTH_CONNECT_PROVIDER = 'health_connect';
 const AUTO_SYNC_INTERVAL_MS = 15 * 60 * 1000;
-const lastSuccessfulSyncs = new Map<string, {
+const lastSyncAttempts = new Map<string, {
   generation: number;
-  completedAt: number;
+  completedAt: number | null;
 }>();
 const MAX_PAGE_SIZE = 1000;
 const ASLEEP_STAGE_TYPES = new Set([2, 4, 5, 6]);
@@ -245,7 +246,9 @@ export async function syncHealthConnect(userId: string, days = 7): Promise<Healt
     return existingSync.promise;
   }
 
-  const sync = performHealthConnectSync(userId, clampDays(days));
+  const windowDays = clampDays(days);
+  lastSyncAttempts.set(userId, { generation, completedAt: null });
+  const sync = performHealthConnectSync(userId, windowDays);
   const entry = { generation, promise: sync };
   activeSyncs.set(userId, entry);
 
@@ -254,13 +257,13 @@ export async function syncHealthConnect(userId: string, days = 7): Promise<Healt
     const weightOnlyCompleted =
       !result.syncedAt
       && result.weight !== undefined
-      && !result.weightSyncFailed
-      && !result.weight.importFailed
-      && (!result.weight.writePermission || !result.weight.pending);
+      && weightWorkComplete(result.weight, Boolean(result.weightSyncFailed));
 
     if ((result.syncedAt || weightOnlyCompleted)
         && generation === getHealthSyncGeneration()) {
-      lastSuccessfulSyncs.set(userId, {
+      if (result.syncedAt) await markRefreshCompleted('health_connect', userId, windowDays);
+      if (generation !== getHealthSyncGeneration()) return result;
+      lastSyncAttempts.set(userId, {
         generation,
         completedAt: Date.now(),
       });
@@ -275,9 +278,10 @@ export async function syncHealthConnectIfConnected(
   userId: string,
   options: { force?: boolean; days?: number } = {},
 ): Promise<HealthConnectSyncResult | null> {
-  const lastSuccess = lastSuccessfulSyncs.get(userId);
-  if (!options.force && lastSuccess?.generation === getHealthSyncGeneration()) {
-    const elapsed = Date.now() - lastSuccess.completedAt;
+  const attempt = lastSyncAttempts.get(userId);
+  const current = attempt?.generation === getHealthSyncGeneration() ? attempt : undefined;
+  if (!options.force && current?.completedAt != null) {
+    const elapsed = Date.now() - current.completedAt;
     if (elapsed >= 0 && elapsed < AUTO_SYNC_INTERVAL_MS) return null;
   }
 
@@ -288,7 +292,7 @@ export async function syncHealthConnectIfConnected(
   await guard.assertCurrent();
   if (!integration) return null;
 
-  if (!options.force && integration.last_sync_at) {
+  if (!options.force && current?.completedAt !== null && integration.last_sync_at) {
     const elapsed = Date.now() - new Date(integration.last_sync_at).getTime();
     if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < AUTO_SYNC_INTERVAL_MS) return null;
   }
@@ -298,12 +302,6 @@ export async function syncHealthConnectIfConnected(
 
   const result = await syncHealthConnect(userId, days);
   await guard.assertCurrent();
-
-  if (result.syncedAt) {
-    await markRefreshCompleted('health_connect', userId, days);
-    await guard.assertCurrent();
-  }
-
   return result;
 }
 
@@ -428,11 +426,12 @@ async function performHealthConnectSync(userId: string, days: number): Promise<H
       !== stillGranted.has(type as Parameters<typeof stillGranted.has>[0])
   );
 
-  const complete = !failed && hasSuccessfulRead && !permissionsChanged;
+  const complete = weightWorkComplete(weight, weightSyncFailed) && !failed && hasSuccessfulRead && !permissionsChanged;
+  const deferCompletion = complete && workoutDetails.length > 0;
   const { data, error } = await healthClient.rpc('sync_native_health_daily_data', {
     p_provider: 'health_connect',
     p_connection_id: connection.id,
-    p_complete: complete,
+    p_complete: complete && !deferCompletion,
     p_metrics: metrics,
     p_sleep: sleepRows,
   });
@@ -445,6 +444,8 @@ async function performHealthConnectSync(userId: string, days: number): Promise<H
   if (error) throw error;
   await guard.assertCurrent();
 
+  const counts = (data ?? {}) as { metrics_written?: number; sleep_written?: number; synced_at?: string | null };
+  let syncedAt = counts.synced_at ?? null;
   try {
     if (exercise.state === 'read' && workoutDetails.length > 0) {
     const currentPermissions = getGrantedRecordTypes(
@@ -471,6 +472,15 @@ async function performHealthConnectSync(userId: string, days: number): Promise<H
 
         if (workoutError) throw workoutError;
       }
+      if (deferCompletion) {
+        await guard.assertCurrent();
+        const finish = await healthClient.rpc('sync_native_health_daily_data', {
+          p_provider: 'health_connect', p_connection_id: connection.id,
+          p_complete: true, p_metrics: [], p_sleep: [],
+        });
+        if (finish.error) throw finish.error;
+        syncedAt = finish.data?.synced_at ?? null;
+      }
     }
   } finally {
     await guard.assertCurrent();
@@ -480,8 +490,7 @@ async function performHealthConnectSync(userId: string, days: number): Promise<H
   if (failed || !hasSuccessfulRead || permissionsChanged) {
     throw new Error('health_read_incomplete');
   }
-  const counts = (data ?? {}) as { metrics_written?: number; sleep_written?: number; synced_at?: string | null };
-  const syncedAt = counts.synced_at ?? null;
+  if (complete && !syncedAt) throw new Error('health_read_incomplete');
   return {
     weight,
     weightSyncFailed,
@@ -499,7 +508,7 @@ async function performHealthConnectSync(userId: string, days: number): Promise<H
  */
 export async function disconnectHealthConnect(userId: string): Promise<void> {
   invalidateHealthSyncs();
-  lastSuccessfulSyncs.delete(userId);
+  lastSyncAttempts.delete(userId);
   activeSyncs.delete(userId);
   const { client: healthClient } = await healthTransport(userId);
   const { error } = await healthClient.from('user_integrations').delete()
