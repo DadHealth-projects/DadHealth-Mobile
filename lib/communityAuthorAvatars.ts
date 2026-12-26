@@ -21,6 +21,9 @@ export async function loadCommunityAuthorAvatars(contributions: readonly Communi
       avatars.set(row.contribution_id, row.avatar_url.trim());
     }
   }
+  // The RPC returns bare IDs. Never attribute a photo across tables on a collision.
+  const requestedComments = new Set(commentIds);
+  for (const id of postIds) if (requestedComments.has(id)) avatars.delete(id);
   return avatars;
 }
 

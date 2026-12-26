@@ -96,3 +96,23 @@ test('failed durable safety marker prevents submitting a visibility mutation',as
  const api=load('lib/communityModeration.ts',{'@supabase/supabase-js':{createClient:()=>({rpc:()=>rpcResult(async()=>{writes++;return {data:{state:'blocked',id:'b'}};})})},'./supabase':{supabase:{auth:{getSession:async()=>({data:{session:{user:{id:'a'},access_token:'test'}}})}}},'./offlineStorage':storageMock({rememberCommunityVisibilityChange:async()=>{throw Error('internal storage detail');}})});
  await assert.rejects(api.blockCommunity('a',{kind:'post',id:'p'}),/confirm this change/);assert.equal(writes,0);
 });
+test('a member reply sharing an official post UUID cannot inherit its badge or photo', async()=>{
+  const api=load('lib/communityAuthorAvatars.ts',{'./supabase':{supabase:{rpc:async()=>({
+    data:[{contribution_id:'same',avatar_url:'publisher'},{contribution_id:'other',avatar_url:'member'}],
+  })}}});
+  const photos=await api.loadCommunityAuthorAvatars([
+    {kind:'post',contribution_id:'same'}, {kind:'comment',contribution_id:'same'},
+    {kind:'comment',contribution_id:'other'},
+  ]);
+  assert.equal(photos.has('same'),false);
+  assert.equal(photos.get('other'),'member');
+  const thread=readFileSync('screens/subscreens/CommunityPostThreadScreen.tsx','utf8');
+  const expressions=[...thread.matchAll(/official: ([^,]+), removed:/g)].map(match=>match[1]);
+  assert.equal(expressions.length,2);
+  const post={id:'same',official_author:true};
+  const reply={id:'same',official_author:false};
+  const flags=new Function('row','item','anonymous','return ['+expressions.join(',')+']');
+  assert.deepEqual(flags(post,reply,false),[true,false]);
+  assert.deepEqual(flags(post,post,true),[true,false]);
+  assert.deepEqual(flags(post,{...post,removed_at:'removed'},false),[true,false]);
+});
