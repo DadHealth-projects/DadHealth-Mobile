@@ -34,7 +34,7 @@ export function useAccountPrivacy(owner: string | undefined, kind: PrivacyKind |
     if (result?.status === null) {
       // A missing history response is not proof an uncertain POST was never
       // accepted. Keep its receipt; only clear the historical failure note.
-      setView(v => ({ ...v, lastFailedExport: null }));
+      setView(v => ({ ...v, error: null, lastFailedExport: null }));
       return;
     }
     const id = result?.status?.id;
@@ -69,7 +69,7 @@ export function useAccountPrivacy(owner: string | undefined, kind: PrivacyKind |
     }
   }, [key, recoverExport]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (retry = false) => {
     if (exportPrepared.current || current.current !== key || writing.current || reading.current && !reading.current.signal.aborted) return;
     const op = operation.current;
     if (!op && kind !== 'export') return;
@@ -77,6 +77,12 @@ export function useAccountPrivacy(owner: string | undefined, kind: PrivacyKind |
     const controller = new AbortController();
     active.current = reading.current = controller;
     try {
+      if (retry && owner && kind === 'export' && !hydrated.current) {
+        const saved = await SecureStore.getItemAsync(storageKey);
+        if (current.current !== key || controller.signal.aborted) return;
+        operation.current = exportReceipt(saved, owner);
+        hydrated.current = true;
+      }
       // On open, even a valid local receipt can predate another device's export.
       if (!op || (op.kind === 'export' && !trackedExport.current)) {
         await recoverExport(controller);
@@ -91,7 +97,7 @@ export function useAccountPrivacy(owner: string | undefined, kind: PrivacyKind |
         setView(v => ({ ...v, key, error: 'We couldn’t confirm your request yet. It will be checked when you return.' }));
     }
     finally { if (reading.current === controller) reading.current = null; }
-  }, [key, kind, recoverExport, readOperation]);
+  }, [key, kind, owner, storageKey, recoverExport, readOperation]);
   useEffect(() => {
     trackedExport.current = null;
     setHistoryKey(null);

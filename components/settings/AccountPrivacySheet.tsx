@@ -145,9 +145,9 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
           {exportHistoryUnavailable ? (
             <View className="gap-md pb-md">
               <Text accessibilityLiveRegion="polite" className={body}>
-                We couldn’t check your request. Please close this screen and try again.
+                We couldn’t check your request.
               </Text>
-              <PillButton label="Done" onPress={onClose} />
+              <PillButton label="Retry" onPress={() => void request.refresh(true)} />
             </View>
           ) : exportAcknowledged ? (
             <View className="gap-md pb-md">
@@ -383,7 +383,9 @@ function ExportEmailVerification({ owner, onBack }: { owner: string; onBack(): v
 
 /** Available above authenticated navigation, including after Auth removal. */
 export function AccountPrivacyRecovery() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+  const lastOwner = useRef(user?.id);
+  if (user?.id) lastOwner.current = user.id;
   const current = useRef(user?.id); current.current = user?.id;
   const [receipt, setReceipt] = useState<PrivacyOperation | null>(null);
   const [status, setStatus] = useState<PrivacyStatus | null>(null);
@@ -424,6 +426,7 @@ export function AccountPrivacyRecovery() {
   }
   useEffect(() => {
     setReceipt(null); setStatus(null); setError(false);
+    if (authLoading) return;
     let alive = true; let controller: AbortController | null = null;
     let running = false; let attempts = 0; let terminal = false; let hasPending = false;
     let locallyCleared = false;
@@ -436,7 +439,18 @@ export function AccountPrivacyRecovery() {
         if (!saved || !alive) return;
         const op = JSON.parse(saved) as PrivacyOperation;
         if (op.kind !== 'delete' || typeof op.owner !== 'string' || !/^[\w-]{43}$/.test(op.recovery)) return;
-        if (current.current && current.current !== op.owner) return;
+        // Keep historical receipts private across account changes.
+        const blockKey = PRIVACY_RECOVERY_KEY + '.signedOutBlock';
+        if (lastOwner.current && lastOwner.current !== op.owner) {
+          await SecureStore.setItemAsync(blockKey, op.id);
+          return;
+        }
+        const blockedId = await SecureStore.getItemAsync(blockKey);
+        if (!alive || signal.aborted || (current.current && current.current !== op.owner)) return;
+        if (blockedId === op.id) {
+          if (current.current !== op.owner) return;
+          await SecureStore.setItemAsync(blockKey, 'none');
+        }
         const acknowledgedOwner = await SecureStore.getItemAsync(privacyAcknowledgmentKey(op.id));
         if (!alive || signal.aborted || (current.current && current.current !== op.owner)) return;
         if (acknowledgedOwner === op.owner) {
@@ -475,12 +489,12 @@ export function AccountPrivacyRecovery() {
     const foreground = AppState.addEventListener('change', state => { if (state === 'active') { attempts = 0; void recover(); } });
     const timer = setInterval(() => { if (hasPending && attempts < 12 && !terminal) void recover(); }, 5000);
     return () => { alive = false; clearInterval(timer); controller?.abort(); unsubscribe(); foreground.remove(); };
-  }, [user?.id, dismissed]);
+  }, [user?.id, dismissed, authLoading]);
   const visible = Boolean(
     receipt &&
     status?.id === receipt.id &&
     !dismissed &&
-    (!user || user.id === receipt.owner) &&
+    !authLoading && (!lastOwner.current || lastOwner.current === receipt.owner) &&
     (status.cleanupCompleted || status.state === 'failed')
   );
   return <Modal visible={visible} transparent animationType="slide" onRequestClose={() => void closeRecovery()}>
