@@ -52,3 +52,6 @@ test('editing a queued pre-consent check-in never acquires later consent and doe
  const rows=await api.readOfflineQueue('A');assert.equal(rows.length,1);assert.equal(rows[0].analytics,null);assert.equal(rows[0].payload.moodValue,4);
  assert.equal((await api.readOfflineQueue('B')).length,0);
 });
+test('onboarding paywall keeps its approved source',()=>{
+ assert.equal(load('lib/analyticsContract.ts').upgradeSource('onboarding'),'onboarding');
+});
