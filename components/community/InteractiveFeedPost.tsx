@@ -3,13 +3,14 @@ import React from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
+import OfficialAuthorName from './OfficialAuthorName';
 import CommunityAuthorAvatar from './CommunityAuthorAvatar';
 import type { CommunityFeedPost } from '../../hooks/useCommunityFeed';
 import { communityTagLabel } from '../../lib/communityLabels';
 import { colors } from '../../theme';
 
 export default function InteractiveFeedPost({ post, liked, saved, owner, busy, showCircleName = true, onLike, onSave, onThread, onDelete }: { post: CommunityFeedPost; liked: boolean; saved: boolean; owner: boolean; busy: boolean; showCircleName?: boolean; onLike: () => void; onSave: () => void; onThread: () => void; onDelete: () => void }) {
-  return <View className="rounded-[24px] bg-surface border border-track" style={{ padding: 18, gap: 14 }}><View className="flex-row flex-wrap items-center" style={{ gap: 10 }}><CommunityAuthorAvatar avatarUrl={post.avatar_url} initials={post.author_initials} anonymous={post.anonymous} size="post" /><View className="flex-1" style={{ minWidth: 100, gap: 4 }}><View className="flex-row flex-wrap items-center" style={{ gap: 6 }}><Text className="font-heading-bold text-white text-[14px]">{post.official ? 'Dad Health' : post.author_name}</Text>{post.official ? <Text accessibilityLabel="Official Dad Health account" className="font-heading-bold text-lime text-[12px] uppercase">Official</Text> : null}{post.anonymous ? <Text className="font-heading-bold text-tertiary-text text-[11px] uppercase">Anon</Text> : null}</View><Text className="font-body text-tertiary-text text-[12px] leading-[16px] uppercase">{post.author_meta}{formatTime(post.created_at)}</Text></View>{showCircleName && post.circle_name ? (
+  return <View className="rounded-[24px] bg-surface border border-track" style={{ padding: 18, gap: 14 }}><View className="flex-row flex-wrap items-center" style={{ gap: 10 }}><CommunityAuthorAvatar avatarUrl={post.avatar_url} initials={post.author_initials} anonymous={post.anonymous} size="post" /><View className="flex-1" style={{ minWidth: 100, gap: 4 }}><View className="flex-row flex-wrap items-center" style={{ gap: 6 }}>{post.official && !post.anonymous ? <OfficialAuthorName /> : <Text className="font-heading-bold text-white text-[14px]">{post.author_name}</Text>}{post.anonymous ? <Text className="font-heading-bold text-tertiary-text text-[11px] uppercase">Anon</Text> : null}</View><Text className="font-body text-tertiary-text text-[12px] leading-[16px] uppercase">{post.author_meta}{formatTime(post.created_at)}</Text></View>{showCircleName && post.circle_name ? (
   <View className="rounded-full bg-lime" style={{ paddingHorizontal: 10, paddingVertical: 6, maxWidth: "100%" }}>
     <Text className="font-heading-bold text-dark uppercase" style={{ fontSize: 10, lineHeight: 15 }}>
       {post.circle_name}
