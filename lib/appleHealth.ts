@@ -15,6 +15,7 @@ import { healthTransport } from './healthTransport';
 import { syncAppleWeights, type AppleWeightSyncResult } from './appleHealthWeight';
 import { markDashboardStale } from './dashboardFreshness';
 import {
+  weightWorkComplete,
   scoringHealthWindow,
   invalidateHealthSyncs,
   getHealthSyncGeneration,
@@ -74,9 +75,9 @@ const READ_TYPES = [
 
 const APPLE_HEALTH_PROVIDER = 'apple_health';
 const AUTO_SYNC_INTERVAL_MS = 15 * 60 * 1000;
-const lastSuccessfulSyncs = new Map<string, {
+const lastSyncAttempts = new Map<string, {
   generation: number;
-  completedAt: number;
+  completedAt: number | null;
 }>();
 let healthKitModule: HealthKitModule | null | undefined;
 const activeSyncs = new Map<string, {
@@ -214,14 +215,18 @@ export async function syncAppleHealth(userId: string, days = 7): Promise<AppleHe
     return existingSync.promise;
   }
 
-  const sync = performAppleHealthSync(userId, clampDays(days));
+  const windowDays = clampDays(days);
+  lastSyncAttempts.set(userId, { generation, completedAt: null });
+  const sync = performAppleHealthSync(userId, windowDays);
   const entry = { generation, promise: sync };
   activeSyncs.set(userId, entry);
 
   try {
     const result = await sync;
     if (result.syncedAt && generation === getHealthSyncGeneration()) {
-      lastSuccessfulSyncs.set(userId, {
+      await markRefreshCompleted('apple_health', userId, windowDays);
+      if (generation !== getHealthSyncGeneration()) return result;
+      lastSyncAttempts.set(userId, {
         generation,
         completedAt: Date.now(),
       });
@@ -236,9 +241,10 @@ export async function syncAppleHealthIfConnected(
   userId: string,
   options: { force?: boolean; days?: number } = {},
 ): Promise<AppleHealthSyncResult | null> {
-  const lastSuccess = lastSuccessfulSyncs.get(userId);
-  if (!options.force && lastSuccess?.generation === getHealthSyncGeneration()) {
-    const elapsed = Date.now() - lastSuccess.completedAt;
+  const attempt = lastSyncAttempts.get(userId);
+  const current = attempt?.generation === getHealthSyncGeneration() ? attempt : undefined;
+  if (!options.force && current?.completedAt != null) {
+    const elapsed = Date.now() - current.completedAt;
     if (elapsed >= 0 && elapsed < AUTO_SYNC_INTERVAL_MS) return null;
   }
 
@@ -249,7 +255,7 @@ export async function syncAppleHealthIfConnected(
   await guard.assertCurrent();
   if (!integration) return null;
 
-  if (!options.force && integration.last_sync_at) {
+  if (!options.force && current?.completedAt !== null && integration.last_sync_at) {
     const elapsed = Date.now() - new Date(integration.last_sync_at).getTime();
     if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < AUTO_SYNC_INTERVAL_MS) return null;
   }
@@ -259,12 +265,6 @@ export async function syncAppleHealthIfConnected(
 
   const result = await syncAppleHealth(userId, days);
   await guard.assertCurrent();
-
-  if (result.syncedAt) {
-    await markRefreshCompleted('apple_health', userId, days);
-    await guard.assertCurrent();
-  }
-
   return result;
 }
 
@@ -338,13 +338,14 @@ async function performAppleHealthSync(userId: string, days: number): Promise<App
   const failed = [steps, workouts, sleep].some(outcome => outcome.state === 'failed');
   // Empty health categories are valid. A completed read does not
   // prove Apple Health read authorization, but it is not a read failure.
-  const complete = [steps, workouts, sleep].every(
+  const complete = weightWorkComplete(weight, weightSyncFailed) && [steps, workouts, sleep].every(
     outcome => outcome.state === 'read',
   );
+  const deferCompletion = complete && workoutDetails.length > 0;
   const { data, error } = await healthClient.rpc('sync_native_health_daily_data', {
     p_provider: 'apple_health',
     p_connection_id: connection.id,
-    p_complete: complete,
+    p_complete: complete && !deferCompletion,
     p_metrics: metrics,
     p_sleep: sleepRows,
   });
@@ -357,6 +358,8 @@ async function performAppleHealthSync(userId: string, days: number): Promise<App
   if (error) throw error;
   await guard.assertCurrent();
 
+  const counts = (data ?? {}) as { metrics_written?: number; sleep_written?: number; synced_at?: string | null };
+  let syncedAt = counts.synced_at ?? null;
   try {
     if (workouts.state === 'read' && workoutDetails.length > 0) {
       await guard.assertCurrent();
@@ -377,6 +380,15 @@ async function performAppleHealthSync(userId: string, days: number): Promise<App
 
         if (workoutError) throw workoutError;
       }
+      if (deferCompletion) {
+        await guard.assertCurrent();
+        const finish = await healthClient.rpc('sync_native_health_daily_data', {
+          p_provider: 'apple_health', p_connection_id: connection.id,
+          p_complete: true, p_metrics: [], p_sleep: [],
+        });
+        if (finish.error) throw finish.error;
+        syncedAt = finish.data?.synced_at ?? null;
+      }
     }
   } finally {
     await guard.assertCurrent();
@@ -384,8 +396,7 @@ async function performAppleHealthSync(userId: string, days: number): Promise<App
     notifyHealthDataChanged(userId);
   }
   if (failed) throw new Error('health_read_incomplete');
-  const counts = (data ?? {}) as { metrics_written?: number; sleep_written?: number; synced_at?: string | null };
-  const syncedAt = counts.synced_at ?? null;
+  if (complete && !syncedAt) throw new Error('health_read_incomplete');
   return {
     weight,
     weightSyncFailed,
@@ -403,7 +414,7 @@ async function performAppleHealthSync(userId: string, days: number): Promise<App
  */
 export async function disconnectAppleHealth(userId: string): Promise<void> {
   invalidateHealthSyncs();
-  lastSuccessfulSyncs.delete(userId);
+  lastSyncAttempts.delete(userId);
   activeSyncs.delete(userId);
   const { client: healthClient } = await healthTransport(userId);
   const { error } = await healthClient.from('user_integrations').delete()

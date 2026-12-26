@@ -534,6 +534,14 @@ export function createHealthSyncGuard(userId: string, currentSessionUserId: () =
   };
 }
 
+// Pending exports without write access are outside this sync's permissions.
+export function weightWorkComplete(weight: {
+  importFailed: boolean; exportConflict?: boolean; pending: boolean; writePermission: boolean;
+} | undefined, failed: boolean) {
+  return !failed && !weight?.importFailed && !weight?.exportConflict
+    && !(weight?.writePermission && weight.pending);
+}
+
 /* ---------------- Corrections outside the normal window ---------------- */
 
 export const ROUTINE_WINDOW_DAYS = 7;
