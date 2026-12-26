@@ -134,3 +134,11 @@ test('expiry during a pending foreground check blocks access without duplicate r
   await flush();
   assert.deepEqual(modes, ['member', 'checking', 'recovery']);
 });
+test('release and development require explicit membership opt-in',()=>{
+  const app=readFileSync(new URL('../App.js',import.meta.url),'utf8');
+  const expression=app.match(/const gateEnabled = ([^;]+);/);
+  assert.ok(expression);
+  for(const __DEV__ of [false,true]) for(const flag of [undefined,'0','true','1']) {
+    assert.equal(runInNewContext(expression[1],{__DEV__,process:{env:{EXPO_PUBLIC_P03_MEMBERSHIP_GATE:flag}}}),flag==='1');
+  }
+});

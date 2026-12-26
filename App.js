@@ -113,9 +113,8 @@ function FontLoadingFailure({ onRetry }) {
   );
 }
 
-// Local QA only until the backend rollout and device checks are complete.
-const gateEnabled = typeof __DEV__ !== 'undefined' && __DEV__
-  && process.env.EXPO_PUBLIC_P03_MEMBERSHIP_GATE === '1';
+// Opt in only after backend rollout and device verification.
+const gateEnabled = process.env.EXPO_PUBLIC_P03_MEMBERSHIP_GATE === '1';
 
 function AppContent() {
   const offlineSync = <OfflineSyncManager />;
