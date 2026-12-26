@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import ts from 'typescript';
+import vm from 'node:vm';
 
 const root = new URL('../', import.meta.url);
 
@@ -119,10 +121,7 @@ test('Dad Days presents a real server refusal inline without an upgrade', async 
 });
 
 test('Moment 5 follows Body progress context and keeps the canonical score row free', async () => {
-  const [body, row] = await Promise.all([
-    source('screens/FitnessScreen.tsx'),
-    source('components/dashboard/PillarScoreRow.tsx'),
-  ]);
+  const body = await source('screens/FitnessScreen.tsx');
 
   const bodyScoreRow = await source('components/dashboard/DashboardSectionHeading.tsx');
   assert.match(body, /<DashboardSectionHeading title="Body"[^>]*data=\{data\} highlight="body"/);
@@ -140,17 +139,47 @@ test('Moment 5 follows Body progress context and keeps the canonical score row f
   assert.equal(body.includes('<GlobalErrorToastReporter message={fitnessLibrary.proError} />'), false);
   assert.doesNotMatch(body, /Want to see how|PRO_MOMENTS/);
   assert.match(body, /View membership/);
-  // The row shows the rounded canonical score using its applicable model.
-  // Missing scores must never become fabricated zero values.
-  assert.ok(row.includes('Math.round(score)'));
-  assert.ok(row.includes('isDailyHealthV4(scoreModelVersion)'));
-  assert.ok(row.includes('getScoreMaximum(scoreModelVersion)'));
-  assert.ok(row.includes('`${value}/${maximum}'));
-  assert.ok(row.includes('`${value}%`'));
-  assert.ok(row.includes('scoreUnavailable || value === null'));
   assert.ok(bodyScoreRow.includes('scoreModelVersion='));
-  assert.equal(row.includes('score ?? 0'), false);
-  assert.ok(row.includes('formattedTrend.arrow'));
+});
+
+test('Body row renders historical percentages and daily points with accessible bands and trends', async () => {
+  async function load(path, dependencies = {}) {
+    const exports = {};
+    const code = ts.transpile(await source(path), {
+      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React,
+    }, path);
+    vm.runInNewContext(code, { exports, require: name => dependencies[name] });
+    return exports;
+  }
+  const presentation = await load('lib/scorePresentation.ts');
+  const { default: Row } = await load('components/dashboard/PillarScoreRow.tsx', {
+    react: { __esModule: true, default: { createElement: (type, props, ...children) => ({type, props, children}) } },
+    'react-native': {Text:'Text',View:'View'},
+    '../../lib/scoreTrends': await load('lib/scoreTrends.js'),
+    '../../lib/scorePresentation': presentation,
+  });
+  function text(node) {
+    return node?.children ? node.children.map(text).join('') : node === false || node == null ? '' : String(node);
+  }
+  for (const model of ['body_bond_70_30_v3','daily_health_70_30_95_v4','daily_health_70_30_95_v5']) {
+    const legacy = model === 'body_bond_70_30_v3';
+    const maximum = legacy ? 100 : 95;
+    assert.equal(presentation.getScoreMaximum(model),maximum);
+    const render = (score, extra={}) => Row({pillar:'Body',score,scoreModelVersion:model,trend:2,...extra});
+    for (const [score,band] of [[0,'Room to improve'],[50,'OK'],[60,'Better'],[69.6,'Good'],[80,'Great'],[maximum,'Excellent']]) {
+      const row = render(score);
+      const value = Math.round(score);
+      assert.equal(text(row),'Body score'+(legacy ? value+'%' : value+'/95 · '+band)+'↑ 2 pts');
+      assert.equal(row.props.accessibilityLabel,'Body score '+value+(legacy ? ' percent' : ' out of 95, '+band)+', trend ↑ 2 points');
+    }
+    for (const row of [render(null),render(NaN),render(80,{scoreUnavailable:true})]) {
+      assert.equal(text(row),'Body score—');
+      assert.equal(row.props.accessibilityLabel,'Body score unavailable');
+    }
+    const building = render(70,{baselineBuilding:true});
+    assert.match(building.props.accessibilityLabel,/Building first 7 day trend$/);
+    assert.doesNotMatch(text(building),/↑/);
+  }
 });
 
 test('score trends use verified history without advertising positive movements', async () => {
