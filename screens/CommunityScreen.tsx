@@ -21,6 +21,7 @@ import { supabase } from '../lib/supabase';
 import { useCommunityFeed } from '../hooks/useCommunityFeed';
 import { useCommunityPresence } from '../hooks/useCommunityPresence';
 import { communityTagLabel } from '../lib/communityLabels';
+import OfficialAuthorName from '../components/community/OfficialAuthorName';
 import CommunityAuthorAvatar from '../components/community/CommunityAuthorAvatar';
 import CommunityActionsMenu from '../components/community/CommunityActionsMenu';
 import { loadCommunityAuthorAvatars, loadCommunityOfficialAuthors } from '../lib/communityAuthorAvatars';
@@ -317,7 +318,7 @@ export default function CommunityScreen({
             </View>
             <View className="flex-row items-center gap-sm">
               <CommunityAuthorAvatar avatarUrl={post.avatar_url} initials={post.author_initials} anonymous={post.anonymous} size="comment" />
-              <Text className="font-heading-bold text-white text-[11px]">{post.official ? 'Dad Health' : post.author_name}</Text>{post.official ? <Text className="font-heading-bold text-lime text-[12px] uppercase">Official</Text> : null}
+              {post.official && !post.anonymous ? <OfficialAuthorName /> : <Text className="font-heading-bold text-white text-[11px]">{post.author_name}</Text>}
             </View>
             <Text numberOfLines={2} className="font-body text-white" style={{ fontSize: 14, lineHeight: 22 }}>{post.content}</Text>
             <View className="flex-row items-center justify-between">

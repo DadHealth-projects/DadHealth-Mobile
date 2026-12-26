@@ -12,12 +12,13 @@ import * as Crypto from 'expo-crypto';
 import InlineFormError from '../../components/InlineFormError';
 import LimeButton from '../../components/LimeButton';
 import MultilineTextInput from '../../components/MultilineTextInput';
+import OfficialAuthorName from '../../components/community/OfficialAuthorName';
 import CommunityAuthorAvatar from '../../components/community/CommunityAuthorAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNetworkStatus } from '../../contexts/NetworkContext';
 import { trackEvent } from '../../lib/analytics';
 import { communityTagLabel } from '../../lib/communityLabels';
-import { loadCommunityAuthorAvatars, loadCommunityOfficialAuthors } from '../../lib/communityAuthorAvatars';
+import { loadCommunityAuthorAvatars } from '../../lib/communityAuthorAvatars';
 import { createRefreshDeduper, createRealtimeRefreshScheduler, isCommunityCommentChangeRelevant, isCommunityCommentLikeRelevant, isCommunityPostActivityChangeRelevant } from '../../lib/communityRealtime.mjs';
 import { deleteCommunityPost, toggleCommunityPostLike, toggleCommunityPostSave } from '../../lib/communityPostActions';
 import { supabase } from '../../lib/supabase';
@@ -114,8 +115,8 @@ const moderationResult =
     if (!silent) setLoading(true);
     try {
     const [postResult, commentResult] = await Promise.all([
-      supabase.from('posts').select('id,user_id,content,removed_at,author_name,author_initials,anonymous,tag,circle_id,created_at').eq('id', route.params.postId).maybeSingle(),
-      supabase.from('comments').select('id,user_id,content,removed_at,parent_id,created_at,anonymous,author_name').eq('post_id', route.params.postId).order('created_at', { ascending: true }),
+      supabase.from('posts').select('id,user_id,content,official_author,removed_at,author_name,author_initials,anonymous,tag,circle_id,created_at').eq('id', route.params.postId).maybeSingle(),
+      supabase.from('comments').select('id,user_id,content,official_author,removed_at,parent_id,created_at,anonymous,author_name').eq('post_id', route.params.postId).order('created_at', { ascending: true }),
     ]);
     if ((currentOwner.current !== user?.id || requestId !== loadSequence.current || visibilityRevision !== communityRevision(user?.id))) return;
     if (postResult.error || commentResult.error) {
@@ -168,13 +169,12 @@ if (!postResult.data) {
       if (item.user_id === user?.id) likedCommentIds.add(id);
     });
     const userIds = [...new Set(rows.map((item) => String(item.user_id)))];
-    const [profileResult, avatarUrls, officialIds] = await Promise.all([
+    const [profileResult, avatarUrls] = await Promise.all([
       userIds.length ? supabase.from('user_profile').select('user_id,display_name').in('user_id', userIds) : Promise.resolve({ data: [], error: null }),
       loadCommunityAuthorAvatars([
         { contribution_id: String(row.id), kind: 'post', anonymous: row.anonymous === true },
         ...rows.map((item) => ({ contribution_id: String(item.id), kind: 'comment' as const, anonymous: item.anonymous === true })),
       ]),
-      loadCommunityOfficialAuthors([String(row.id)], commentIds),
     ]);
     if ((currentOwner.current !== user?.id || requestId !== loadSequence.current || visibilityRevision !== communityRevision(user?.id))) return;
     let activityWarning: string | null = profileResult.error ? 'We could not load all Community activity. Please try again.' : null;
@@ -189,7 +189,7 @@ if (!postResult.data) {
     }
     loadedOwner.current = user?.id;
     setPost({
-      official: officialIds.has(String(row.id)) && !row.anonymous && !row.removed_at, removed: Boolean(row.removed_at), id: String(row.id), user_id: row.user_id ? String(row.user_id) : null,
+      official: row.official_author === true && !row.anonymous && !row.removed_at, removed: Boolean(row.removed_at), id: String(row.id), user_id: row.user_id ? String(row.user_id) : null,
       content: row.removed_at ? 'This post was removed.' : String(row.content), author_name: row.removed_at ? 'Deleted account' : row.anonymous ? 'Anonymous' : String(row.author_name ?? 'Member'),
       author_initials: row.anonymous ? 'A' : safeInitials(row.author_initials), anonymous: row.anonymous === true,
       avatar_url: row.anonymous === true ? null : avatarUrls.get(String(row.id)) ?? null,
@@ -206,7 +206,7 @@ if (!postResult.data) {
       const storedAuthor = String(item.author_name ?? '').trim();
       const resolvedAuthor = storedAuthor || names.get(String(item.user_id)) || (String(item.user_id) === user?.id ? 'You' : 'Dad');
       const anonymous = item.anonymous === true;
-      return { official: officialIds.has(id) && !anonymous && !item.removed_at, removed: Boolean(item.removed_at), id, user_id: String(item.user_id), content: item.removed_at ? 'This reply was removed.' : String(item.content), parent_id: item.parent_id ? String(item.parent_id) : null, created_at: String(item.created_at), anonymous, author: item.removed_at ? 'Deleted account' : anonymous ? 'Anonymous' : resolvedAuthor, author_initials: item.removed_at ? '' : anonymous ? 'A' : safeInitials(resolvedAuthor), avatar_url: item.removed_at || anonymous ? null : avatarUrls.get(id) ?? null, likes_count: likeCounts.get(id) ?? 0, user_liked: likedCommentIds.has(id) };
+      return { official: item.official_author === true && !anonymous && !item.removed_at, removed: Boolean(item.removed_at), id, user_id: String(item.user_id), content: item.removed_at ? 'This reply was removed.' : String(item.content), parent_id: item.parent_id ? String(item.parent_id) : null, created_at: String(item.created_at), anonymous, author: item.removed_at ? 'Deleted account' : anonymous ? 'Anonymous' : resolvedAuthor, author_initials: item.removed_at ? '' : anonymous ? 'A' : safeInitials(resolvedAuthor), avatar_url: item.removed_at || anonymous ? null : avatarUrls.get(id) ?? null, likes_count: likeCounts.get(id) ?? 0, user_liked: likedCommentIds.has(id) };
     });
     commentIdsRef.current = new Set(nextComments.map((comment) => comment.id));
     setComments(nextComments);
@@ -493,10 +493,7 @@ if (!postResult.data) {
     <CommunityAuthorAvatar avatarUrl={post.avatar_url} initials={post.author_initials} anonymous={post.anonymous} size="detail" />
 
     <View className="flex-1">
-      <Text className="font-heading-bold text-white text-[14px]">
-        {post.official ? 'Dad Health' : post.author_name}
-      </Text>
-      {post.official ? <Text className="font-heading-bold text-lime text-[12px] uppercase">Official</Text> : null}
+      {post.official && !post.anonymous ? <OfficialAuthorName /> : <Text className="font-heading-bold text-white text-[14px]">{post.author_name}</Text>}
       <Text className="font-body text-tertiary-text text-[12px] leading-[16px] mt-[2px]">
         {formatRelativeTime(post.created_at)}
       </Text>
@@ -528,7 +525,7 @@ if (!postResult.data) {
 }
 
 function CommentRow({ comment, owner, busy, onRespect, onDelete, onReply }: { comment: Comment; owner: boolean; busy: boolean; onRespect: () => void; onDelete: () => void; onReply?: () => void }) {
-  return <View style={{ gap: 10 }}><View className="flex-row items-center gap-sm"><CommunityAuthorAvatar avatarUrl={comment.avatar_url} initials={comment.author_initials} anonymous={comment.anonymous} size="comment" /><View className="flex-1"><Text className="font-heading-bold text-white text-[12px]">{comment.official ? 'Dad Health' : comment.author}</Text>{comment.official ? <Text className="font-heading-bold text-lime text-[12px] uppercase">Official</Text> : null}<Text className="font-body text-tertiary-text text-[12px] leading-[16px]">{formatRelativeTime(comment.created_at)}</Text></View><CommunityActionsMenu target={{ kind: 'comment', id: comment.id }} own={owner || Boolean(comment.removed)} />{owner ? <Pressable onPress={onDelete} accessibilityRole="button" accessibilityLabel="Delete your reply" className="h-[40px] w-[40px] items-center justify-center"><Feather name="trash-2" size={14} color="#FCA5A5" /></Pressable> : null}</View><Text className="font-body text-white" style={{ fontSize: 14, lineHeight: 22 }}>{comment.content}</Text><View className="flex-row flex-wrap items-center" style={{ gap: 16 }}><Pressable onPress={onRespect} disabled={busy} accessibilityRole="button" accessibilityState={{ selected: comment.user_liked, disabled: busy }} className="min-h-[44px] flex-row items-center gap-xs"><Feather name="heart" size={16} color={comment.user_liked ? colors.lime : colors.tertiaryText} /><Text className={`font-heading-bold text-[12px] uppercase ${comment.user_liked ? 'text-lime' : busy ? 'text-white/65' : 'text-tertiary-text'}`}>{comment.likes_count} RESPECT</Text></Pressable>{onReply ? <Pressable onPress={onReply} accessibilityRole="button" className="min-h-[44px] flex-row items-center gap-xs"><Feather name="message-circle" size={16} color={colors.lime} /><Text className="font-heading-bold text-[12px] uppercase text-lime">REPLY</Text></Pressable> : null}</View></View>;
+  return <View style={{ gap: 10 }}><View className="flex-row items-center gap-sm"><CommunityAuthorAvatar avatarUrl={comment.avatar_url} initials={comment.author_initials} anonymous={comment.anonymous} size="comment" /><View className="flex-1">{comment.official && !comment.anonymous ? <OfficialAuthorName /> : <Text className="font-heading-bold text-white text-[12px]">{comment.author}</Text>}<Text className="font-body text-tertiary-text text-[12px] leading-[16px]">{formatRelativeTime(comment.created_at)}</Text></View><CommunityActionsMenu target={{ kind: 'comment', id: comment.id }} own={owner || Boolean(comment.removed)} />{owner ? <Pressable onPress={onDelete} accessibilityRole="button" accessibilityLabel="Delete your reply" className="h-[40px] w-[40px] items-center justify-center"><Feather name="trash-2" size={14} color="#FCA5A5" /></Pressable> : null}</View><Text className="font-body text-white" style={{ fontSize: 14, lineHeight: 22 }}>{comment.content}</Text><View className="flex-row flex-wrap items-center" style={{ gap: 16 }}><Pressable onPress={onRespect} disabled={busy} accessibilityRole="button" accessibilityState={{ selected: comment.user_liked, disabled: busy }} className="min-h-[44px] flex-row items-center gap-xs"><Feather name="heart" size={16} color={comment.user_liked ? colors.lime : colors.tertiaryText} /><Text className={`font-heading-bold text-[12px] uppercase ${comment.user_liked ? 'text-lime' : busy ? 'text-white/65' : 'text-tertiary-text'}`}>{comment.likes_count} RESPECT</Text></Pressable>{onReply ? <Pressable onPress={onReply} accessibilityRole="button" className="min-h-[44px] flex-row items-center gap-xs"><Feather name="message-circle" size={16} color={colors.lime} /><Text className="font-heading-bold text-[12px] uppercase text-lime">REPLY</Text></Pressable> : null}</View></View>;
 }
 
 function safeInitials(value: unknown) { const text = typeof value === 'string' ? value.trim() : ''; return text && !/^\?+$/.test(text) ? text.slice(0, 2).toUpperCase() : '?'; }
