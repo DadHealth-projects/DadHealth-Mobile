@@ -228,7 +228,8 @@ test('feature errors remain inline and stale feature failures are hidden while o
   assert.ok(fitness.includes('libraryProblem && !fitnessLibrary.isOffline ? ('));
   assert.match(fitness, /\{libraryProblem\}<\/Text>\s*<LimeButton label="Try again" onPress=\{\(\) => void refreshLibrary\(\)\}/);
   assert.equal(fitness.includes('text-red'), false);
-  assert.ok(therapist.includes('<ScreenErrorNotice message={bookingError ?? (directory.therapists.length === 0 ? directory.error : null)} />'));
+  assert.ok(therapist.includes('<ScreenErrorNotice message={directory.error} />'));
+  assert.ok(therapist.includes('isOffline ? (') && therapist.includes('!isOffline ? recovery : null'));
   assert.equal(therapist.includes('text-red'), false);
   assert.equal(aiWorkout.includes('GlobalErrorToastReporter'), false);
   assert.ok(aiWorkout.includes('accessCheckAttempted ? entitlement.verificationMessage : null'));

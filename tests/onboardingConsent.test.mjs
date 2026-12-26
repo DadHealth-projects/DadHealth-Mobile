@@ -184,13 +184,13 @@ test('actual Dad Days default callback preserves explicit choices and ignores ac
  function visit(node){if(ts.isVariableDeclaration(node)&&node.name.getText(ast)==='loadAccess')callback=node.initializer.arguments[0].getText(ast);ts.forEachChild(node,visit);}visit(ast);assert.ok(callback);
  const emitted=ts.transpileModule(`exports.run = ${callback}`,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
  const values=[],requestId={current:0},ageOwner={current:'a'},ageChosen={current:false};let respond;
- const exports={};vm.runInNewContext(emitted,{exports,accessRequestId:requestId,ageOwner,ageChosen,user:{id:'a'},session:{access_token:'fixture'},isOffline:false,WEB_URL:'https://example.invalid',AGES:[{value:'toddler'},{value:'primary'},{value:'teen'}],
+ const exports={};vm.runInNewContext(emitted,{exports,accessRequestId:requestId,activeAccess:{current:null},setAgeLookupFailed(){},ageOwner,ageChosen,user:{id:'a'},session:{access_token:'fixture'},isOffline:false,WEB_URL:'https://example.invalid',AGES:[{value:'toddler'},{value:'primary'},{value:'teen'}],
  dadDaysRequest:()=>new Promise(r=>respond=r),DadDaysRequestError:Error,setSearchError(){},setAllowanceOwner:id=>assert.equal(id,ageOwner.current),setAccessReady(){},setIsPro(){},setSearchesUsed(){},setChildAge:v=>values.push(v)});
- const response={ok:true,json:async()=>({isPro:false,searchesUsed:0,childAge:'toddler'})};
+ const response={ok:true,json:async()=>({isPro:false,searchesUsed:0,limit:3,childAge:'toddler'})};
  const first=exports.run();ageChosen.current=true;respond(await response.json());await first;assert.deepEqual(values,[]);
  ageChosen.current=false;const second=exports.run();ageOwner.current='b';respond(await response.json());await second;assert.deepEqual(values,[]);
  ageOwner.current='a';const third=exports.run();respond(await response.json());await third;assert.deepEqual(values,['toddler']);
- const missing=exports.run();respond({isPro:false,searchesUsed:0,childAge:null});await missing;assert.deepEqual(values,['toddler',null]);
+ const missing=exports.run();respond({isPro:false,searchesUsed:0,limit:3,childAge:null});await missing;assert.deepEqual(values,['toddler',null]);
 });
 
 function restoreLifecycleMocks() {
