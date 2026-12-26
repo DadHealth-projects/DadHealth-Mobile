@@ -1,4 +1,6 @@
 import test from 'node:test';
+import ts from 'typescript';
+import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -25,9 +27,22 @@ test('cancellation feedback and provider management remain available', () => {
 });
 
 test('confirmed scheduled cancellation retains access until expiry', () => {
-  assert.match(ui, /item.cancellation.state === 'scheduled'/);
-  assert.match(ui, /Date.parse\(item.currentPeriodEnd \?\? ''\) > Date.now\(\)/);
-  assert.match(ui, /keep full access to Pro until this date/);
+  const exports = {};
+  const source = ui.slice(ui.indexOf('export function isScheduledAppleMembership'));
+  vm.runInNewContext(ts.transpile(source, { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React }, 'ui.tsx'), {
+    exports, colors: {}, SafeAreaView:'safe', ScrollView:'scroll', Pressable:'button', View:'view',
+    Text:'text', Feather:'icon', MaterialCommunityIcons:'icon',
+    React:{createElement:(_,props,...children)=>children.join('')},
+  });
+  const end = new Date(Date.now()+86400000).toISOString();
+  const render = overrides => exports.CancellationScheduled({subscription:{
+    provider:'apple', status:'active', canCancel:true, currentPeriodEnd:end,
+    cancellation:{state:'scheduled',end}, ...overrides,
+  }});
+  assert.match(render({}),/keep full access until this date/);
+  assert.equal(render({currentPeriodEnd:new Date(0).toISOString()}),null);
+  assert.equal(render({cancellation:{state:'unknown'}}),null);
+  assert.match(render({cancellation:{state:'scheduled',end:null}}),/verified membership status/);
 });
 
 test('retention discount functionality is absent', () => {
