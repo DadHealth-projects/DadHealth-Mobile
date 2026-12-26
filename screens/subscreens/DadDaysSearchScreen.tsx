@@ -74,11 +74,11 @@ export default function DadDaysSearchScreen() {
   const setChildAge = useCallback((value: ChildAge | null) => setAgeState({ owner: user?.id, value }), [user?.id]);
   const ageChosen = useRef(false);
   const ageOwner = useRef(user?.id); ageOwner.current = user?.id;
-  useEffect(() => { ageChosen.current = false; setChildAge(null); accessRequestId.current++; }, [user?.id]);
   const [radius, setRadius] = useState('20');
   const [quickFilters, setQuickFilters] = useState<QuickFilter[]>([]);
   const [isPro, setIsPro] = useState(false);
-  const [searchesUsed, setSearchesUsed] = useState(0);
+  const [searchesUsed, setSearchesUsed] = useState<number | null>(null);
+  const locationLock = useRef<object | null>(null);
   const [locating, setLocating] = useState(false);
   const [searching, setSearching] = useState(false);
   const searchLock = useRef(false);
@@ -88,8 +88,9 @@ export default function DadDaysSearchScreen() {
     searchGeneration.current++; searchLock.current = false;
     setResults([]); setSearching(false); setEmptySearch(false); setSearchError(null);
     setIsPro(false);
-    setSearchesUsed(0);
-    return () => { searchGeneration.current++; };
+    setSearchesUsed(null);
+    setCoords(null); setPostcode(''); setPostcodeInput(''); setLocationError(null); setLocating(false);
+    return () => { searchGeneration.current++; locationLock.current = null; };
   }, [user?.id]);
   const [savingName, setSavingName] = useState<string | null>(null);
   const [removingActivityId, setRemovingActivityId] = useState<string | null>(null);
@@ -130,6 +131,14 @@ const isActivitySaved = (result: SearchResult) =>
   const [saveError, setSaveError] = useState<{ name: string; message: string } | null>(null);
   const [openFilter, setOpenFilter] = useState<'budget' | 'radius' | 'age' | null>(null);
   const accessRequestId = useRef(0);
+  const activeAccess = useRef<number | null>(null);
+  const [ageLookupFailed, setAgeLookupFailed] = useState(false);
+  useEffect(() => {
+    ageChosen.current = false;
+    setAgeLookupFailed(false);
+    setChildAge(null);
+    accessRequestId.current++;
+  }, [setChildAge]);
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const revealResults = useRef(false);
   const [resultsVersion, setResultsVersion] = useState(0);
@@ -147,21 +156,23 @@ const isActivitySaved = (result: SearchResult) =>
   }, [user?.id]);
 
   const loadAccess = useCallback(async () => {
+    if (activeAccess.current === accessRequestId.current) return;
     const requestId = ++accessRequestId.current;
     const owner = user?.id;
     if (!owner || !session?.access_token || isOffline) {
       return;
     }
 
+    activeAccess.current = requestId;
+    setAgeLookupFailed(false);
     try {
       const body = await dadDaysRequest(WEB_URL, owner);
       if (requestId !== accessRequestId.current || ageOwner.current !== owner) return;
-      if (
-        typeof body.isPro !== 'boolean'
-        || typeof body.searchesUsed !== 'number'
-        || !Number.isSafeInteger(body.searchesUsed)
-        || body.searchesUsed < 0
-      ) {
+      const unlimited = body.isPro === true && body.searchesUsed === null && body.limit === null;
+      const limited = body.isPro === false
+        && Number.isSafeInteger(body.searchesUsed) && body.searchesUsed >= 0
+        && Number.isSafeInteger(body.limit) && body.limit > 0;
+      if (!unlimited && !limited) {
         throw new DadDaysRequestError('allowance_unavailable');
       }
 
@@ -171,12 +182,17 @@ const isActivitySaved = (result: SearchResult) =>
         setChildAge(body.childAge && AGES.some((option) => option.value === body.childAge) ? body.childAge as ChildAge : null);
       }
     } catch {
-      // Search still verifies access server-side when the background lookup fails.
+      if (requestId === accessRequestId.current && ageOwner.current === owner && !ageChosen.current) {
+        setAgeLookupFailed(true);
+      }
+    } finally {
+      if (activeAccess.current === requestId) activeAccess.current = null;
     }
   }, [isOffline, session?.access_token, user?.id]);
 
   useFocusEffect(useCallback(() => {
     void loadAccess();
+    return () => { accessRequestId.current++; };
   }, [loadAccess]));
 
   useEffect(() => {
@@ -195,7 +211,10 @@ const isActivitySaved = (result: SearchResult) =>
   }, [isOffline, loadAccess]);
 
   const useLocation = useCallback(async () => {
-    if (locating) return;
+    if (searchLock.current || locationLock.current) return;
+    const request = {};
+    locationLock.current = request;
+    setCoords(null); setPostcode('');
     setLocating(true); setLocationError(null); setSearchError(null);
     try {
       const currentPermission = await withLocationDeadline(Location.getForegroundPermissionsAsync());
@@ -204,6 +223,7 @@ const isActivitySaved = (result: SearchResult) =>
         : currentPermission.canAskAgain
           ? await withLocationDeadline(Location.requestForegroundPermissionsAsync(), 60000)
           : currentPermission;
+      if (locationLock.current !== request) return;
       if (permission.status !== 'granted') {
         setLocationError('Location access was not allowed. Enter a postcode instead.');
         if (!permission.canAskAgain) {
@@ -224,35 +244,56 @@ const isActivitySaved = (result: SearchResult) =>
       const current = recent ?? await withLocationDeadline(
         Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
       );
+      if (locationLock.current !== request) return;
       setCoords({ latitude: current.coords.latitude, longitude: current.coords.longitude });
       setPostcode(''); setPostcodeInput('');
     } catch {
+      if (locationLock.current !== request) return;
       setLocationError('We could not get your location. Try again or enter a postcode.');
-    } finally { setLocating(false); }
-  }, [locating]);
+    } finally {
+      if (locationLock.current === request) {
+        locationLock.current = null;
+        setLocating(false);
+      }
+    }
+  }, []);
 
   const usePostcode = useCallback(async () => {
-    if (locating) return;
+    if (searchLock.current || locationLock.current) return;
     if (isOffline) { showOfflineAction('dad_days_search'); return; }
     if (!postcodeInput.trim()) { setLocationError('Enter a UK postcode.'); return; }
+    const request = {};
+    locationLock.current = request;
+    setCoords(null); setPostcode('');
     setLocating(true); setLocationError(null); setSearchError(null);
     try {
       const response = await withLocationDeadline(fetch(`https://api.postcodes.io/postcodes/${encodeURIComponent(postcodeInput.trim())}`));
+      if (response.status === 404 || response.status === 400) throw new Error('invalid_postcode');
+      if (!response.ok) throw new Error('lookup_failed');
       const body = await withLocationDeadline(response.json()) as { result?: { latitude?: number; longitude?: number } };
-      if (!response.ok || typeof body.result?.latitude !== 'number' || typeof body.result.longitude !== 'number') throw new Error('invalid_postcode');
+      if (typeof body.result?.latitude !== 'number' || typeof body.result.longitude !== 'number') throw new Error('lookup_failed');
+      if (locationLock.current !== request) return;
       setCoords({ latitude: body.result.latitude, longitude: body.result.longitude });
       setPostcode(postcodeInput.trim().toUpperCase());
-    } catch {
-      setLocationError("We couldn't find that postcode. Check it and try again.");
-    } finally { setLocating(false); }
-  }, [isOffline, locating, postcodeInput, showOfflineAction]);
+    } catch (error) {
+      if (locationLock.current !== request) return;
+      setLocationError(error instanceof Error && error.message === 'invalid_postcode'
+        ? "We couldn't find that postcode. Check it and try again."
+        : 'We could not check that postcode. Try again.');
+    } finally {
+      if (locationLock.current === request) {
+        locationLock.current = null;
+        setLocating(false);
+      }
+    }
+  }, [isOffline, postcodeInput, showOfflineAction]);
 
   const search = useCallback(async () => {
-    if (searchLock.current) return;
+    if (searchLock.current || locationLock.current) return;
     if (!user || !session?.access_token) { navigation.navigate('Login'); return; }
     if (isOffline) { showOfflineAction('dad_days_search'); return; }
     if (!childAge) { setSearchError('Choose a child age for this search.'); return; }
-    if (!coords) { setLocationError('Use your location or enter a postcode first.'); return; }
+    if (!coords) { setLocationError('Use your location or enter a postcode and tap Use.'); return; }
     if (dadDaysAccess === false) {
       navigation.navigate('ProSubscription', { source: 'dad_days_unlimited' });
       return;
@@ -273,7 +314,9 @@ const isActivitySaved = (result: SearchResult) =>
       }
       resultsOwner.current = owner;
       setResults(nextResults);
-      setSearchesUsed(body.searchesUsed ?? searchesUsed);
+      if (body.searchesUsed === null || (Number.isSafeInteger(body.searchesUsed) && body.searchesUsed >= 0)) {
+        setSearchesUsed(body.searchesUsed);
+      }
       setEmptySearch(nextResults.length === 0);
       trackEvent('dad_days_search_completed', { budget, radius: Number(radius), childAge, resultCount: nextResults.length, isPro }, user.id);
     } catch (error) {
@@ -377,8 +420,8 @@ const isActivitySaved = (result: SearchResult) =>
           <View style={{ gap: 24 }}>
             <View className="rounded-[24px] bg-surface" style={{ padding: 16, gap: 14 }}>
               <Text className="font-heading-bold text-lime tracking-label uppercase" style={{ fontSize: 13, lineHeight: 19 }}>Location</Text>
-              <Pressable onPress={() => void useLocation()} disabled={locating} accessibilityRole="button" accessibilityState={{ busy: locating }} className="min-h-[48px] flex-row items-center justify-center gap-sm rounded-button bg-lime px-lg active:opacity-80 disabled:opacity-60"><Feather name="crosshair" size={17} color={colors.dark} /><Text className="font-heading-bold text-dark text-[14px] uppercase">{locating ? 'Getting location...' : 'Use my location'}</Text></Pressable>
-              <View className="flex-row" style={{ gap: 10 }}><TextInput value={postcodeInput} onChangeText={(value) => { setPostcodeInput(value); setLocationError(null); }} autoCapitalize="characters" placeholder="e.g. SW1A 1AA" placeholderTextColor={colors.tertiaryText} returnKeyType="search" onSubmitEditing={() => { Keyboard.dismiss(); void usePostcode(); }} className="flex-1 rounded-[16px] border border-track bg-surface-raised text-white font-body" style={{ minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14 }} /><Pressable onPress={() => void usePostcode()} className="rounded-[16px] bg-surface-raised border border-track items-center justify-center" style={{ minHeight: 52, paddingHorizontal: 20 }}><Text className="font-heading-bold text-white text-[12px] uppercase">Use</Text></Pressable></View>
+              <Pressable onPress={() => void useLocation()} disabled={locating || searching} accessibilityRole="button" accessibilityState={{ busy: locating }} className="min-h-[48px] flex-row items-center justify-center gap-sm rounded-button bg-lime px-lg active:opacity-80 disabled:opacity-60"><Feather name="crosshair" size={17} color={colors.dark} /><Text className="font-heading-bold text-dark text-[14px] uppercase">{locating ? 'Getting location...' : 'Use my location'}</Text></Pressable>
+              <View className="flex-row" style={{ gap: 10 }}><TextInput value={postcodeInput} editable={!locating && !searching} onChangeText={(value) => { if (searchLock.current || locationLock.current) return; setCoords(null); setPostcode(''); setPostcodeInput(value); setLocationError(null); }} autoCapitalize="characters" placeholder="e.g. SW1A 1AA" placeholderTextColor={colors.tertiaryText} returnKeyType="search" onSubmitEditing={() => { Keyboard.dismiss(); void usePostcode(); }} className="flex-1 rounded-[16px] border border-track bg-surface-raised text-white font-body" style={{ minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14 }} /><Pressable disabled={locating || searching} accessibilityRole="button" onPress={() => void usePostcode()} className="disabled:opacity-60 rounded-[16px] bg-surface-raised border border-track items-center justify-center" style={{ minHeight: 52, paddingHorizontal: 20 }}><Text className="font-heading-bold text-white text-[12px] uppercase">Use</Text></Pressable></View>
               <InlineFormError message={isOffline ? null : locationError} />
               <View className="flex-row items-center gap-sm"><Feather name={coords ? 'check-circle' : 'map-pin'} size={15} color={coords ? colors.lime : colors.tertiaryText} /><Text className="flex-1 font-body text-muted-text" style={{ fontSize: 14, lineHeight: 21 }}>{locationLabel}</Text></View>
             </View>
@@ -400,10 +443,15 @@ const isActivitySaved = (result: SearchResult) =>
               {openFilter === 'age' ? <DropdownOptions options={AGES} value={childAge ?? ''} onChange={(value) => { ageChosen.current = true; setChildAge(value || null); setOpenFilter(null); setSearchError(null); }} /> : null}
             </View>
 
+            {ageLookupFailed && !childAge && !isOffline ? (
+              <Pressable accessibilityRole="button" onPress={() => void loadAccess()} className="min-h-[44px] justify-center active:opacity-70">
+                <Text className="font-body text-lime">Couldn’t load the saved age. Retry</Text>
+              </Pressable>
+            ) : null}
             <InlineFormError message={isOffline ? null : searchError} />
             {emptySearch ? <Text accessibilityLiveRegion="polite" className="font-body text-white text-[14px] leading-[20px]">No activities were found nearby. Increase the radius or change the budget.</Text> : null}
 
-            <LimeButton label="Search for Dad Days" loadingLabel="Searching…" onPress={() => void search()} loading={searching} />
+            <LimeButton label="Search for Dad Days" loadingLabel="Searching…" onPress={() => void search()} loading={searching} disabled={locating} />
             <View className="mt-md">
               <Pressable
                 onPress={() => setSavedActivitiesOpen(true)}
