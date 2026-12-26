@@ -1,6 +1,5 @@
-import { webUrl } from '../../lib/webUrl';
-import React, { useCallback, useState } from 'react';
-import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import React, { useCallback } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,27 +14,30 @@ import { type Therapist, useTherapists } from '../../hooks/useTherapists';
 import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { colors } from '../../theme';
 
-const WEB_URL = webUrl;
-
 export default function TherapistDirectoryScreen() {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const { user } = useAuth();
-  const { isOffline, showOfflineAction } = useNetworkStatus();
+  const { isOffline } = useNetworkStatus();
   const directory = useTherapists(user?.id);
-  const [bookingError, setBookingError] = useState<string | null>(null);
   const close = useCallback(() => navigation.goBack(), [navigation]);
   const openLogin = useCallback(() => navigation.navigate('Login'), [navigation]);
-  const openBooking = useCallback(() => {
-    if (isOffline) { showOfflineAction('therapist_booking'); return; }
-    setBookingError(null);
-    void Linking.openURL(`${WEB_URL}/pricing`).catch(() => {
-      setBookingError('We could not open booking information. Please try again.');
-    });
-  }, [isOffline, showOfflineAction]);
+  const blocked = user && !directory.hasData;
+  const recovery = (
+    <View className="items-center gap-md">
+      {isOffline ? (
+        <Text className="font-body text-muted-text">Reconnect to view the directory.</Text>
+      ) : directory.error ? (
+        <>
+          <ScreenErrorNotice message={directory.error} />
+          <PillButton label="Retry" onPress={directory.refresh} />
+        </>
+      ) : <ActivityIndicator color={colors.lime} accessibilityLabel="Therapist directory" />}
+    </View>
+  );
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.dark }}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-[20px] pt-md pb-xl gap-[20px]">
+    <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: colors.dark }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName={blocked ? 'px-[20px] pt-md' : 'px-[20px] pt-md pb-xl gap-[20px]'} contentContainerStyle={{ flexGrow: 1 }}>
         <AppTopBar variant="rings"
           leftAccessory={
             <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70">
@@ -44,40 +46,46 @@ export default function TherapistDirectoryScreen() {
           }
         />
 
-        <ScreenHero
-          eyebrow="Mental health support"
-          headline={'Find someone\nwho gets it'}
-          sub="Dad-friendly sessions, including evening and weekend availability."
-        />
-        <ScreenErrorNotice message={bookingError ?? (directory.therapists.length === 0 ? directory.error : null)} />
-
-        {!user ? (
-          <View className="gap-md rounded-[24px] bg-surface p-[20px]">
-            <Feather name="lock" size={24} color={colors.lime} />
-            <Text className="font-heading-bold text-white text-[18px] uppercase">Login required</Text>
-            <Text className="font-body text-muted-text text-[14px] leading-[20px]">Log in to access the therapist and counsellor directory.</Text>
-            <PillButton label="Log in" onPress={openLogin} />
-          </View>
-        ) : directory.loading ? (
-          <View className="gap-sm">
-            {[0, 1, 2].map((item) => <View key={item} className="h-[112px] rounded-[24px] bg-surface" />)}
-          </View>
-        ) : directory.therapists.length === 0 && directory.error ? null : directory.therapists.length === 0 ? (
-          <View className="rounded-[24px] bg-surface p-[20px]">
-            <Text className="font-heading-bold text-white text-[17px] uppercase">No therapists available yet</Text>
-            <Text className="font-body text-muted-text text-[14px] leading-[19px] mt-xs">Therapist and counsellor listings will appear here.</Text>
+        {blocked ? (
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+            {recovery}
           </View>
         ) : (
-          <View className="gap-sm">
-            {directory.therapists.map((therapist) => <TherapistRow key={therapist.id} therapist={therapist} onBook={openBooking} />)}
-          </View>
+          <>
+            <ScreenHero
+              eyebrow="Mental health support"
+              headline={'Find someone\nwho gets it'}
+              sub="Dad-friendly sessions, including evening and weekend availability."
+            />
+            {user && (directory.error || directory.loading) && !isOffline ? recovery : null}
+
+            {!user ? (
+              <View className="gap-md rounded-[24px] bg-surface p-[20px]">
+                <Feather name="lock" size={24} color={colors.lime} />
+                <Text className="font-heading-bold text-white text-[18px] uppercase">Login required</Text>
+                <Text className="font-body text-muted-text text-[14px] leading-[20px]">Log in to access the therapist and counsellor directory.</Text>
+                <PillButton label="Log in" onPress={openLogin} />
+              </View>
+            ) : directory.therapists.length === 0 ? (
+              isOffline || directory.error || directory.loading ? null : (
+                <View className="rounded-[24px] bg-surface p-[20px]">
+                  <Text className="font-heading-bold text-white text-[17px] uppercase">No therapists available yet</Text>
+                  <Text className="font-body text-muted-text text-[14px] leading-[19px] mt-xs">Therapist and counsellor listings will appear here.</Text>
+                </View>
+              )
+            ) : (
+              <View className="gap-sm">
+                {directory.therapists.map((therapist) => <TherapistRow key={therapist.id} therapist={therapist} />)}
+              </View>
+            )}
+          </>
         )}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function TherapistRow({ therapist, onBook }: { therapist: Therapist; onBook: () => void }) {
+function TherapistRow({ therapist }: { therapist: Therapist }) {
   return (
     <View className="rounded-[24px] bg-surface p-[20px] gap-md">
       <View className="flex-row items-start gap-md">
@@ -91,9 +99,15 @@ function TherapistRow({ therapist, onBook }: { therapist: Therapist; onBook: () 
       </View>
       <View className="flex-row gap-md border-t border-border pt-md">
         <Detail icon="calendar" label={therapist.availability ?? 'Unavailable'} />
-        <Detail icon="credit-card" label={therapist.price_per_hour != null ? `Â£${therapist.price_per_hour}/hr` : 'Unavailable'} />
+        <Detail icon="credit-card" label={therapist.price_per_hour != null ? `£${therapist.price_per_hour}/hr` : 'Unavailable'} />
       </View>
-      <Pressable onPress={onBook} accessibilityRole="button" accessibilityLabel={`Book with ${therapist.name}`} className="min-h-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70">
+      <Pressable
+        disabled
+        accessibilityRole="button"
+        accessibilityState={{ disabled: true }}
+        accessibilityLabel={'Book with ' + therapist.name}
+        className="min-h-[44px] rounded-full border border-track bg-surface-raised items-center justify-center opacity-50"
+      >
         <Text className="font-heading-bold text-white text-[12px] uppercase">Book</Text>
       </Pressable>
     </View>
