@@ -23,6 +23,7 @@ import {
 const PERMANENT_SYNC_MESSAGE = 'This saved item could not be synced. Open it and try again.';
 
 let activeUserId: string | null = null;
+let pausedOwner: string | null = null;
 let generation = 0;
 let inFlight: Promise<void> | null = null;
 
@@ -248,7 +249,13 @@ async function runQueue(userId: string, runGeneration: number) {
   }
 }
 
+// Only the manager that was active before logout may resume.
+export function resumeOfflineSyncUser(userId: string) {
+  if (pausedOwner === userId) setOfflineSyncUser(userId);
+}
+
 export function setOfflineSyncUser(userId: string | null) {
+  pausedOwner = null;
   if (activeUserId === userId) return;
   activeUserId = userId;
   generation += 1;
@@ -415,6 +422,7 @@ export function syncOfflineQueue(userId: string) {
 }
 
 export async function pauseAndClearOfflineUser(userId: string) {
+  if (activeUserId === userId || pausedOwner === userId) pausedOwner = activeUserId;
   blockPrivateOfflineUser(userId);
 
   if (activeUserId === userId) {

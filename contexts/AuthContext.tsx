@@ -21,7 +21,7 @@ import {
 } from '../lib/biometric';
 import { isOnboardingComplete, type OnboardingProfile } from '../lib/onboarding';
 import { analyticsLifecycle } from '../lib/analytics';
-import { pauseAndClearOfflineUser } from '../lib/offlineSync';
+import { pauseAndClearOfflineUser, resumeOfflineSyncUser } from '../lib/offlineSync';
 import { invalidateHealthSyncs } from '../lib/healthSyncCore';
 import { AccountPrivacyRecovery } from '../components/settings/AccountPrivacySheet';
 
@@ -432,6 +432,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (error) throw error;
     } catch {
+      if (!signedOutUserId || lastAuthenticatedUserId.current !== signedOutUserId) return;
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (!error && data.session?.user.id === signedOutUserId && !accountDeletionPending) {
+          const available = await supabase.rpc('privacy_current_account_available');
+          if (!available.error && available.data === true && lastAuthenticatedUserId.current === signedOutUserId) {
+            resumeOfflineSyncUser(signedOutUserId);
+          }
+        }
+      } catch {
+        // Keep private writes paused until account availability can be verified.
+      }
+      if (lastAuthenticatedUserId.current !== signedOutUserId) return;
       Alert.alert(
         'Unable to sign out',
         'Sign-out could not be completed. Please try again.'
@@ -439,7 +452,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       logoutInProgress.current = false;
     }
-  }, [user?.id]);
+  }, [user?.id, accountDeletionPending]);
 
 const value: AuthContextType = {
   user,
