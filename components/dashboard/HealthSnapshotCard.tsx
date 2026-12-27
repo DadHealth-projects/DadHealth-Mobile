@@ -1,3 +1,4 @@
+import MessageModal from '../ui/MessageModal';
 import React, { memo } from 'react';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
@@ -13,13 +14,14 @@ type HealthSnapshotCardProps = {
   /** Account-local date from the dashboard calendar; no row is shown until it is known. */
   todayDate: string | null | undefined;
   error: string | null;
+  feedbackDeferred?: boolean;
   onSeeAll: () => void;
 };
 
 const NATIVE_SOURCES = ['apple_health', 'health_connect'];
 
 /** Today's synced health metrics (mockup 01), labelled with the source that actually supplied them. */
-function HealthSnapshotCard({ rows, todayDate, error, onSeeAll }: HealthSnapshotCardProps) {
+function HealthSnapshotCard({ rows, todayDate, error, feedbackDeferred, onSeeAll }: HealthSnapshotCardProps) {
   const { fontScale } = useWindowDimensions();
   const row = todayDate ? rows.find((entry) => entry.activity_date === todayDate) ?? null : null;
   const nativeSource = [row?.sleep_source, row?.steps_source, row?.imported_source]
@@ -67,7 +69,7 @@ function HealthSnapshotCard({ rows, todayDate, error, onSeeAll }: HealthSnapshot
           </View>
         ))}
       </View>
-      {error ? (
+      {error && row ? <MessageModal title="Health data" deferred={feedbackDeferred} message={error} /> : error ? (
         <Text accessibilityLiveRegion="polite" className="font-body text-subtle text-[13px] leading-[18px]">{error}</Text>
       ) : null}
     </Surface>

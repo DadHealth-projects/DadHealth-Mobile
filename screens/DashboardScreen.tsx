@@ -1,3 +1,4 @@
+import MessageModal from '../components/ui/MessageModal';
 import { initialCheckInPending, finishInitialCheckIn, firstRunTourPending, finishFirstRunTour } from '../lib/onboardingHandoff';
 import FirstRunTour from '../components/onboarding/FirstRunTour';
 import { useNotificationPresentation } from '../contexts/NotificationInboxContext';
@@ -454,6 +455,7 @@ useEffect(() => {
 
   const scoreDetailRequestHandled = useRef(false);
   const manualModalBlocked = pushModalBusy || !isFocused || requestedCheckIn || !!openWeeklyReport || openScoreDetail;
+  const feedbackDeferred = manualModalBlocked || waitForPromptDecision || startCheckInAfterTour.current;
   const openScoreInsights = useCallback(() => {
     if (!manualModalBlocked) setScoreSheetOpen(true);
   }, [manualModalBlocked]);
@@ -765,7 +767,7 @@ useEffect(() => {
             onSelectSection={onSelectSection}
           />
           <GlobalErrorToastReporter message={dashboardError && !data && !isOffline ? "We couldn't bring in today's check-in, score and plan. Try again in a moment." : null} />
-          <GlobalErrorToastReporter message={syncError ?? dailyHealth.syncError} />
+          <MessageModal title="Sync" deferred={feedbackDeferred} message={isOffline ? null : syncError ?? dailyHealth.syncError} />
 
           {!data ? (
             <TodayScoreRings
@@ -782,7 +784,7 @@ useEffect(() => {
                   name={displayName}
                 />
               </FadeInView>
-              {!isOffline ? <BadgeCelebration userId={user.id} badges={data.badgesReadFailed ? null : data.badges} /> : null}
+              {!isOffline ? <BadgeCelebration deferred={feedbackDeferred} userId={user.id} badges={data.badgesReadFailed ? null : data.badges} /> : null}
 
               <FadeInView delay={90}>
                 <TodayScoreRings
@@ -804,6 +806,7 @@ useEffect(() => {
               <HealthSnapshotCard
                 rows={dailyHealth.rows}
                 todayDate={todayDate}
+                feedbackDeferred={feedbackDeferred}
                 error={dailyHealth.error}
                 onSeeAll={() => navigation.navigate('DailyHealthData')}
               />
