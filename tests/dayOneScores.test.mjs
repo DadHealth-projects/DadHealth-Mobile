@@ -207,11 +207,17 @@ test('saved activities refresh canonical scores only after the save is confirmed
   assert.equal(workout.split('refreshDashboardForUser(').length - 1, 1);
 
   const manual = read('screens/subscreens/ManualActivityLogScreen.tsx');
-  const saved = manual.indexOf('await refreshDashboardForUser(user.id);');
-  const back = manual.indexOf('navigation.goBack();', saved);
-  assert.ok(saved >= 0 && back >= 0);
-  assert.ok(saved < back);
-  assert.match(manual, /notifyManualActivityChanged\(\);\s+await refreshDashboardForUser\(user\.id\);\s+navigation\.goBack\(\);/);
+  const write = manual.indexOf('await createManualActivity(');
+  const confirmed = manual.indexOf('setConfirmed(true);');
+  const notify = manual.indexOf('notifyManualActivityChanged();');
+  const reload = manual.indexOf('void refreshDashboardForUser(user.id)');
+  const submitEnd = manual.indexOf('  const needsDuration', write);
+  const receipt = manual.indexOf('<MessageModal success');
+  const back = manual.indexOf('navigation.goBack();', receipt);
+  const order = [write, confirmed, notify, reload, submitEnd, receipt, back];
+  assert.ok(order.every((pos,i)=>pos>=0 && (!i || pos>order[i-1])));
+  assert.doesNotMatch(manual.slice(write,submitEnd), /navigation\.goBack\(/);
+  assert.match(manual.slice(receipt,back), /onDismissed=/);
 
   const hook = read('hooks/useDashboard.ts');
   const start = hook.indexOf('useEffect(() => subscribeOfflineSync((event) => {');

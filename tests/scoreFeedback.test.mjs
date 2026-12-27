@@ -16,7 +16,8 @@ test('completed workout feedback explains the Body score connection', async () =
   const source = await readFile(new URL('components/fitness/ActiveWorkout.tsx', root), 'utf8');
 
   assert.match(source, /Session logged\. This workout contributes to your Body score\./);
-  assert.match(source, /setTimeout\(\(\) => setMessage\(null\), 3000\)/);
+  assert.match(source, /<MessageModal title="Workout" success onDismissed=\{\(\) => setMessage\(null\)\}/);
+  assert.doesNotMatch(source, /setTimeout\(\(\) => setMessage/);
 });
 
 test('completed Cook Together recipes visibly confirm their Bond result', async () => {
@@ -27,13 +28,14 @@ test('completed Cook Together recipes visibly confirm their Bond result', async 
 
   assert.match(hook, /supabase\.rpc\('complete_cook_together_recipe'/);
   assert.match(screen, /Recipe complete/);
-  assert.match(screen, /was logged as \{completion\.activeMinutes\} minutes of Bond time/);
-  assert.match(screen, /Your Bond score is now \{recipeData\.bondScore\}/);
+  assert.match(screen, /was logged as \$\{completion\.activeMinutes\} minutes of Bond time/);
+  assert.match(screen, /Your Bond score is now \$\{recipeData\.bondScore\}/);
   assert.match(screen, /Cook Together/);
   assert.match(screen, /Kid friendly/);
   assert.match(screen, /Complete & log Bond time/);
   assert.match(screen, /setCompletion\(\{ title: recipe\.title, activeMinutes: recipe\.prep_mins \}\)/);
-  assert.match(screen, /setTimeout\(\(\) => setCompletion\(null\), 30_000\)/);
-  assert.match(screen, /clearTimeout\(timer\)/);
+  assert.match(screen, /<MessageModal title="Recipe complete" success/);
+  assert.match(screen, /onDismissed=\{\(\) => \{ setCompletion\(null\); closeRecipe\(\); \}\}/);
+  assert.doesNotMatch(screen, /setTimeout\(\(\) => setCompletion/);
   assert.match(screen, /void refreshDashboard\(\)/);
 });
