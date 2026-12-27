@@ -7,7 +7,7 @@
 3. On the final step, choose **Monthly** or **Yearly**. Both include the same features. Eligible new subscribers get seven days free. Otherwise the selected price is charged immediately. The store shows the local price and renewal period. Plans renew automatically until cancelled.
 4. Select **Restore purchases** with the original store and Dad Health accounts to check an existing purchase. A verified independent membership needs no further purchase. Membership is required before the first check-in.
 5. For full access without making a purchase, use the active member review login. Open Today for check-in, then explore Mind, Body, Bond and Community.
-6. Urgent help is free. On signed-out Today or Mind, choose **Need urgent help?**. On the plan screen, choose **Free support**, then **Urgent help**.
+6. Urgent help is free. Choose **Need urgent help?** on signed-out Today or Mind, or **Crisis support** on the membership recovery screen. On the plan screen, choose **Free support**, then **Urgent help**.
 7. Open Profile and select the membership row. For a store subscription, choose **Manage subscription** to open the provider's settings. An independently provided membership has no personal store subscription to cancel.
 
 ## Submission owner checks
