@@ -66,7 +66,7 @@ export default function ActiveWorkoutScreen() {
             </Pressable>
           }
         />
-        <ScreenErrorNotice message={library.error} />
+        <ScreenErrorNotice modalTitle={workout && !lockedAiWorkout ? "Workout" : undefined} message={library.error} />
 
         <View key={library.loading ? 'workout-skeleton' : 'workout-content'}>
           {library.loading ? (

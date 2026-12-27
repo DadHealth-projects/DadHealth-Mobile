@@ -1,3 +1,4 @@
+import MessageModal from '../ui/MessageModal';
 import ButtonLoadingLine from '../ui/ButtonLoadingLine';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, Text, View } from 'react-native';
@@ -123,11 +124,6 @@ export default function ActiveWorkout({
     setMessage(null);
   }, [workout?.id]);
 
-  useEffect(() => {
-    if (!message || messageTone !== 'success') return undefined;
-    const timeout = setTimeout(() => setMessage(null), 3000);
-    return () => clearTimeout(timeout);
-  }, [message, messageTone]);
 
   useEffect(() => {
     let active = true;
@@ -291,17 +287,8 @@ export default function ActiveWorkout({
             </Pressable>
           </View>
         </View>
-        <InlineFormError message={!isOffline && messageTone === 'error' ? message : null} className="mt-md" />
-        {message && messageTone === 'success' ? (
-          <View
-            accessibilityRole="alert"
-            className="rounded-button border border-lime/40 bg-lime/10 p-md mt-md"
-          >
-            <Text className="font-heading-bold text-lime text-[13px] tracking-[0.5px] uppercase">
-              {message}
-            </Text>
-          </View>
-        ) : null}
+        <InlineFormError modalTitle="Workout" message={!isOffline && messageTone === 'error' ? message : null} className="mt-md" />
+        <MessageModal title="Workout" success onDismissed={() => setMessage(null)} message={messageTone === 'success' ? message : null} />
       </View>
 
       <View>
