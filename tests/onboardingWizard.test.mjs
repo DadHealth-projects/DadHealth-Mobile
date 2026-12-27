@@ -10,6 +10,7 @@ function runtime() {
   let pending = [];
   const react = {
     Fragment:'Fragment',
+    useContext: () => null,
     createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
     useState(initial) {
       const i = index++;
@@ -45,7 +46,7 @@ function nodes(tree, type) {
   function walk(value) {
     if (Array.isArray(value)) value.forEach(walk);
     else if (value && typeof value === 'object') {
-      if (value.type === type) found.push(value);
+      if (value.type === type || (typeof value.type === 'function' && value.type.name === type)) found.push(value);
       walk(value.children);
     }
   }
@@ -94,13 +95,32 @@ function plan(overrides = {}, props = {}) {
   ];
   const state = { status: { isPro:false, canPurchase:true }, products, storeSupported:true, storeAvailable:true,
     loading:false, statusLoading:false, statusConfirmed:true, catalogLoading:false, purchasing:false, restoring:false, managing:false,
-    purchase:(...args)=>actions.push(args), restore:()=>actions.push('restore'), retry:()=>actions.push('reload'), ...overrides };
+    purchase:(...args)=>actions.push(args), restore:()=>actions.push('restore'), retry:()=>actions.push('reload'),
+    dismissNotice:()=>{state.notice=null;}, ...overrides };
   const Plan = load('screens/subscreens/OnboardingPlanScreen.tsx', {
+    '../../components/ui/MessageModal':'MessageModal',
+    '../../components/skeleton/SkeletonBlock':'Skeleton',
+    '../../hooks/useTherapists':{useTherapists:()=>({allowed:false})},
+    '../../components/subscriptions/MembershipRestoredModal':'Restored',
+    '../../lib/webUrl':{webUrl:'https://example.invalid'},
+    '../../lib/subscriptionUiState':load('lib/subscriptionUiState.ts',{}),
+    '@react-navigation/native':{useIsFocused:()=>state.focused!==false,useNavigation:()=>({navigate:route=>actions.push(route)})},
     react:h.react, 'react-native': native, 'react-native-safe-area-context':safe,
     '@expo/vector-icons':{Feather:'Icon'},
     '../../components/LimeButton':'LimeButton', '../../components/ui/PillButton':'PillButton',
     '../../contexts/AuthContext':{useAuth:()=>({user:{id:'owner'},signOut:async()=>actions.push('signout')})},
     '../../contexts/NetworkContext':{useNetworkStatus:()=>({isOffline:false, showOfflineAction(){}})},
+    '../../components/subscriptions/MembershipSupportSection': load('components/subscriptions/MembershipSupportSection.tsx', {
+      react: h.react,
+      'react-native': {
+        View:'View', Text:'Text', Pressable:'Pressable'
+      },
+      '@expo/vector-icons': {Feather:'Icon'},
+      '../../theme': {colors:{}},
+    }),
+    '../../hooks/useTherapists':{useTherapists:(id,mode)=>{
+      assert.equal(id,'owner'); assert.equal(mode,'access'); return {allowed:state.directoryAllowed};
+    }},
     '../../hooks/useNativeSubscriptions':{useNativeSubscriptions:()=>state},
     '../../hooks/useDashboard':{refreshDashboardForUser(){}},
     '../../lib/nativeSubscriptions':{trialDisclosure: p => p?.trialEligibility === 'eligible' && p.hasSevenDayTrial
@@ -110,7 +130,7 @@ function plan(overrides = {}, props = {}) {
     '../../lib/analyticsContract':{upgradeSource:s=>s},
   });
   const render=()=>h.render(()=>Plan({answersReady:true,saving:false,saveError:null,onBack(){},onComplete:async()=>actions.push('complete'),purchaseRecovery:{current:false},onSupport(){},...props}));
-  return {actions,render,state,button:()=>nodes(render(),'PillButton').find(n=>['Start my free trial','Subscribe','Continue','Finish setup','Check purchase','Subscription options unavailable'].includes(n.props.label)).props};
+  return {actions,render,state,button:()=>nodes(render(),'PillButton').find(n=>['Start my free trial','Subscribe','Continue','Finish setup','Check purchase','Subscription options unavailable'].includes(n.props.label))?.props};
 }
 test('family Continue advances locally without persisting completion; the plan owns the final save', async () => {
   const h=runtime(), actions=[], writes=[];
@@ -118,6 +138,7 @@ test('family Continue advances locally without persisting completion; the plan o
   const Family=load('screens/subscreens/OnboardingCustodyScreen.tsx',{
     react:h.react,'react-native':native,'react-native-safe-area-context':safe,
     '@expo/vector-icons':{Feather:'Icon'},'../../components/ui/PillButton':'Pill',
+    '../../components/ui/MessageModal':'MessageModal',
     '../../components/LimeButton':'LimeButton','../../components/Card':'Card',
     '../../contexts/AuthContext':{useAuth:()=>({user:{id:'owner'},acceptSavedOnboarding:()=>{actions.push('accepted');return true;}})},
     '../../lib/onboarding':{GOALS:[{title:'Focus'}],CUSTODY_OPTIONS:[{value:'daily'}],CHILD_AGE_OPTIONS:[{value:'child'}],
@@ -149,15 +170,52 @@ test('Option D defaults to annual, selects monthly, and starts only the chosen n
   h.button().onPress();
   assert.deepEqual(h.actions,[['monthly','button']]);
 });
-test('unknown offers, pending payments, errors and incomplete answers never dispatch a purchase',()=>{
+test('directory detour keeps the plan, recovery and crisis access without finishing off-screen',()=>{
+  const h=plan({directoryAllowed:true});
+  const radio=()=>nodes(h.render(),'Pressable').filter(n=>n.props.accessibilityRole==='radio')[1];
+  const entry=()=>nodes(h.render(),'Pressable').find(n=>JSON.stringify(n.children).includes('Find a Therapist'));
+  radio().props.onPress();
+  entry().props.onPress();
+  assert.deepEqual(h.actions,['TherapistDirectory']);
+  assert.equal(radio().props.accessibilityState.checked,true);
+  h.button().onPress();
+  h.state.purchaseCheckRequired=true;
+  entry().props.onPress();
+  assert.equal(h.button().label,'Check purchase');
+  h.state.focused=false;
+  h.state.purchaseCheckRequired=false;
+  h.state.status={isPro:true,canPurchase:false};
+  h.render();
+  assert.deepEqual(h.actions,['TherapistDirectory',['monthly','button'],'TherapistDirectory']);
+  h.state.focused=true;
+  h.render(); h.render();
+  assert.equal(h.actions.filter(a=>a==='complete').length,1);
+  for(const directoryAllowed of [false,undefined]) {
+    const tree=JSON.stringify(plan({directoryAllowed}).render());
+    assert.doesNotMatch(tree,/Find a Therapist/);
+    assert.match(tree,/Free support/);
+  }
+});
+test('missing or unverified offers expose retry and no purchase action',()=>{
+  for(const h of [plan({products:[]}),plan({statusError:'unavailable'}),plan({statusConfirmed:false,statusLoading:true})]){
+    assert.equal(h.button(),undefined);
+    assert.deepEqual(h.actions,[]);
+  }
+});
+test('pending payments and incomplete answers never dispatch a purchase',()=>{
   for(const h of [
-    plan({products:[]}), plan({statusError:'unavailable'}), plan({catalogLoading:true}),
+    plan({catalogLoading:true}),
     plan({}, {answersReady:false}),
   ]) {
     assert.equal(h.button().disabled,true);
     h.button().onPress();
     assert.deepEqual(h.actions,[]);
   }
+});
+test('unavailable catalogue cannot advertise immediate charges from stale products',()=>{
+ const h=plan({storeAvailable:false,products:[{plan:'annual',displayPrice:'',trialEligibility:'ineligible'}]});
+ assert.doesNotMatch(JSON.stringify(h.render()),/billed immediately|Start my free trial/);
+ assert.equal(h.button(),undefined);
 });
 test('ineligible account gets paid wording, not a free trial promise',()=>{
   const h=plan({products:[{plan:'annual',displayPrice:'£49.99',trialEligibility:'ineligible',hasSevenDayTrial:false}]});
@@ -195,13 +253,64 @@ test('a failed final save offers Finish setup, never a second native charge', as
   assert.deepEqual(h.actions,['complete','complete']);
 });
 test('unconfirmed purchase shows Check purchase and Back, without another purchase',()=>{
-  for(const state of [{purchaseCheckRequired:true}, {notice:'Your purchase is pending approval from the store.'}]) {
+  for(const state of [{purchaseCheckRequired:true}, {purchaseCheckRequired:true,notice:'Your purchase is pending approval from the store.'}]) {
     const h=plan(state);
     assert.equal(h.button().label,'Check purchase');
     assert.equal(nodes(h.render(),'PillButton').find(n=>n.props.label==='Back').props.disabled,false);
     h.button().onPress(); assert.deepEqual(h.actions,['restore']);
   }
 });
+test('initial membership load renders the skeleton before any offer, then reveals both prices together',()=>{
+  const h=plan({loading:true,statusLoading:true,statusConfirmed:false,catalogLoading:true,products:[]});
+  const first=h.render();
+  const skeleton = nodes(first,'OnboardingPlanSkeleton')[0];
+  assert.ok(skeleton);
+  const placeholders = skeleton.type(skeleton.props);
+  assert.equal(placeholders.props.accessibilityLabel,'Loading membership options');
+  assert.ok(nodes(placeholders,'Skeleton').length >= 10);
+  assert.equal(nodes(first,'Pressable').filter(n=>n.props.accessibilityRole==='radio').length,0);
+  assert.equal(h.button(),undefined);
+  assert.match(JSON.stringify(first),/Free support/);
+  Object.assign(h.state,{loading:false,statusLoading:false,statusConfirmed:true,catalogLoading:false,products:[
+    {plan:'annual',displayPrice:'£49.99',trialEligibility:'eligible',hasSevenDayTrial:true},
+    {plan:'monthly',displayPrice:'£6.99',trialEligibility:'eligible',hasSevenDayTrial:true}
+  ]});
+  const ready=h.render();
+  assert.equal(nodes(ready,'OnboardingPlanSkeleton').length,0);
+  assert.equal(nodes(ready,'Pressable').filter(n=>n.props.accessibilityRole==='radio').length,2);
+  assert.match(JSON.stringify(ready),/£49.99/);
+  assert.match(JSON.stringify(ready),/£6.99/);
+  h.state.catalogLoading=true;
+  assert.equal(nodes(h.render(),'Pressable').filter(n=>n.props.accessibilityRole==='radio').length,2);
+  assert.equal(h.button().disabled,true);
+});
+
+test('in-flight purchase keeps the plan visible and shows recovery only after confirmation stops',()=>{
+  const h=plan();
+  h.button().onPress();
+  Object.assign(h.state,{purchasing:true,purchaseCheckRequired:true});
+  const paying=h.render();
+  assert.equal(nodes(paying,'Pressable').filter(n=>n.props.accessibilityRole==='radio').length,2);
+  assert.equal(h.button().label,'Start my free trial');
+  assert.equal(h.button().loading,true);
+  assert.equal(h.button().disabled,true);
+  assert.equal(nodes(paying,'MessageModal').length,0);
+  assert.doesNotMatch(JSON.stringify(paying),/Check your membership|Check purchase/);
+  h.button().onPress();
+  assert.deepEqual(h.actions,[['annual','button']]);
+  h.state.purchasing=false;
+  const recovery=h.render();
+  const dialog=nodes(recovery,'MessageModal')[0];
+  assert.equal(dialog.props.title,'Check your membership');
+  assert.match(dialog.props.message,/confirm your purchase/);
+  assert.equal(h.button().label,'Check purchase');
+  dialog.props.onDismissed();
+  assert.equal(nodes(h.render(),'MessageModal')[0].props.message,null);
+  assert.deepEqual(h.actions,[['annual','button']]);
+  h.button().onPress();
+  assert.deepEqual(h.actions,[['annual','button'],'restore']);
+});
+
 test('Option D uses the solid lime benefits card, four leading progress segments and lower support link',()=>{
   const h=plan();
   const tree=h.render();
@@ -209,6 +318,120 @@ test('Option D uses the solid lime benefits card, four leading progress segments
   assert.equal(nodes(tree,'View').filter(n=>n.props.className==='h-[6px] flex-1 rounded-full bg-lime').length,4);
   assert.match(JSON.stringify(tree),/Free support/);
   assert.doesNotMatch(JSON.stringify(tree),/Urgent help|Quick fixes/);
+});
+function loadMessage(react, OS) {
+ return load('components/ui/MessageModal.tsx', {
+  react,'react-native':{...native,Platform:{OS},Modal:'Modal'},'@react-navigation/native':{NavigationContext:{}},
+  '@expo/vector-icons':{Feather:'Icon'},'../../theme':{colors:{}},'./PillButton':'Button',
+ });
+}
+test('shared messages queue until dismissal, drop duplicates and release on blur', () => {
+ let current;
+ const react = {};
+ for (const hook of Object.keys(runtime().react)) react[hook] = (...args) => current.react[hook](...args);
+ const Message = loadMessage(react, 'ios');
+ assert.equal(Message({title:'Test',message:null}), null);
+ const calls = [];
+ function mount(message, focused=true) {
+  const h = runtime();
+  let blur;
+  const nav = {isFocused:()=>focused, addListener:(name,cb)=>{assert.equal(name,'blur');blur=cb;return ()=>{blur=null};}};
+  h.react.useContext=()=>nav;
+  const render=(deferred=false)=>{
+   current=h;
+   const dialog=Message({title:'Test',message,deferred,onDismissed:()=>calls.push(message)});
+   return h.render(()=>dialog.type(dialog.props));
+  };
+  return {render,blur:()=>blur(),unmount:h.unmount};
+ }
+ const first=mount('Saved'),duplicate=mount('Saved'),second=mount('Try again'),hidden=mount('Inactive',false);
+ first.render();duplicate.render();second.render();hidden.render();
+ assert.equal(duplicate.render(),null);
+ assert.equal(hidden.render(),null);
+ assert.equal(second.render(),null);
+ const visible=first.render();
+ assert.equal(visible.props.visible,true);
+ assert.equal(nodes(visible,'Button')[0].props.label,'Close');
+ visible.props.onRequestClose();
+ const closing=first.render();
+ assert.equal(closing.props.visible,false);
+ assert.equal(second.render(),null);
+ closing.props.onDismiss();
+ assert.equal(first.render(),null);
+ assert.equal(duplicate.render(),null);
+ assert.equal(second.render().props.visible,true);
+ const last=mount('Next');
+ last.render(true);assert.equal(last.render(true),null);
+ last.render();assert.equal(last.render(),null);
+ second.blur();assert.equal(second.render(),null);
+ assert.equal(last.render().props.visible,true);
+ last.unmount();
+ assert.deepEqual(calls,['Saved']);
+ first.unmount();second.unmount();duplicate.unmount();hidden.unmount();
+});
+
+test('mixed forms retain validation beside the field and send only failures to the shared modal',()=>{
+ const h=runtime();
+ const Form=load('components/InlineFormError.tsx',{react:h.react,'react-native':native,'./ui/MessageModal':'Message'});
+ assert.equal(Form({modalTitle:'Steps',message:null}),null);
+ const field=Form({modalTitle:'Steps',message:{inline:'Enter a number'}});
+ assert.equal(field.type,'View');
+ assert.equal(field.props.accessibilityRole,'alert');
+ assert.equal(nodes(field,'Text')[0].children[0],'Enter a number');
+ assert.equal(Form({message:'Could not load'}).type,'View');
+ const failure=Form({modalTitle:'Steps',message:'Could not save'});
+ assert.equal(failure.type,'Message');
+ assert.equal(failure.props.message,'Could not save');
+});
+
+for (const OS of ['ios','android']) test(OS+' restore modal waits for dismissal and continues exactly once',()=>{
+ const h=runtime();
+ const Modal=load('components/subscriptions/MembershipRestoredModal.tsx',{
+  react:h.react,'react-native':native,'../ui/MessageModal':loadMessage(h.react,OS),
+ });
+ let calls=0;
+ const render=()=>h.render(()=>{
+  const wrapper=Modal({onDismissed:()=>calls++});
+  const dialog=wrapper.type(wrapper.props);
+  return dialog.type(dialog.props);
+ });
+ assert.equal(render(),null);
+ const tree=render();
+ assert.equal(tree.props.visible,true);
+ assert.match(JSON.stringify(tree),/Membership restored/);
+ assert.match(JSON.stringify(tree),/Your Dad Health membership has been successfully restored\. All your features are unlocked\./);
+ const button=nodes(tree,'Button')[0];
+ assert.equal(button.props.label,'Continue to app');
+ assert.equal(render().props.visible,true);
+ assert.equal(calls,0);
+ button.props.onPress();button.props.onPress();
+ const closing=render();
+ assert.equal(closing.props.visible,false);
+ assert.equal(calls,OS==='ios'?0:1);
+ closing.props.onDismiss();closing.props.onDismiss();render();
+ assert.equal(calls,1);
+});
+test('verified restore waits for acknowledgement before completing valid setup',()=>{
+ for(const answersReady of [true,false]){
+  const h=plan({dismissRestore:()=>true},{answersReady});
+  if(answersReady)h.button().onPress();
+  h.actions.length=0;
+  h.state.status={isPro:true,canPurchase:false};h.state.restoreConfirmed=true;
+  const tree=h.render();h.render();assert.deepEqual(h.actions,[]);
+  nodes(tree,'Restored')[0].props.onDismissed();
+  assert.deepEqual(h.actions,answersReady?['complete']:[]);
+ }
+});
+test('purchase confirmation holds setup until acknowledged without charging again', async()=>{
+ const h=plan({dismissNotice:()=>{h.state.notice=null;}});
+ h.button().onPress();
+ h.state.status={isPro:true,canPurchase:false};
+ h.state.notice='Your membership is now active.';
+ const dialog=nodes(h.render(),'MessageModal')[0];
+ assert.equal(dialog.props.message,h.state.notice);
+ h.render();assert.deepEqual(h.actions,[['annual','button']]);
+ dialog.props.onDismissed();h.render();await Promise.resolve();h.render();
+ assert.deepEqual(h.actions,[['annual','button'],'complete']);
 });
 test('new subscriber automatically completes only after a purchase and verified access', async()=>{
   const h=plan();
@@ -223,15 +446,14 @@ test('new subscriber automatically completes only after a purchase and verified 
   assert.deepEqual(h.actions,[['annual','button'],'complete']);
 });
 
-test('linked subscription preserves recovery without account switching', () => {
-  const h = plan({purchaseCheckRequired:true,actionError:'Already linked'});
-  const tree = h.render();
-  assert.equal(h.button().label, 'Check purchase');
-
-  const content = JSON.stringify(tree);
-  assert.ok(content.indexOf('7 days free, then') < content.indexOf('Check purchase'));
-
-  assert.equal(nodes(tree,'PillButton').some(n=>n.props.label==='Switch account'),false);
+test('linked subscription offers deliberate secure switching and never offers a second purchase', () => {
+  const h=plan({purchaseCheckRequired:true,actionError:'Already linked',actionErrorCode:'already_linked'});
+  const tree=h.render();
+  assert.doesNotMatch(JSON.stringify(tree),/7 days free|Manage existing|Subscribe"/);
+  assert.match(JSON.stringify(tree),/Restore purchases/);
+  assert.deepEqual(h.actions,[]);
+  nodes(tree,'PillButton').find(n=>n.props.label==='Switch account').props.onPress();
+  assert.deepEqual(h.actions,['signout']);
 });
 
 test('access confirmed without tapping purchase does not skip Option D',()=>{
