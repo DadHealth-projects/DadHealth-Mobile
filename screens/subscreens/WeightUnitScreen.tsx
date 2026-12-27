@@ -11,7 +11,7 @@ import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
 import { useAuth } from '../../contexts/AuthContext';
 import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { useNetworkStatus } from '../../contexts/NetworkContext';
-import InlineFormError from '../../components/InlineFormError';
+import InlineFormError, { type FormMessage } from '../../components/InlineFormError';
 import { readWeightUnit, saveWeightUnit } from '../../lib/weightPreferences';
 import { notifyHealthDataChanged } from '../../lib/healthDataChanges';
 import {
@@ -52,7 +52,7 @@ function WeightUnitPreference({ userId }: { userId: string }) {
   const [unit, setUnit] = useState<WeightUnit | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FormMessage>(null);
   const [retry, setRetry] = useState(0);
 
   const mounted = useRef(false);
@@ -81,7 +81,7 @@ function WeightUnitPreference({ userId }: { userId: string }) {
       })
       .catch(() => {
         if (active) {
-          setError('Could not load your weight unit. Please try again.');
+          setError({ inline: 'Could not load your weight unit. Please try again.' });
         }
       })
       .finally(() => {
@@ -144,7 +144,7 @@ function WeightUnitPreference({ userId }: { userId: string }) {
         <Notice message="Connect to the internet to change your weight unit." />
       ) : null}
 
-      <InlineFormError message={error} />
+      <InlineFormError modalTitle="Weight unit" message={error} />
 
       {!loading && !isOffline && unit === null ? (
         <PillButton
