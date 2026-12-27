@@ -245,7 +245,7 @@ export default function MealPlannerScreen() {
         </View>
 
         <View className="gap-sm">
-          <InlineFormError message={isOffline ? null : error ?? (accessCheckAttempted ? entitlement.verificationMessage : null)} />
+          <InlineFormError modalTitle="Meal planner" message={isOffline ? null : error ?? (accessCheckAttempted ? entitlement.verificationMessage : null)} />
           {!user ? (
   <LimeButton label="Log in to generate" onPress={openLogin} />
 ) : mealPlannerAccess === false ? (

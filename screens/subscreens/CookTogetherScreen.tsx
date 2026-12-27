@@ -1,3 +1,4 @@
+import MessageModal from '../../components/ui/MessageModal';
 import React, { useEffect, useRef, useState } from "react";
 import { Image, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
@@ -49,6 +50,8 @@ export default function CookTogetherScreen() {
 
   useEffect(() => {
     setActive(null);
+    setCompletion(null);
+    setMessage(null);
     setOpeningId(null);
     openingLock.current = false;
     return () => { detailVersion.current += 1; };
@@ -61,12 +64,6 @@ export default function CookTogetherScreen() {
     title: string;
     activeMinutes: number;
   } | null>(null);
-
-  useEffect(() => {
-    if (!completion || weeklyOnly) return;
-    const timer = setTimeout(() => setCompletion(null), 30_000);
-    return () => clearTimeout(timer);
-  }, [completion, weeklyOnly]);
 
   const chooseDifficulty = (value: "all" | "easy" | "medium") => {
     recipeData.setFilters((current) => ({ ...current, difficulty: value }));
@@ -200,8 +197,13 @@ export default function CookTogetherScreen() {
                 </Text>
               )}
             </View>
-            <ScreenErrorNotice message={message} />
-            {active ? (
+            {completion ? (
+              <MessageModal title="Recipe complete" success dismissLabel="Close recipe"
+                message={`${completion.title} was logged as ${completion.activeMinutes} minutes of Bond time.`
+                  + (recipeData.bondScore != null ? ` Your Bond score is now ${recipeData.bondScore}.` : "")}
+                onDismissed={() => { setCompletion(null); closeRecipe(); }} />
+            ) : <ScreenErrorNotice modalTitle="Cook Together" message={message} onDismissed={() => setMessage(null)} />}
+            {active && !completion ? (
               <LimeButton
                 label={
                   recipeData.completedIds.has(active.id)
@@ -214,12 +216,14 @@ export default function CookTogetherScreen() {
                   const recipe = active;
                   if (!recipe) return;
                   if (isOffline) { showOfflineAction("cook_together"); return; }
+                  const version = detailVersion.current;
                   void recipeData.complete(recipe).then((result) => {
+                    if (detailOwner.current !== user?.id) return;
+                    if (!result.error) void refreshDashboard();
+                    if (detailVersion.current !== version) return;
                     setMessage(result.error);
                     if (!result.error) {
                       setCompletion({ title: recipe.title, activeMinutes: recipe.prep_mins });
-                      setActive(null);
-                      void refreshDashboard();
                     }
                   });
                 }}
@@ -248,29 +252,9 @@ export default function CookTogetherScreen() {
               <Feather name="x" size={20} color={colors.text} />
             </Pressable>
           </View>
-          {completion ? (
-          <View
-            accessibilityLiveRegion="polite"
-            className="flex-row items-start rounded-[24px] border border-lime/25 bg-surface" style={{ padding: 18, gap: 14 }}
-          >
-            <Feather name="check-circle" size={20} color={colors.lime} />
-            <View className="flex-1" style={{ minWidth: 0, gap: 6 }}>
-              <Text className="font-heading-bold text-lime text-[13px] uppercase">
-                Recipe complete
-              </Text>
-              <Text className="font-body text-white" style={{ fontSize: 14, lineHeight: 22, marginTop: 4 }}>
-                {completion.title} was logged as {completion.activeMinutes} minutes of Bond time.
-              </Text>
-              {recipeData.bondScore != null ? (
-                <Text className="font-heading-bold text-white text-[12px] uppercase mt-sm">
-                  Your Bond score is now {recipeData.bondScore}.
-                </Text>
-              ) : null}
-            </View>
-          </View>
-        ) : null}
+
           <View style={{ gap: 16 }}>
-            {!completion && !active ? (
+            {!active ? (
               openingId || (recipeId && !message) ? (
                 <View style={{ gap: 24 }}>
                   <View className="h-[32px] w-3/4 rounded-lg bg-white/5" />
@@ -341,27 +325,7 @@ export default function CookTogetherScreen() {
             {recipeData.bondScore ?? "0"}
           </Text>
         </View>
-        {completion ? (
-          <View
-            accessibilityLiveRegion="polite"
-            className="flex-row items-start rounded-[24px] border border-lime/25 bg-surface" style={{ padding: 18, gap: 14 }}
-          >
-            <Feather name="check-circle" size={20} color={colors.lime} />
-            <View className="flex-1" style={{ minWidth: 0, gap: 6 }}>
-              <Text className="font-heading-bold text-lime text-[13px] uppercase">
-                Recipe complete
-              </Text>
-              <Text className="font-body text-white" style={{ fontSize: 14, lineHeight: 22, marginTop: 4 }}>
-                {completion.title} was logged as {completion.activeMinutes} minutes of Bond time.
-              </Text>
-              {recipeData.bondScore != null ? (
-                <Text className="font-heading-bold text-white text-[12px] uppercase mt-sm">
-                  Your Bond score is now {recipeData.bondScore}.
-                </Text>
-              ) : null}
-            </View>
-          </View>
-        ) : null}
+
 
         <View className="flex-row" style={{ gap: 12 }}>
           <Filter
@@ -397,7 +361,7 @@ export default function CookTogetherScreen() {
             onSelect={chooseTime}
           />
         ) : null}
-        <ScreenErrorNotice message={message} />
+        <ScreenErrorNotice modalTitle="Cook Together" message={active ? null : message} onDismissed={() => setMessage(null)} />
         {recipeData.loading ? (
           <View className="gap-sm">
             {[0, 1, 2].map((item) => (
@@ -503,7 +467,7 @@ export default function CookTogetherScreen() {
         presentationStyle="pageSheet"
         onRequestClose={closeRecipe}
       >
-        {recipeDetail}
+        {active ? recipeDetail : null}
       </Modal>
     </SafeAreaView>
   );
