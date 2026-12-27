@@ -30,7 +30,7 @@ test('confirmed scheduled cancellation retains access until expiry', () => {
   const exports = {};
   const source = ui.slice(ui.indexOf('export function isScheduledAppleMembership'));
   vm.runInNewContext(ts.transpile(source, { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React }, 'ui.tsx'), {
-    exports, colors: {}, SafeAreaView:'safe', ScrollView:'scroll', Pressable:'button', View:'view',
+    exports, colors: {}, MessageModal:'MessageModal', SafeAreaView:'safe', ScrollView:'scroll', Pressable:'button', View:'view',
     Text:'text', Feather:'icon', MaterialCommunityIcons:'icon',
     React:{createElement:(_,props,...children)=>children.join('')},
   });
