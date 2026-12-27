@@ -1,3 +1,4 @@
+import MessageModal from '../../components/ui/MessageModal';
 import React,{useCallback,useRef,useState} from 'react';
 import {Pressable,RefreshControl,ScrollView,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -96,11 +97,12 @@ export default function NotificationsScreen(){
     </View>
    </View>
   {refreshFailed && !inbox.error ? (
-   <View accessibilityRole="alert">
-    <Notice tone="error" message="We couldn’t refresh your updates."/>
-   </View>
+   <MessageModal title="Notifications" message="We couldn’t refresh your updates." />
   ) : null}
-  {inbox.error && (inbox.error !== 'We couldn’t load your updates.' || !inbox.loaded) ? <View accessibilityRole="alert"><Notice tone="error" message={inbox.error}/></View> : null}
+  {inbox.error && (inbox.error !== 'We couldn’t load your updates.' || !inbox.loaded) ? (
+   inbox.loaded ? <MessageModal title="Notifications" message={inbox.error} />
+   : <View accessibilityRole="alert"><Notice tone="error" message={inbox.error}/></View>
+  ) : null}
 
   {!inbox.loaded && !inbox.error ? (
    <Surface className="py-xs">

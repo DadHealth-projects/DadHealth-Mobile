@@ -116,7 +116,8 @@ test('the reminder uses the 15-minute list on every platform; the native picker 
   assert.doesNotMatch(branch, /Platform\.OS/, 'same list on iOS and Android');
   assert.match(branch, /onPress=\{\(\) => \{ setPickerType\(null\); void saveTime\('morning_checkin', timeToDate\(time\)\); \}\}/);
   assert.match(branch, /\{time\.slice\(0, 5\)\}/);
-  assert.match(screen, /import \{ REMINDER_TIMES \} from '\.\.\/\.\.\/lib\/reminderTime';/);
+  assert.match(screen, /import \{ REMINDER_TIMES, REMINDER_RANGE_MESSAGE, REMINDER_STEP_MESSAGE \} from '\.\.\/\.\.\/lib\/reminderTime';/);
+  assert.match(screen, /message === REMINDER_RANGE_MESSAGE \|\| message === REMINDER_STEP_MESSAGE\s*\? <Notice message=\{message\} \/>\s*: <MessageModal/);
   // The legacy 07:30 explanation and the saved-time display are unchanged.
   assert.match(screen, /Your saved 07:30 reminder arrives at 08:00, outside quiet hours\. Choose a new time to update your preference\./);
   const hook = read('hooks/useNotificationSettings.ts');
