@@ -194,11 +194,13 @@ test('verified card never sends and unverified card needs explicit send; duplica
  assert.deepEqual(JSON.parse(JSON.stringify(h.sendArgs[3])),{action:'verify_email'});h.unmount();
 });
 
-test('verification same-error attempts get independent five-second feedback; foreground reads cannot revive errors',async()=>{
+test('verification same-error attempts get independent dismissible feedback; foreground reads cannot revive errors',async()=>{
  const h=privacyUi(true);await h.settle();h.sendAnswer=async()=>{throw new h.Failure('email_verification_unavailable');};
  for(let attempt=0;attempt<2;attempt++){
   h.button('Send verification email').props.onPress();await h.settle();assert.match(h.text(),/request a verification email/);
-  h.advance(4999);assert.match(h.text(),/request a verification email/);h.advance(1);assert.doesNotMatch(h.text(),/request a verification email/);
+  h.advance(5000);assert.match(h.text(),/request a verification email/);
+  h.nodes().find(n=>n.props?.modalTitle==='Email verification').props.onDismissed();h.render();
+  assert.doesNotMatch(h.text(),/request a verification email/);
   h.listeners.forEach(fn=>fn('active'));await h.settle();assert.doesNotMatch(h.text(),/request a verification email/);
  }
  assert.equal(h.sends,2);h.unmount();
@@ -215,10 +217,12 @@ test('verification dismissal aborts late send, reopening clears feedback, wrong 
  const reopened=privacyUi(true);await reopened.settle();reopened.user.id='another-owner';reopened.listeners.forEach(fn=>fn('active'));await reopened.settle();assert.equal(reopened.button('Send verification email').props.disabled,true);assert.doesNotMatch(reopened.text(),/Check your inbox|old@example/);reopened.unmount();
 });
 
-test('export action errors expire per attempt; background reads and submission errors stay in their action scope',async()=>{
+test('export action errors wait for dismissal per attempt; background reads and submission errors stay in their action scope',async()=>{
  const h=privacyUi();h.request.prepare=async()=> 'Identity fixture error';
  for(let i=0;i<2;i++){
-  h.button('Confirm my identity').props.onPress();await h.settle();assert.match(h.text(),/Identity fixture error/);h.advance(5000);assert.doesNotMatch(h.text(),/Identity fixture error/);
+  h.button('Confirm my identity').props.onPress();await h.settle();assert.match(h.text(),/Identity fixture error/);h.advance(5000);
+  const dialog=h.nodes().find(n=>n.props?.modalTitle==='Confirm identity');
+  assert.equal(dialog.props.message,'Identity fixture error');dialog.props.onDismissed();h.render();assert.doesNotMatch(h.text(),/Identity fixture error/);
   h.request.error='later background error';h.render();assert.doesNotMatch(h.text(),/later background error/);
  }
  h.request.confirmation='confirmed';h.request.submit=async()=> 'Submission fixture error';h.render();h.button('Request my data').props.onPress();await h.settle();assert.match(h.text(),/Submission fixture error/);
@@ -239,10 +243,12 @@ test('export fits content with an 85 percent cap while deletion keeps its height
  h.kind='delete';h.render();surface=h.nodes().find(n=>n.type==='SafeAreaView');assert.equal(surface.props.style.height,'85%');h.unmount();
 });
 
-test('send can confirm already-verified status; recent-auth failures stay inside card and never claim success',async()=>{
+test('send can confirm already-verified status; recent-auth failures stay in the verification dialog and never claim success',async()=>{
  const h=privacyUi(true);await h.settle();h.sendAnswer=async()=>{throw new h.Failure('reauthentication_required');};
  h.button('Send verification email').props.onPress();await h.settle();assert.match(h.text(),/confirm your identity before sending/);assert.doesNotMatch(h.text(),/Check your inbox/);
- h.advance(5000);h.sendAnswer=async()=>({state:'verified',email:h.user.email});h.button('Send verification email').props.onPress();await h.settle();
+ h.advance(5000);const dialog=h.nodes().find(n=>n.props?.modalTitle==='Email verification');
+ assert.match(dialog.props.message,/confirm your identity/);dialog.props.onDismissed();h.render();
+ h.sendAnswer=async()=>({state:'verified',email:h.user.email});h.button('Send verification email').props.onPress();await h.settle();
  assert.match(h.text(),/Your email is verified/);assert.equal(h.button('Send verification email'),undefined);h.unmount();
 });
 

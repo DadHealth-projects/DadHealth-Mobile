@@ -64,7 +64,7 @@ test('stale notices clear on refresh, reconnect and edit', async () => {
   assert.ok(tdee.includes('const editField = useCallback('));
 });
 
-test('form validation and submission errors render inline, never in the banner or snackbar', async () => {
+test('field validation stays inline and submission errors use shared modals', async () => {
   const inlineScreens = [
     'screens/subscreens/TDEECalculatorScreen.tsx',
     'screens/subscreens/MealPlannerScreen.tsx',
@@ -87,8 +87,9 @@ test('form validation and submission errors render inline, never in the banner o
 
   for (let index = 0; index < files.length; index += 1) {
     assert.ok(
-      files[index].includes('<InlineFormError'),
-      `Missing inline form error slot in ${inlineScreens[index]}`,
+      index === 0 ? /<InlineFormError message=/.test(files[index])
+        : /<InlineFormError modalTitle=|<MessageModal title="Membership" message=\{displayError/.test(files[index]),
+      `Missing form feedback slot in ${inlineScreens[index]}`,
     );
   }
 
@@ -108,14 +109,14 @@ test('screen-level load failures render inline and are suppressed while offline'
     source('screens/subscreens/MealPlannerScreen.tsx'),
   ]);
 
-  assert.ok(reporter.includes('<InlineFormError message={isOffline ? null : message} />'));
-  assert.ok(screenNotice.includes('<InlineFormError message={isOffline ? null : message} />'));
+  assert.ok(reporter.includes('<InlineFormError modalTitle={modalTitle} message={isOffline ? null : message} />'));
+  assert.ok(screenNotice.includes('<InlineFormError onDismissed={onDismissed} modalTitle={modalTitle} message={isOffline ? null : message} />'));
   assert.match(fitness, /libraryProblem && !fitnessLibrary\.isOffline \? \([\s\S]*?\{libraryProblem\}<\/Text>[\s\S]*?label="Try again" onPress=\{\(\) => void refreshLibrary\(\)\}/);
   assert.ok(weekly.includes('<GlobalErrorToastReporter message={loadError} />'));
-  assert.ok(journal.includes('<GlobalErrorToastReporter message={journal.syncError ?? journal.error} />'));
-  // e57ee13 removed the planner's library load entirely; its remaining errors render inline, muted offline.
+  assert.ok(journal.includes('<GlobalErrorToastReporter modalTitle={journal.syncError ? "Journal sync" : undefined} message={journal.syncError ?? journal.error} />'));
+  // e57ee13 removed the planner's library load entirely; its action errors use the dialog, muted offline.
   assert.equal(planner.includes('useFitnessLibrary'), false);
-  assert.ok(planner.includes('<InlineFormError message={isOffline ? null : error ?? (accessCheckAttempted ? entitlement.verificationMessage : null)} />'));
+  assert.ok(planner.includes('<InlineFormError modalTitle="Meal planner" message={isOffline ? null : error ?? (accessCheckAttempted ? entitlement.verificationMessage : null)} />'));
 });
 
 test('network-only feature actions use connectivity notices rather than feature failure text offline', async () => {
