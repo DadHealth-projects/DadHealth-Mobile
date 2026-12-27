@@ -1,3 +1,4 @@
+import MessageModal from '../ui/MessageModal';
 import ButtonLoadingLine from '../ui/ButtonLoadingLine';
 import { FormScrollView as ScrollView } from '../FormKeyboard';
 import React, { useEffect, useRef, useState } from 'react';
@@ -141,11 +142,11 @@ export default function CancellationFlow({ owner, subscriptions, loading, loadEr
           ? 'Your membership has refreshed. See your verified membership status for the outcome.'
           : 'Feedback received. Cancellation is not yet confirmed. Check your provider for the latest status.'}</Text> : null}
         {step === 'receipt' && returnState === 'unknown' && !loadError ? <Action label="Try again" outlined disabled={loading || offline} onPress={() => void refresh()} /> : null}
-        {error ? <Text accessibilityRole="alert" className="font-body text-danger text-[14px] leading-[20px]">{error}</Text> : null}
+        <MessageModal title="Subscription" message={error} />
         {offline ? <Text className="font-body text-subtle text-[14px]">Reconnect to continue with your provider.</Text> : null}
         <View className="flex-1" />
         {selected ? <View className="gap-sm">
-          {step === 'reason' ? <Action label="Continue" disabled={!reason || !selected.canCancel || busy} onPress={continueFromReason} /> : null}
+          {step === 'reason' ? <Action primary label="Continue" disabled={!reason || !selected.canCancel || busy} onPress={continueFromReason} /> : null}
           {step === 'handoff' ? <Action label={error ? 'Retry' : `Continue to ${provider}`} disabled={busy || offline} loading={activeAction === 'save'} loadingLabel="Processing…" onPress={() => void handoff(true)} /> : null}
           {error && step === 'handoff' ? <Action outlined label="Continue without saving feedback" disabled={busy || offline} loading={activeAction === 'skip'} loadingLabel="Opening…" onPress={() => void handoff(false)} /> : null}
           {step === 'receipt' && error ? <Action label={`Continue to ${provider}`} disabled={busy || offline} loading={activeAction === 'skip'} loadingLabel="Opening…" onPress={() => void handoff(false)} /> : null}
@@ -187,7 +188,7 @@ export function CancellationScheduled({ subscription, busy, offline, error, onBa
         <View className="flex-row items-center gap-sm"><MaterialCommunityIcons name="apple" size={20} color={colors.lime} /><View className="flex-1"><Row label="Provider" value="Apple" /></View></View>
         {end ? <View className="flex-row items-center gap-sm"><Feather name="calendar" size={18} color={colors.lime} /><View className="flex-1"><Row label="Access ends" value={end} /></View></View> : null}
       </View>
-      {error ? <Text accessibilityRole="alert" className="font-body text-danger text-[14px] leading-[20px]">{error}</Text> : null}
+      <MessageModal title="Subscription" message={error} />
       <View className="flex-1" />
       <Pressable onPress={onManage} disabled={busy || offline} accessibilityRole="button" accessibilityLabel="Manage subscription"
         accessibilityState={{ disabled: busy || offline, busy }} className={`min-h-[52px] rounded-full bg-surface-raised px-lg flex-row items-center justify-center gap-sm ${busy || offline ? 'opacity-50' : 'active:opacity-80'}`}>
@@ -199,8 +200,8 @@ export function CancellationScheduled({ subscription, busy, offline, error, onBa
   </SafeAreaView>;
 }
 
-function Action({ label, onPress, disabled = false, outlined = false, loading = false, loadingLabel = 'Please wait…' }: { label: string; onPress(): void; disabled?: boolean; outlined?: boolean; loading?: boolean; loadingLabel?: string }) {
-  return <Pressable onPress={onPress} disabled={disabled || loading} accessibilityRole="button" accessibilityLabel={loading ? loadingLabel : label} accessibilityState={{ disabled: disabled || loading, busy: loading }} className={`min-h-[52px] rounded-full px-lg items-center justify-center ${outlined ? 'bg-surface-raised' : 'border border-danger bg-danger-tint'} ${disabled && !loading ? 'opacity-50' : 'active:opacity-80'}`}><Text className={`text-center font-heading-bold text-[15px] tracking-[2px] uppercase ${outlined ? 'text-white' : 'text-danger'}`}>{loading ? loadingLabel : label}</Text>{loading ? <ButtonLoadingLine color={outlined ? colors.text : colors.danger} /> : null}</Pressable>;
+function Action({ primary = false, label, onPress, disabled = false, outlined = false, loading = false, loadingLabel = 'Please wait…' }: { primary?: boolean; label: string; onPress(): void; disabled?: boolean; outlined?: boolean; loading?: boolean; loadingLabel?: string }) {
+  return <Pressable onPress={onPress} disabled={disabled || loading} accessibilityRole="button" accessibilityLabel={loading ? loadingLabel : label} accessibilityState={{ disabled: disabled || loading, busy: loading }} className={`min-h-[52px] rounded-full px-lg items-center justify-center ${primary ? 'bg-lime' : outlined ? 'bg-surface-raised' : 'border border-danger bg-danger-tint'} ${disabled && !loading ? 'opacity-50' : 'active:opacity-80'}`}><Text className={`text-center font-heading-bold text-[15px] tracking-[2px] uppercase ${primary ? 'text-dark' : outlined ? 'text-white' : 'text-danger'}`}>{loading ? loadingLabel : label}</Text>{loading ? <ButtonLoadingLine color={primary ? colors.dark : outlined ? colors.text : colors.danger} /> : null}</Pressable>;
 }
 function Row({ label, value }: { label: string; value: string }) { return <View className="flex-row justify-between gap-md"><Text className="font-body text-subtle text-[14px]">{label}</Text><Text selectable className="font-body-semibold text-white text-[15px] flex-1 text-right">{value}</Text></View>; }
 function dateLabel(value: string | null) { if (!value || !/^\d{4}-\d{2}-\d{2}T/.test(value)) return null; const date = new Date(value); return Number.isFinite(date.getTime()) ? date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : null; }

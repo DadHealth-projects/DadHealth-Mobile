@@ -47,9 +47,9 @@ async function readStoreCatalog<T>(read: () => Promise<T>): Promise<T> {
 let diagnosticSequence = 0;
 const diagnosticId = () => `iap-${Date.now().toString(36)}-${++diagnosticSequence}`;
 
-// Bound native calls only for the onboarding recovery path. No automatic payment retries.
-const ONBOARDING_STORE_READ_MS = 15000;
-function boundedOnboardingStore<T>(work: Promise<T>, deadlineMs = ONBOARDING_STORE_READ_MS): Promise<T> {
+// Bound the UI wait without cancelling receipt verification or retrying payment.
+const STORE_READ_MS = 15000;
+function boundedStoreWait<T>(work: Promise<T>, deadlineMs = STORE_READ_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error('Store confirmation timed out')), deadlineMs);
@@ -81,10 +81,10 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
   const [restoring, setRestoring] = useState(false);
   const [managing, setManaging] = useState(false);
   const [storeAvailable, setStoreAvailable] = useState(false);
-  const [actionFailure, setActionFailure] = useState<{ message: string } | null>(null);
+  const [actionFailure, setActionFailure] = useState<{ message: string; code?: string } | null>(null);
   const error = actionFailure?.message ?? null;
-  const setError = useCallback((message: string | null) => {
-    setActionFailure(message ? { message } : null);
+  const setError = useCallback((message: string | null, code?: string) => {
+    setActionFailure(message ? { message, code } : null);
   }, []);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -105,11 +105,13 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
     connection: null as Promise<unknown> | null,
     catalogWork: null as Promise<void> | null,
     transactions: new Map<string, Transaction>(),
+    linkedReceipts: new Set<string>(),
     queued: new Map<string, Purchase>(),
   }), [userId]);
   const currentScope = useRef(scope);
   currentScope.current = scope;
   const [stateScope, setStateScope] = useState(scope);
+  const [restoreConfirmed, setRestoreConfirmed] = useState(false);
   const changed = useRef(onEntitlementChanged);
   changed.current = onEntitlementChanged;
   const isCurrent = useCallback(() => scope.alive && currentScope.current === scope, [scope]);
@@ -137,10 +139,13 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
 
         return loadNativeSubscriptionStatus(owner, false);
       });
-      const next = await (purchaseRecovery ? boundedOnboardingStore(read) : read);
+      const next = await (purchaseRecovery ? boundedStoreWait(read) : read);
       if (!isCurrent() || statusRequestId.current !== requestId) return;
       rememberSubscriptionStatus(scope.owner, next, subscriptionGeneration);
       setStatus(next);
+      if (next.isPro) markPurchaseRecovery(false);
+      setActionFailure(previous => next.isPro || previous?.code === 'already_subscribed'
+        || previous?.code === 'payment_pending' ? null : previous);
       setStatusConfirmed(true);
       scope.loadFailed = false;
       return next;
@@ -154,7 +159,7 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
     } finally {
       if (isCurrent() && statusRequestId.current === requestId) setStatusLoading(false);
     }
-  }, [scope, isCurrent, purchaseRecovery]);
+  }, [scope, isCurrent, purchaseRecovery, markPurchaseRecovery]);
 
   const refreshMembership = useCallback(async () => {
     if (!scope.owner || !isCurrent()) return false;
@@ -165,7 +170,7 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
     setMembershipLoading(true); setMembershipError(null);
     try {
       if (offline.current) throw new Error('offline');
-      const next = await loadNativeMembership(scope.owner);
+      const next = await boundedStoreWait(loadNativeMembership(scope.owner));
       if (!valid()) return false;
       setMemberships(next);
 
@@ -320,7 +325,11 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
       if (!isCurrent() || lifecycle !== scope.lifecycle) throw new Error('Account changed');
       transaction.summary = summary;
       publishSummary(summary);
-      if (summary.isPro) markPurchaseRecovery(false);
+      if (summary.isPro) {
+        markPurchaseRecovery(false);
+        setNotice(null);
+        setError(null);
+      }
 
       if (summary.isPro && summary.primaryProvider === 'apple') {
         void refreshMembership();
@@ -333,7 +342,7 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
         try {
 
           const finish = iap.finishTransaction({ purchase, isConsumable: false });
-          await (purchaseRecovery ? boundedOnboardingStore(finish) : finish);
+          await (purchaseRecovery ? boundedStoreWait(finish) : finish);
           transaction.finished = true;
 
         } catch {
@@ -349,11 +358,13 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
       throw error;
     }
     finally { transaction.work = undefined; }
-  }, [scope, isCurrent, publishSummary, refreshMembership, purchaseRecovery, markPurchaseRecovery]);
+  }, [scope, isCurrent, publishSummary, refreshMembership, purchaseRecovery, markPurchaseRecovery, setError]);
 
   const processPurchase = useCallback(async (purchase: Purchase): Promise<void> => {
     if (!isCurrent() || !scope.owner || !nativeProductIds().includes(purchase.productId)) return;
     const key = `${purchase.productId}:${purchase.id}`;
+    // Only suppress replays for this owner. Explicit restore always re-verifies.
+    if (!scope.operation && scope.linkedReceipts.has(key)) return;
     if (scope.transactions.get(key)?.work || scope.transactions.get(key)?.finished) return;
     if (scope.operation?.kind === 'restore' || scope.operation?.processing) {
       scope.queued.set(purchase.id, purchase);
@@ -381,7 +392,7 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
     try {
       const verification = settleTransaction(purchase);
       // Release only the UI wait. The transaction stays shared and can still publish verified access.
-      const result = await (purchaseRecovery ? boundedOnboardingStore(verification, 45000) : verification);
+      const result = await (purchaseRecovery ? boundedStoreWait(verification, 45000) : verification);
       if (!isCurrent() || scope.operation !== operation) return;
       const provider = Platform.OS === 'ios' ? 'apple' : 'google';
       const confirmed = result.summary.isPro && result.summary.activeProviders.includes(provider);
@@ -389,7 +400,11 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
         : 'Your purchase was checked, but no active store subscription was confirmed.');
       if (result.finishFailed) setError('Your purchase was verified, but store completion failed. Please retry using Restore purchases.');
     } catch (purchaseError) {
-      if (isCurrent() && scope.operation === operation) setError(nativeSubscriptionUserMessage(purchaseError, "We couldn't verify your purchase. Please try again."));
+      if (isCurrent() && scope.operation === operation) {
+        const code = purchaseError instanceof NativeSubscriptionError ? purchaseError.code : undefined;
+        if (code === 'already_linked') scope.linkedReceipts.add(key);
+        setError(nativeSubscriptionUserMessage(purchaseError, "We couldn't verify your purchase. Please try again."), code);
+      }
     } finally {
       if (isCurrent() && scope.operation === operation) {
 
@@ -402,12 +417,28 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
         }
       }
     }
-  }, [scope, isCurrent, settleTransaction, markPurchaseRecovery]);
+  }, [scope, isCurrent, settleTransaction, markPurchaseRecovery, purchaseRecovery]);
 
-  const retry = useCallback(async () => {
+  const [billingResult, setBillingResult] = useState<object | null>(null);
+  const retry = useCallback(async (mode?: 'membership') => {
     if (!isCurrent() || scope.operation || scope.management) return;
+    if (mode === 'membership') {
+      setNotice(null);
+
+      const next = await refreshStatus().catch(() => undefined);
+
+      if (!next || !isCurrent() || scope.operation || scope.management) return;
+
+      if (next.isPro) return;
+
+      if (!next.canPurchase) {
+        setBillingResult(next);
+        return;
+      }
+    }
+
     await refreshCatalog();
-  }, [scope, isCurrent, refreshCatalog]);
+  }, [scope, isCurrent, refreshCatalog, refreshStatus]);
 
   useEffect(() => {
     scope.alive = true;
@@ -432,6 +463,8 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
     setPurchasing(false);
     setPurchaseCheckRequired(Boolean(purchaseRecovery?.current));
     setRestoring(false);
+    setRestoreConfirmed(false);
+    setManaging(false);
     setStoreAvailable(false);
     setLoading(true);
     const iap = getNativeIapModule();
@@ -516,7 +549,7 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
     try {
 
       const prepare = prepareNativePurchase(plan, scope.owner);
-      const preparation = await (purchaseRecovery ? boundedOnboardingStore(prepare) : prepare);
+      const preparation = await (purchaseRecovery ? boundedStoreWait(prepare) : prepare);
 
       if (!isCurrent() || scope.operation !== operation) return;
       if (preparation.productId !== product.productId) throw new Error('This subscription is not available right now.');
@@ -528,7 +561,7 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
           type: 'subs',
           request: { apple: { sku: product.productId, appAccountToken: preparation.appAccountToken } },
         });
-        returned = await (purchaseRecovery ? boundedOnboardingStore(request, 45000) : request);
+        returned = await (purchaseRecovery ? boundedStoreWait(request, 45000) : request);
 
       } else {
         if (product.basePlanId !== preparation.basePlanId || !product.offerToken
@@ -544,7 +577,7 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
             obfuscatedAccountId: preparation.obfuscatedAccountId,
           } },
         });
-        returned = await (purchaseRecovery ? boundedOnboardingStore(request, 45000) : request);
+        returned = await (purchaseRecovery ? boundedStoreWait(request, 45000) : request);
       }
       // A returned receipt is useful even when the native listener is delayed.
       // If it is absent, inspect the store once, then the canonical server status.
@@ -558,7 +591,7 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
         };
         let candidate = (Array.isArray(returned) ? returned : [returned]).find(matches);
         if (!candidate) {
-          const available = await boundedOnboardingStore(iap.getAvailablePurchases({
+          const available = await boundedStoreWait(iap.getAvailablePurchases({
             onlyIncludeActiveItemsIOS: true, includeSuspendedAndroid: false,
           }));
           if (!valid()) return;
@@ -587,7 +620,8 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
       const message = purchaseErrorMessage(purchaseError);
       if (!message) markPurchaseRecovery(false);
       else if (purchaseRecovery?.current) scope.purchaseAwaitingOutcome = true;
-      setError(purchaseRecovery?.current ? 'We could not confirm your purchase. Check your purchase before subscribing again.' : message ? nativeSubscriptionUserMessage(purchaseError, message) : null);
+      setError(purchaseRecovery?.current ? 'We could not confirm your purchase. Check your purchase before subscribing again.' : message ? nativeSubscriptionUserMessage(purchaseError, message) : null,
+        purchaseError instanceof NativeSubscriptionError ? purchaseError.code : undefined);
       setNotice(message ? null : 'Purchase cancelled.');
     } finally {
       // requestPurchase may return before the purchase listener receives
@@ -595,8 +629,8 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
     }
   }, [scope, isCurrent, products, storeAvailable, status, statusLoading, statusError, purchaseRecovery, markPurchaseRecovery, processPurchase, refreshStatus]);
 
-  const restore = useCallback(async () => {
-    if (!isCurrent() || scope.operation || scope.management || !scope.owner) return;
+  const restore = useCallback(async (showConfirmation = true) => {
+    if (!isCurrent() || restoreConfirmed || scope.operation || scope.management || !scope.owner) return;
     const iap = getNativeIapModule();
     if (!iap) {
       setError('Purchases can only be restored from the Dad Health app installed through the store.');
@@ -607,10 +641,18 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
     scope.operation = operation;
     scope.purchaseAwaitingOutcome = false;
     const valid = () => isCurrent() && scope.operation === operation;
+    let ownershipConflict = false;
+    const reportConflict = () => {
+      markPurchaseRecovery(true);
+      setError(nativeSubscriptionUserMessage(
+        new NativeSubscriptionError('Subscription already linked', 'already_linked'),
+        'Please log in to the original Dad Health account.'
+      ), 'already_linked');
+    };
     setRestoring(true);
     setError(null);
     setNotice(null);
-        try {
+    try {
       if (offline.current) {
         throw new Error('offline');
       }
@@ -620,34 +662,34 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
         throw failure;
       });
 
-      await (purchaseRecovery ? boundedOnboardingStore(scope.connection) : scope.connection);
+      await (purchaseRecovery ? boundedStoreWait(scope.connection) : scope.connection);
       if (!valid()) return;
 
       const readAvailable = iap.getAvailablePurchases({
         onlyIncludeActiveItemsIOS: true,
         includeSuspendedAndroid: false,
       });
-      const available = await (purchaseRecovery ? boundedOnboardingStore(readAvailable) : readAvailable);
+      const available = await (purchaseRecovery ? boundedStoreWait(readAvailable) : readAvailable);
       if (!valid()) return;
       const configured = new Set(nativeProductIds());
       const purchases = available.filter((item) => configured.has(item.productId));
       const pendingApproval = Platform.OS === 'android' && purchases.some(item => item.purchaseState === 'pending');
       let verified = 0;
       let failed = 0;
-      let ownershipConflict = false;
       let finishFailed = false;
       for (const restored of purchases) {
         if (!valid()) return;
         if (Platform.OS === 'android' && restored.purchaseState !== 'purchased') continue;
         try {
           const verification = settleTransaction(restored);
-          const result = await (purchaseRecovery ? boundedOnboardingStore(verification, 45000) : verification);
+          const result = await (purchaseRecovery ? boundedStoreWait(verification, 45000) : verification);
           verified += 1;
           finishFailed ||= result.finishFailed;
         } catch (failure) {
           failed += 1;
           if (failure instanceof NativeSubscriptionError && failure.code === 'already_linked') {
             ownershipConflict = true;
+            scope.linkedReceipts.add(restored.productId + ':' + restored.id);
           }
         }
         scope.queued.delete(restored.id);
@@ -657,15 +699,15 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
       if (!valid() || !latest) return;
       const provider = Platform.OS === 'ios' ? 'apple' : 'google';
       const restoredAccess = verified > 0 && latest.isPro && latest.activeProviders.includes(provider);
-      if (latest.isPro || (!purchases.length && latest.canPurchase && !scope.queued.size)) markPurchaseRecovery(false);
+      // A native restore may be empty while an earlier verification is still running.
+      const verifying = [...scope.transactions.values()].some(transaction => transaction.work);
+      if (latest.isPro || (!purchases.length && latest.canPurchase && !scope.queued.size && !verifying)) {
+        markPurchaseRecovery(false);
+      }
 
       setNotice(null);
       if (ownershipConflict && !restoredAccess) {
-        markPurchaseRecovery(true);
-        setError(nativeSubscriptionUserMessage(
-          new NativeSubscriptionError('Subscription already linked', 'already_linked'),
-          'Please log in to the original Dad Health account.'
-        ));
+        reportConflict();
       } else if (failed) {
         setError(restoredAccess
           ? 'Your membership is confirmed, but restore is incomplete. Retry Restore purchases for the remaining items.'
@@ -680,14 +722,21 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
         setNotice('Your purchase is pending approval from the store.');
       } else {
         setError(null);
-        setNotice(restoredAccess ? 'Your membership has been restored.'
-          : 'No active Dad Health subscription was found for this store account.');
+        if (restoredAccess) {
+          if (showConfirmation && !verifying && !purchases.some(item => item.purchaseState === 'pending')) {
+            setRestoreConfirmed(true);
+          }
+        } else {
+          setNotice(verifying && !latest.isPro ? 'Your purchase is still being verified.'
+            : 'No active Dad Health subscription was found for this store account.');
+        }
       }
       changed.current?.();
     } catch {
       if (valid()) {
         setNotice(null);
-        setError('We could not complete restore. Any confirmed access is unchanged. Please try again.');
+        if (ownershipConflict) reportConflict();
+        else setError('We could not complete restore. Any confirmed access is unchanged. Please try again.');
 
       }
     } finally {
@@ -699,7 +748,7 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
         for (const purchase of queued) await processPurchase(purchase);
       }
     }
-  }, [scope, isCurrent, settleTransaction, refreshStatus, processPurchase, purchaseRecovery, markPurchaseRecovery]);
+  }, [scope, isCurrent, settleTransaction, refreshStatus, processPurchase, purchaseRecovery, markPurchaseRecovery, restoreConfirmed]);
 
   const manage = useCallback(async (subscriptionId?: string): Promise<boolean> => {
     if (!isCurrent() || !scope.owner || scope.management || scope.operation || offline.current) return false;
@@ -711,7 +760,7 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
     setError(null);
     try {
       if (subscriptionId) { scope.returnGeneration++; scope.handoff = { id: subscriptionId, leftApp: false }; setManagedId(subscriptionId); setReturnState('pending'); }
-      const handoff = await openSubscriptionManagement(scope.owner, valid, subscriptionId);
+      const handoff = await boundedStoreWait(openSubscriptionManagement(scope.owner, valid, subscriptionId), 45000);
       if (!valid() || !handoff) return false;
 
       if (handoff === 'native') {
@@ -721,7 +770,8 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
 
       return valid();
     } catch (manageError) {
-      if (valid()) { scope.handoff = null; setReturnState('unknown'); setError(nativeSubscriptionUserMessage(manageError, 'We could not open subscription management.')); }
+      if (valid()) { scope.handoff = null; setReturnState('unknown'); setError(nativeSubscriptionUserMessage(manageError, 'We could not open subscription management.'),
+        manageError instanceof NativeSubscriptionError ? manageError.code : undefined); }
       return false;
     } finally {
       if (scope.management === operation) {
@@ -733,6 +783,8 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
 
   const sameAccount = stateScope === scope;
   return {
+    billingPrompt: sameAccount && billingResult !== null && billingResult === status,
+    dismissBillingPrompt: () => setBillingResult(null),
     status: sameAccount ? status : null,
     products: sameAccount ? products : [],
     loading: !sameAccount || loading,
@@ -740,16 +792,26 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
     purchasing: sameAccount && purchasing,
     purchaseCheckRequired: sameAccount && purchaseCheckRequired,
     restoring: sameAccount && restoring,
+    restoreConfirmed: sameAccount && restoreConfirmed,
+    dismissRestore: () => {
+      if (!isCurrent() || !restoreConfirmed) return false;
+      setRestoreConfirmed(false);
+      return true;
+    },
     managing: sameAccount && managing,
     storeAvailable: sameAccount && storeAvailable,
     storeSupported: Boolean(getNativeIapModule()),
     error: sameAccount ? error ?? statusError ?? catalogError : null,
     actionError: sameAccount ? error : null,
+    actionErrorCode: sameAccount ? actionFailure?.code ?? null : null,
     statusError: sameAccount ? statusError : null,
     catalogError: sameAccount ? catalogError : null,
     statusLoading: !sameAccount || statusLoading,
     statusConfirmed: sameAccount && statusConfirmed,
     notice: sameAccount ? notice : null,
+    dismissNotice: () => {
+      if (isCurrent()) setNotice(current => current === notice ? null : current);
+    },
     memberships: sameAccount ? memberships : null, membershipLoading: sameAccount && membershipLoading,
     membershipError: sameAccount ? membershipError : null, returnState: sameAccount ? returnState : 'idle',
     managedId: sameAccount ? managedId : null, refreshMembership, retryMembership,
