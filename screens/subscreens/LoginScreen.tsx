@@ -1,3 +1,4 @@
+import MessageModal from '../../components/ui/MessageModal';
 import ButtonLoadingLine from '../../components/ui/ButtonLoadingLine';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -115,6 +116,7 @@ export default function LoginScreen() {
 
   const [loading, setLoading] = useState<null | LoadingKind>(null);
   const [error, setError] = useState<string | null>(null);
+  const [validation, setValidation] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
   const [bioLabel, setBioLabel] = useState('Biometrics');
@@ -146,9 +148,10 @@ export default function LoginScreen() {
 
   // Clear previous messages as soon as the user edits the form.
   useEffect(() => {
-  if (error) setError(null);
-  if (info) setInfo(null);
-}, [email, password, fullName]);
+    if (error) setError(null);
+    setValidation(null);
+    if (info) setInfo(null);
+  }, [email, password, fullName]);
 
   const validateEmail = (): boolean => {
     const address = email.trim();
@@ -174,12 +177,12 @@ export default function LoginScreen() {
     if (!validateEmail()) return false;
 
     if (password.length === 0) {
-      setError('Please enter your password.');
+      setValidation('Please enter your password.');
       return false;
     }
 
     if (registration && Array.from(password).length < 15) {
-      setError('Use at least 15 characters for your password.');
+      setValidation('Use at least 15 characters for your password.');
       return false;
     }
 
@@ -190,6 +193,7 @@ export default function LoginScreen() {
     if (authRequestActive.current) return false;
     authRequestActive.current = true;
     setError(null);
+    setValidation(null);
     setInfo(null);
     setShowPassword(false);
     setLoading(kind);
@@ -347,7 +351,7 @@ export default function LoginScreen() {
 
   const handleCreateAccount = async () => {
   if (!fullName.trim()) {
-    setError('Enter your name.');
+    setValidation('Enter your name.');
     return;
   }
   if (!validate(true)) return;
@@ -382,6 +386,7 @@ export default function LoginScreen() {
     setShowPassword(false);
     Keyboard.dismiss();
     setError(null);
+    setValidation(null);
     setInfo(null);
     setPassword('');
     setEmailError(null);
@@ -409,7 +414,7 @@ export default function LoginScreen() {
           contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 24 }}
         >
           {/* Close (X) — dismisses the modal, returning to where it was opened. */}
-          <View className="flex-row justify-end mb-lg">
+          {navigation.canGoBack() ? <View className="flex-row justify-end mb-lg">
             <Pressable
               onPress={() => {
                 if (!authRequestActive.current && navigation.canGoBack()) {
@@ -424,7 +429,7 @@ export default function LoginScreen() {
             >
               <Feather name="x" size={20} color={colors.text} />
             </Pressable>
-          </View>
+          </View> : null}
 
           {/* Header */}
           <View style={{ marginBottom: 28, gap: 10 }}>
@@ -615,18 +620,13 @@ export default function LoginScreen() {
           </View>
           )}
 
-          {/* Error / info */}
-          {error && (
+          {validation && (
             <Text accessibilityLiveRegion="polite" accessibilityRole="alert" className="font-body text-[#F87171]" style={{ fontSize: 14, lineHeight: 22, marginTop: 12 }}>
-              {error}
+              {validation}
             </Text>
           )}
-
-          {!error && info && (
-            <Text accessibilityLiveRegion="polite" className="font-body text-lime" style={{ fontSize: 14, lineHeight: 22, marginTop: 12 }}>
-              {info}
-            </Text>
-          )}
+          <MessageModal title={error ? 'Account access' : 'Check your email'} message={error || info}
+            onDismissed={() => { setError(null); setInfo(null); }} />
 
           {/* Sign In */}
           <Pressable

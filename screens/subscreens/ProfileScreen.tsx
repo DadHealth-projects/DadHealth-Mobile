@@ -10,7 +10,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 
 import IconButton from '../../components/ui/IconButton';
 import ListRow from '../../components/ui/ListRow';
-import Notice from '../../components/ui/Notice';
+import MessageModal from '../../components/ui/MessageModal';
 import SectionLabel from '../../components/ui/SectionLabel';
 import StackHeader from '../../components/ui/StackHeader';
 import StackScreen from '../../components/ui/StackScreen';
@@ -250,7 +250,7 @@ export default function ProfileScreen() {
               {avatarUrl ? <Pressable onPress={removePhoto} disabled={photoBusy} accessibilityRole="button" accessibilityLabel="Remove profile photo" accessibilityState={{ disabled: photoBusy, busy: photoAction === 'remove' }} style={{ opacity: photoBusy ? 0.55 : 1 }} className="min-h-[44px] justify-center rounded-full bg-danger-tint px-md active:opacity-75"><Text className="font-heading-bold text-danger text-[13px] tracking-[1.5px] uppercase">{photoAction === 'remove' ? 'Removing…' : 'Remove'}</Text>{photoAction === 'remove' ? <ButtonLoadingLine color={colors.danger} /> : null}</Pressable> : null}
             </View>
           </Surface>
-          {!isOffline && message ? <View accessibilityRole="alert"><Notice message={message} /></View> : null}
+          {!isOffline && message ? <MessageModal title="Profile photo" message={message} onDismissed={() => setMessage(null)} /> : null}
 
           <Surface className="pb-xs">
             <SectionLabel>Membership</SectionLabel>
