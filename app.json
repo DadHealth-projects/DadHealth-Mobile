@@ -71,6 +71,7 @@
           "background": false
         }
       ],
+      "./plugins/withGoogleMaven",
       "./plugins/withHealthConnectPrivacy",
       "react-native-health-connect",
       "react-native-iap",
