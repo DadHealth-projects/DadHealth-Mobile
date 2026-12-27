@@ -1,20 +1,22 @@
+import MessageModal from '../../components/ui/MessageModal';
 import { FormScrollView as ScrollView, FormKeyboardAvoidingView as KeyboardAvoidingView } from '../../components/FormKeyboard';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Linking, Platform, Pressable, Switch, Text, TextInput, View } from 'react-native';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import * as Crypto from 'expo-crypto';
-import { useNavigation, useRoute, type NavigationProp, type RouteProp } from '@react-navigation/native';
+import { useIsFocused, useNavigation, useRoute, type NavigationProp, type RouteProp } from '@react-navigation/native';
 
 import AppTopBar from '../../components/AppTopBar';
-import InlineFormError from '../../components/InlineFormError';
+import InlineFormError, { type FormMessage } from '../../components/InlineFormError';
 import PillButton from '../../components/ui/PillButton';
 import MultilineTextInput from '../../components/MultilineTextInput';
 import { useAuth } from '../../contexts/AuthContext';
 import { refreshDashboardForUser } from '../../hooks/useDashboard';
 import {
   createManualActivity,
+  validateManualActivity,
   MANUAL_ACTIVITY_CATEGORIES,
   MANUAL_ACTIVITY_OPTIONS,
   notifyManualActivityChanged,
@@ -31,9 +33,13 @@ type Category = string;
 type ActivityOption = { value: string; label: string };
 
 export default function ManualActivityLogScreen() {
+  const { user } = useAuth();
+  return <ManualActivityForm key={user?.id ?? 'guest'} user={user} />;
+}
+
+function ManualActivityForm({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const route = useRoute<RouteProp<AppStackParamList, 'ManualActivityLog'>>();
-  const { user } = useAuth();
   const pillar = route.params.pillar;
   const initialCategory = pillar === 'body' ? null : MANUAL_ACTIVITY_CATEGORIES[pillar][0].value;
   const [category, setCategory] = useState<Category | null>(initialCategory);
@@ -46,8 +52,16 @@ export default function ManualActivityLogScreen() {
   const [notes, setNotes] = useState('');
   const [activityDate, setActivityDate] = useState(getUtcDateKey());
   const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const saveLock = useRef(false);
+  const isFocused = useIsFocused();
+  const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FormMessage>(null);
   const requestId = useRef(Crypto.randomUUID()).current;
   const today = getUtcDateKey();
   const earliestDate = shiftDateKey(today, -7);
@@ -68,37 +82,37 @@ export default function ManualActivityLogScreen() {
   };
 
   const submit = async () => {
-    if (!user?.id || saving) return;
+    if (!user?.id || saveLock.current || confirmed) return;
+    const draft = {
+      pillar, category, activityType, otherText, durationMinutes, intensity,
+      contactDay: pillar === 'bond' ? contactDay : null, notes, activityDate,
+    };
+    const validation = validateManualActivity(draft);
+    if (validation) { setError({ inline: validation }); return; }
+    saveLock.current = true;
     setSaving(true);
     setError(null);
     try {
-      await createManualActivity(user.id, requestId, {
-        pillar,
-        category,
-        activityType,
-        otherText,
-        durationMinutes,
-        intensity,
-        contactDay: pillar === 'bond' ? contactDay : null,
-        notes,
-        activityDate,
-      });
+      await createManualActivity(user.id, requestId, draft);
+      if (!mounted.current) return;
+      setConfirmed(true);
       notifyManualActivityChanged();
-      await refreshDashboardForUser(user.id);
-      navigation.goBack();
+      void refreshDashboardForUser(user.id).catch(() => undefined);
     } catch (saveError) {
+      if (!mounted.current) return;
       const message = saveError instanceof Error ? saveError.message : '';
       if (message.includes('activity_date_exceeds_backdate_limit')) {
-        setError('Activities can be backdated up to 7 days. Choose a more recent date.');
+        setError({ inline: 'Activities can be backdated up to 7 days. Choose a more recent date.' });
       } else if (message.includes('activity_date_cannot_be_future')) {
-        setError('Choose today or an earlier date.');
+        setError({ inline: 'Choose today or an earlier date.' });
       } else if (message.includes('fetch') || message.includes('network') || message.includes('offline')) {
-        setError('Connect to the internet to save this activity, then try again.');
+        setError({ inline: 'Connect to the internet to save this activity, then try again.' });
       } else {
         setError('We could not save this activity. Please try again.');
       }
     } finally {
-      setSaving(false);
+      saveLock.current = false;
+      if (mounted.current) setSaving(false);
     }
   };
 
@@ -194,12 +208,16 @@ export default function ManualActivityLogScreen() {
                 </Pressable>
               ) : null}
 
-              <InlineFormError message={error} />
-              <PillButton label="Save activity" loadingLabel="Saving…" loading={saving} onPress={() => void submit()} disabled={saving} />
+              <InlineFormError modalTitle="Activity" message={error} />
+              <PillButton label="Save activity" loadingLabel="Saving…" loading={saving} onPress={() => void submit()} disabled={saving || confirmed} />
             </>
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+      {isFocused && confirmed ? (
+        <MessageModal success title="Activity logged" message="Your activity has been saved to your history."
+          dismissLabel="Done" onDismissed={() => { setConfirmed(false); navigation.goBack(); }} />
+      ) : null}
     </SafeAreaView>
   );
 }

@@ -138,7 +138,7 @@ export default function DailyHealthDataScreen() {
         />
       }
     >
-      {user ? <InlineFormError message={healthBreakdown.syncError} /> : null}
+      {user ? <InlineFormError modalTitle="Health sync" message={healthBreakdown.syncError} /> : null}
 
       {user && latest ? METRICS.map(metric => (
         <React.Fragment key={metric.key}>
