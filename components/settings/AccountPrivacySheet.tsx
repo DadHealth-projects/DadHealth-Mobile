@@ -37,11 +37,6 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
     setNotice(null); setIdentityError(null); setPassword(''); setConfirming(false);
     setVerificationFlow(null); identityLock.current = false; submissionLock.current = false;
   }, [flow]);
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(current => current === notice ? null : current), 5000);
-    return () => clearTimeout(timer);
-  }, [notice]);
   function revealPassword() {
     const node = findNodeHandle(passwordInput.current);
     if (node && passwordFocused.current) scroll.current?.scrollResponderScrollNativeHandleToKeyboard(node, 24, true);
@@ -203,24 +198,14 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
             onSubmitEditing={() => Keyboard.dismiss()}
             className="min-h-[52px] rounded-[16px] border border-track bg-surface-raised px-md font-body text-white text-[16px]" /> : null}
 
-{request.status || visibleRequestError || visibleIdentityError ? (
-  <View className="gap-sm">
-    {request.status ? (
-      <Text accessibilityLiveRegion="polite" className="font-body text-white text-[15px] leading-[22px]">
-        {privacyStatusMessage(request.status)}
-      </Text>
-    ) : null}
-
-
-    <InlineFormError message={visibleRequestError} />
-
-    {visibleIdentityError ? (
-      <Text accessibilityLiveRegion="polite" className={body}>
-        {visibleIdentityError}
-      </Text>
-    ) : null}
-  </View>
-) : null}
+          {request.status ? (
+            <Text accessibilityLiveRegion="polite" className="font-body text-white text-[15px] leading-[22px]">
+              {privacyStatusMessage(request.status)}
+            </Text>
+          ) : null}
+          <InlineFormError modalTitle="Account privacy" message={visibleRequestError} />
+          <InlineFormError modalTitle="Confirm identity" message={visibleIdentityError}
+            onDismissed={() => setNotice(current => current === notice ? null : current)} />
           {!request.status || request.status.state === 'reconfirmation_required' ? (
             request.confirmation ? (deleting
               ? <DestructiveButton label="Delete my account" loading={request.busy} disabled={request.busy} onPress={() => void request.submit()} />
@@ -231,7 +216,8 @@ export default function AccountPrivacySheet({ owner, kind, onClose }: { owner?: 
   onPress={() => void confirmIdentity()}
 />
           ) : null}
-          {!deleting && notice?.flow === flow && notice.action === 'submit' ? <InlineFormError message={notice.message} /> : null}
+          {!deleting && notice?.flow === flow && notice.action === 'submit' ? <InlineFormError modalTitle="Data export" message={notice.message}
+            onDismissed={() => setNotice(current => current === notice ? null : current)} /> : null}
           {!deleting && (
             <View style={{ borderCurve: 'continuous' }} className="overflow-hidden rounded-[20px] bg-surface-raised">
               {!request.confirmation && (
@@ -327,11 +313,6 @@ function ExportEmailVerification({ owner, onBack }: { owner: string; onBack(): v
     const foreground = AppState.addEventListener('change', state => { if (state === 'active') void check(); });
     return () => { alive.current = false; sequence.current++; controller.current?.abort(); foreground.remove(); };
   }, [owner]);
-  useEffect(() => {
-    if (!error) return;
-    const timer = setTimeout(() => setError(current => current === error ? null : current), 5000);
-    return () => clearTimeout(timer);
-  }, [error]);
   async function send() {
     if (sendingLock.current || checking || !account || account.verified || acceptedEmail) return;
     sendingLock.current = true; setSending(true); setError(null);
@@ -373,7 +354,8 @@ function ExportEmailVerification({ owner, onBack }: { owner: string; onBack(): v
           {checkFailed ? <Text className={body}>We couldn’t check your email verification. Return to export and confirm your identity.</Text> : null}
           {acceptedEmail ? <View accessibilityLiveRegion="polite"><Text className={body}>Check your inbox</Text><Text className={body}>{acceptedEmail}</Text></View>
             : <PillButton label="Send verification email" disabled={checking || !account || sending} onPress={() => void send()} />}
-          <InlineFormError message={error?.message ?? null} />
+          <InlineFormError modalTitle="Email verification" message={error?.message ?? null}
+            onDismissed={() => setError(current => current === error ? null : current)} />
         </>}
         <Pressable accessibilityRole="button" onPress={onBack} className="min-h-[48px] items-center justify-center active:opacity-70"><Text className="font-heading-bold text-white text-[15px] tracking-[2px] uppercase">Back to export</Text></Pressable>
       </NativeScrollView>
@@ -507,7 +489,7 @@ export function AccountPrivacyRecovery() {
             Contact privacy support if your request needs attention.
           </Text>
         ) : null}
-        <InlineFormError message={dismissError} />
+        <InlineFormError modalTitle="Account deletion" message={dismissError} />
         <PillButton variant="secondary" label="Close" loading={closing} onPress={() => void closeRecovery()} />
       </SafeAreaView>
     </View>

@@ -6,7 +6,7 @@ import { useNavigation, type NavigationProp } from '@react-navigation/native';
 import AnalyticsConsentControl from '../../components/AnalyticsConsentControl';
 import BillingAnalyticsConsentControl from '../../components/BillingAnalyticsConsentControl';
 import ListRow from '../../components/ui/ListRow';
-import Notice from '../../components/ui/Notice';
+import MessageModal from '../../components/ui/MessageModal';
 import SectionLabel from '../../components/ui/SectionLabel';
 import StackHeader from '../../components/ui/StackHeader';
 import StackScreen from '../../components/ui/StackScreen';
@@ -157,7 +157,7 @@ export default function PrivacySecurityScreen() {
           </View>
         ) : null}
       </Surface>
-      {message ? <View accessibilityRole="alert"><Notice message={message} /></View> : null}
+      {message ? <MessageModal title="Privacy and security" message={message} onDismissed={() => setMessage(null)} /> : null}
     </StackScreen>
   );
 }
