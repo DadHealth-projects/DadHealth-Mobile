@@ -27,7 +27,7 @@ function searchHarness() {
  return {...h,get state(){return h;},refs,context,run:context.exports.run};
 }
 test('failed retry preserves results; duplicate tap is ignored; successful retry replaces results and empty is not error',async()=>{const h=searchHarness();const first=h.run();await h.run();assert.equal(h.state.calls,1);h.state.reject(Error('fixture'));await first;assert.deepEqual(h.state.results,['previous']);const retry=h.run();h.state.resolve({results:[]});await retry;assert.equal(h.state.results.length,0);assert.equal(h.state.error,null);assert.equal(h.state.empty,true);assert.equal(h.state.paywalls,0);});
-test('missing age never sends; account switch discards late results',async()=>{const h=searchHarness();h.context.childAge=null;await h.run();assert.equal(h.state.calls,0);assert.match(h.state.error,/Choose a child age/);h.context.childAge='primary';const p=h.run();h.refs.ageOwner.current='b';h.state.resolve({results:[{name:'private'}]});await p;assert.deepEqual(h.state.results,['previous']);});
+test('missing age never sends; account switch discards late results',async()=>{const h=searchHarness();h.context.childAge=null;await h.run();assert.equal(h.state.calls,0);assert.match(h.state.error.inline,/Choose a child age/);h.context.childAge='primary';const p=h.run();h.refs.ageOwner.current='b';h.state.resolve({results:[{name:'private'}]});await p;assert.deepEqual(h.state.results,['previous']);});
 
 test('native request-ID setup failure is diagnosed before fetch without logging native errors',async()=>{const h=setup({setupFailure:true});await assert.rejects(h.run({}),e=>e.code==='client_setup_failed');assert.equal(h.requests.length,0);assert.equal(h.logs.length,1);assert.deepEqual(Object.keys(h.logs[0]).sort(),['code','requestId','stage','status']);assert.equal(h.logs.at(-1).stage,'setup');assert.equal(h.logs.at(-1).code,'client_setup_failed');assert.ok(!JSON.stringify(h.logs).includes('PRIVATE'));});
 
@@ -73,7 +73,7 @@ test('failed postcode replacement cannot send previous coordinates or erase past
     setCoords:v=>c.coords=v,setPostcode:v=>c.postcode=v,withLocationDeadline:p=>p,
     fetch:async()=>({ok:false,status:404,json:async()=>({})})});
   await callback('usePostcode',c)();
-  assert.match(h.state.error,/postcode/);
+  assert.match(h.state.error.inline,/postcode/);
   const pending=h.run();
   assert.equal(h.state.calls,0);
   await pending;

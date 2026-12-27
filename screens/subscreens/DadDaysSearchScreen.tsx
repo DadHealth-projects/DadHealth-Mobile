@@ -10,7 +10,7 @@ import * as Location from 'expo-location';
 import { readOwnerSecret, writeOwnerSecret } from '../../lib/accountPrivacyCleanup';
 
 import AppTopBar from '../../components/AppTopBar';
-import InlineFormError from '../../components/InlineFormError';
+import InlineFormError, { type FormMessage } from '../../components/InlineFormError';
 import LimeButton from '../../components/LimeButton';
 import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
 import ScreenHero from '../../components/mockup/ScreenHero';
@@ -126,8 +126,8 @@ const isActivitySaved = (result: SearchResult) =>
   });
   // Two inline slots: location problems sit under the location fields, search
   // problems sit next to the search action.
-  const [locationError, setLocationError] = useState<string | null>(null);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const [locationError, setLocationError] = useState<FormMessage>(null);
+  const [searchError, setSearchError] = useState<FormMessage>(null);
   const [saveError, setSaveError] = useState<{ name: string; message: string } | null>(null);
   const [openFilter, setOpenFilter] = useState<'budget' | 'radius' | 'age' | null>(null);
   const accessRequestId = useRef(0);
@@ -261,7 +261,7 @@ const isActivitySaved = (result: SearchResult) =>
   const usePostcode = useCallback(async () => {
     if (searchLock.current || locationLock.current) return;
     if (isOffline) { showOfflineAction('dad_days_search'); return; }
-    if (!postcodeInput.trim()) { setLocationError('Enter a UK postcode.'); return; }
+    if (!postcodeInput.trim()) { setLocationError({ inline: 'Enter a UK postcode.' }); return; }
     const request = {};
     locationLock.current = request;
     setCoords(null); setPostcode('');
@@ -278,7 +278,7 @@ const isActivitySaved = (result: SearchResult) =>
     } catch (error) {
       if (locationLock.current !== request) return;
       setLocationError(error instanceof Error && error.message === 'invalid_postcode'
-        ? "We couldn't find that postcode. Check it and try again."
+        ? { inline: "We couldn't find that postcode. Check it and try again." }
         : 'We could not check that postcode. Try again.');
     } finally {
       if (locationLock.current === request) {
@@ -292,8 +292,8 @@ const isActivitySaved = (result: SearchResult) =>
     if (searchLock.current || locationLock.current) return;
     if (!user || !session?.access_token) { navigation.navigate('Login'); return; }
     if (isOffline) { showOfflineAction('dad_days_search'); return; }
-    if (!childAge) { setSearchError('Choose a child age for this search.'); return; }
-    if (!coords) { setLocationError('Use your location or enter a postcode and tap Use.'); return; }
+    if (!childAge) { setSearchError({ inline: 'Choose a child age for this search.' }); return; }
+    if (!coords) { setLocationError({ inline: 'Use your location or enter a postcode and tap Use.' }); return; }
     if (dadDaysAccess === false) {
       navigation.navigate('ProSubscription', { source: 'dad_days_unlimited' });
       return;
@@ -422,7 +422,7 @@ const isActivitySaved = (result: SearchResult) =>
               <Text className="font-heading-bold text-lime tracking-label uppercase" style={{ fontSize: 13, lineHeight: 19 }}>Location</Text>
               <Pressable onPress={() => void useLocation()} disabled={locating || searching} accessibilityRole="button" accessibilityState={{ busy: locating }} className="min-h-[48px] flex-row items-center justify-center gap-sm rounded-button bg-lime px-lg active:opacity-80 disabled:opacity-60"><Feather name="crosshair" size={17} color={colors.dark} /><Text className="font-heading-bold text-dark text-[14px] uppercase">{locating ? 'Getting location...' : 'Use my location'}</Text></Pressable>
               <View className="flex-row" style={{ gap: 10 }}><TextInput value={postcodeInput} editable={!locating && !searching} onChangeText={(value) => { if (searchLock.current || locationLock.current) return; setCoords(null); setPostcode(''); setPostcodeInput(value); setLocationError(null); }} autoCapitalize="characters" placeholder="e.g. SW1A 1AA" placeholderTextColor={colors.tertiaryText} returnKeyType="search" onSubmitEditing={() => { Keyboard.dismiss(); void usePostcode(); }} className="flex-1 rounded-[16px] border border-track bg-surface-raised text-white font-body" style={{ minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14 }} /><Pressable disabled={locating || searching} accessibilityRole="button" onPress={() => void usePostcode()} className="disabled:opacity-60 rounded-[16px] bg-surface-raised border border-track items-center justify-center" style={{ minHeight: 52, paddingHorizontal: 20 }}><Text className="font-heading-bold text-white text-[12px] uppercase">Use</Text></Pressable></View>
-              <InlineFormError message={isOffline ? null : locationError} />
+              <InlineFormError modalTitle="Dad Days" message={isOffline ? null : locationError} />
               <View className="flex-row items-center gap-sm"><Feather name={coords ? 'check-circle' : 'map-pin'} size={15} color={coords ? colors.lime : colors.tertiaryText} /><Text className="flex-1 font-body text-muted-text" style={{ fontSize: 14, lineHeight: 21 }}>{locationLabel}</Text></View>
             </View>
             <View className="rounded-[24px] bg-surface" style={{ padding: 16, gap: 14 }}>
@@ -448,7 +448,7 @@ const isActivitySaved = (result: SearchResult) =>
                 <Text className="font-body text-lime">Couldn’t load the saved age. Retry</Text>
               </Pressable>
             ) : null}
-            <InlineFormError message={isOffline ? null : searchError} />
+            <InlineFormError modalTitle="Dad Days" message={isOffline ? null : searchError} />
             {emptySearch ? <Text accessibilityLiveRegion="polite" className="font-body text-white text-[14px] leading-[20px]">No activities were found nearby. Increase the radius or change the budget.</Text> : null}
 
             <LimeButton label="Search for Dad Days" loadingLabel="Searching…" onPress={() => void search()} loading={searching} disabled={locating} />
@@ -664,7 +664,7 @@ function ResultRow({ result, saving, saved, savedView = false, removing = false,
         </Text>
       ) : null}
 
-      <InlineFormError message={error} />
+      <InlineFormError modalTitle="Dad Days" message={error} />
 
       <View className="flex-row" style={{ gap: 10 }}>
         {!savedView || result.websiteUrl ? (
@@ -746,7 +746,7 @@ function FeaturedResult({ result, saving, saved, savedView = false, removing = f
         </Text>
       ) : null}
 
-      <InlineFormError message={error} />
+      <InlineFormError modalTitle="Dad Days" message={error} />
 
       {!savedView || result.websiteUrl ? (
         <Pressable
