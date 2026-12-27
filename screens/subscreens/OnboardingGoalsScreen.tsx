@@ -1,3 +1,4 @@
+import MessageModal from '../../components/ui/MessageModal';
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -68,7 +69,7 @@ export default function OnboardingGoalsScreen({ navigation, progress, onContinue
         </View>
       <View className="gap-sm pt-sm">
 
-        {progress.error ? (
+        {progress.ready ? <MessageModal title="Account setup" message={progress.error} /> : progress.error ? (
           <Text className="font-body text-[#F87171] text-[14px] leading-[20px]">{progress.error}</Text>
         ) : null}
         {!progress.ready && progress.error ? (

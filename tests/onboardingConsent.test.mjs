@@ -83,7 +83,7 @@ test('family no-children save confirms empty ages before one check-in handoff, d
  react:h.react,'@expo/vector-icons':{Feather:'Feather'},'react-native':{View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView'},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
  '../../components/Card':{default:'Card'},'../../components/FadeInView':{default:'FadeInView'},'../../components/LimeButton':{default:'Button'},
  '../../contexts/AuthContext':{useAuth:()=>({user:{id:owner},refreshOnboarding:()=>{refreshes++;return new Promise(()=>{});},acceptSavedOnboarding:row=>{nav.push(['handoff',row.user_id]);return true;}})},'../../lib/onboarding':onboarding,
- '../../components/ui/StackHeader':{default:'Header'},'../../components/ui/PillButton':{default:'PillButton'},
+ '../../components/ui/MessageModal':{default:'MessageModal'},'../../components/ui/StackHeader':{default:'Header'},'../../components/ui/PillButton':{default:'PillButton'},
  '../../lib/supabase':{supabase:{from:()=>q}},'../../theme':{colors:{dark:'#000'}}}).default;
  const pendingSaveOwner={current:null};
  h.run=()=>C({navigation:{reset:v=>nav.push(['reset',v])},progress:{pendingSaveOwner,choices,ready:true,error:'',change(){}}});h.render();
@@ -98,7 +98,7 @@ test('family no-children save confirms empty ages before one check-in handoff, d
  const mismatch=nodes(h.value,'Button')[0].props.onPress();
  finish({data:{...calls.at(-1),user_id:'other'}});await mismatch;await h.flush();assert.equal(nav.length,0);
  const failed=nodes(h.value,'Button')[0].props.onPress();await h.flush();finish({error:{code:'42501'}});await failed;await h.flush();assert.equal(nav.length,0);
- assert.ok(nodes(h.value,'Text').some(n=>n.children.some(c=>typeof c==='string'&&c.includes('Permission denied while saving'))));
+ assert.match(nodes(h.value,'MessageModal')[0].props.message,/Permission denied while saving/);
  assert.equal(nodes(h.value,'Button')[0].props.loading,false);
  assert.equal(choices.custody,'no_children');
  assert.equal(calls.length,4);
@@ -128,7 +128,7 @@ for(const committed of [false,true]) test(committed ? 'retry reconciles a commit
    '../../components/Card':{default:'Card'},'../../components/FadeInView':{default:'FadeInView'},'../../components/LimeButton':{default:'Button'},
    '../../contexts/AuthContext':{useAuth:()=>({user:{id:'a'},acceptSavedOnboarding:row=>{accepted.push(row);return true;}})},
    '../../lib/onboarding':onboarding,'../../lib/supabase':{supabase},
- '../../components/ui/StackHeader':{default:'Header'},'../../components/ui/PillButton':{default:'PillButton'},
+ '../../components/ui/MessageModal':{default:'MessageModal'},'../../components/ui/StackHeader':{default:'Header'},'../../components/ui/PillButton':{default:'PillButton'},
    '../../theme':{colors:{dark:'#000',lime:'lime',text:'white'}},
  },{
    setTimeout:(fn,ms)=>{assert.equal(ms,15000);expire=fn;timerCleared=false;return 1;},
@@ -142,7 +142,7 @@ for(const committed of [false,true]) test(committed ? 'retry reconciles a commit
  expire();await pending;await h.flush();
  assert.equal(writes[0].signal.aborted,true);
  assert.equal(button().loading,false);
- assert.ok(nodes(h.value,'Text').some(n=>n.children.some(c=>typeof c==='string'&&c.includes('confirm your save'))));
+ assert.match(nodes(h.value,'MessageModal')[0].props.message,/confirm your save/);
  assert.equal(writes.length,1);
  const retry=button().onPress();
  writes[0].finish();await h.flush();
@@ -237,7 +237,7 @@ test('family controls expose radios and checkboxes, preserve multi-select ages a
  react:h.react,'@expo/vector-icons':{Feather:'Feather'},'react-native':{View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView'},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
  '../../components/Card':{default:'Card'},'../../components/FadeInView':{default:'FadeInView'},'../../components/LimeButton':{default:'Button'},
  '../../contexts/AuthContext':{useAuth:()=>({user:{id:'a'},acceptSavedOnboarding:()=>true})},'../../lib/onboarding':onboarding,
- '../../components/ui/StackHeader':{default:'Header'},'../../components/ui/PillButton':{default:'PillButton'},
+ '../../components/ui/MessageModal':{default:'MessageModal'},'../../components/ui/StackHeader':{default:'Header'},'../../components/ui/PillButton':{default:'PillButton'},
  '../../lib/supabase':{supabase:{from:()=>q}},'../../theme':{colors:{dark:'#000',lime:'lime',text:'white'}}}).default;
  const pendingSaveOwner={current:null};
  h.run=()=>C({navigation:{reset(){}},progress:{pendingSaveOwner,choices,ready:true,error:'',change:p=>{Object.assign(choices,p);h.dirty=true;}}});h.render();
@@ -306,7 +306,7 @@ test('Focus replaces selection and both back actions preserve the same family an
   'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
   '@react-navigation/native':{useNavigation:()=>navigation},
   '../../components/Card':{default:'Card'},'../../components/FadeInView':{default:'FadeInView'},
-  '../../components/ui/StackHeader':{default:'Header'},'../../components/ui/PillButton':{default:'PillButton'},'../../components/LimeButton':{default:'Button'},
+  '../../components/ui/MessageModal':{default:'MessageModal'},'../../components/ui/StackHeader':{default:'Header'},'../../components/ui/PillButton':{default:'PillButton'},'../../components/LimeButton':{default:'Button'},
   '../../contexts/AuthContext':{useAuth:()=>({user:{id:'a'}})},'../../lib/onboarding':onboarding,
   '../../lib/supabase':{supabase:{}},'../../theme':{colors:{dark:'#000',lime:'lime',text:'white'}}};
  const Focus=load('screens/subscreens/OnboardingGoalsScreen.tsx',mocks).default;
