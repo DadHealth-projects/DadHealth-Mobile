@@ -29,7 +29,7 @@ test('Score upgrade closes first and navigates once only after native dismissal'
   assert.match(source, /onUpgrade=\{requestScoreUpgrade\}/);
   assert.match(source, /onDismiss=\{finishScoreDismissal\}/);
   assert.match(read('components/dashboard/ScoreDetailSheet.tsx'), /<Modal[^>]+onDismiss=\{onDismiss\}/);
-  assert.match(read('screens/subscreens/ProSubscriptionScreen.tsx'), /onPress=\{\(\) => navigation.goBack\(\)\}/);
+  assert.match(read('screens/subscreens/ProSubscriptionScreen.tsx'), /onPress=\{\(\) => \{ if \(navigation\.canGoBack\(\)\) navigation\.goBack\(\); \}\}/);
 });
 
 function syncHarness(mode, queue = [{ id: 'work' }]) {
