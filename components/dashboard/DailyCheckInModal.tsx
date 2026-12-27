@@ -5,7 +5,7 @@ import { Feather } from '@expo/vector-icons';
 import { InputAccessoryView, Keyboard, Modal, Platform, Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import InlineFormError from '../InlineFormError';
+import InlineFormError, { type FormMessage } from '../InlineFormError';
 import { MOOD_OPTIONS } from '../mockup/MoodCheckInRow';
 import { colors } from '../../theme';
 
@@ -53,7 +53,7 @@ export default function DailyCheckInModal({ visible, reminderMessage, initialAns
   const [energyLevel, setEnergyLevel] = useState<number | null>(initialAnswers.energyLevel);
   const [connectionLevel, setConnectionLevel] = useState<number | null>(initialAnswers.connectionLevel);
   const [sleep, setSleep] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FormMessage>(null);
   const [completionMessage, setCompletionMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -76,11 +76,11 @@ export default function DailyCheckInModal({ visible, reminderMessage, initialAns
     setError(null);
     const sleepHours = sleep.trim() ? Number(sleep) : null;
     if (sleep.trim() && (sleepHours == null || !Number.isFinite(sleepHours) || sleepHours < 0 || sleepHours > 12)) {
-      setError('Enter sleep between 0 and 12 hours, or leave it blank.');
+      setError({ inline: 'Enter sleep between 0 and 12 hours, or leave it blank.' });
       return;
     }
     if (moodValue === null || energyLevel === null || connectionLevel === null) {
-      setError('Answer the Mind, Body and Bond questions before saving.');
+      setError({ inline: 'Answer the Mind, Body and Bond questions before saving.' });
       return;
     }
 
@@ -276,7 +276,7 @@ export default function DailyCheckInModal({ visible, reminderMessage, initialAns
                     ) : null}
                   </View>
                 </View>
-              <InlineFormError message={error} surface="dark" className="mx-[24px] mb-sm" />
+              <InlineFormError modalTitle="Check-in" message={error} surface="dark" className="mx-[24px] mb-sm" />
 
               {stage === 'mind' || stage === 'body' ? (
                 <View className="px-[24px] pb-sm pt-xs">

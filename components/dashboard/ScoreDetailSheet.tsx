@@ -1,3 +1,4 @@
+import MessageModal from '../ui/MessageModal';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
@@ -244,7 +245,7 @@ export default function ScoreDetailSheet({ visible, onClose, score, scoreModelVe
                 <Feather name="share-2" size={17} color={colors.lime} />
                 <Text className="font-heading-bold text-white text-[15px] tracking-[2px] uppercase">Share report</Text>
               </Pressable>
-              {shareMessage ? <Text accessibilityLiveRegion="polite" className="font-body text-subtle text-[14px] leading-[20px] text-center">{shareMessage}</Text> : null}
+              <MessageModal title="Share report" message={shareMessage} onDismissed={() => setShareMessage(null)} />
             </View>
           </ScrollView>
         </SafeAreaView>
