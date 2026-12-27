@@ -13,8 +13,7 @@ allprojects {
             }
             filter {
                 includeModule "com.google.firebase", "firebase-messaging"
-                includeModule "androidx.work", "work-runtime"
-                includeModule "androidx.browser", "browser"
+                includeGroupAndSubgroups "androidx"
             }
         }
     }
