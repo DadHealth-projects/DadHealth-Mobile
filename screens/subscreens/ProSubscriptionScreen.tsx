@@ -1,15 +1,20 @@
+import renderMembershipSupport from '../../components/subscriptions/MembershipSupportSection';
+import MessageModal from '../../components/ui/MessageModal';
+import { webUrl } from '../../lib/webUrl';
 import ButtonLoadingLine from '../../components/ui/ButtonLoadingLine';
 import { useNotificationPresentation } from '../../contexts/NotificationInboxContext';
 import React, { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
-import { AppState, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import subscriptionUiState from '../../lib/subscriptionUiState';
+import { Alert, AppState, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRoute, useNavigation, useIsFocused, type NavigationProp } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import CancellationFlow, { CancellationScheduled, isScheduledAppleMembership } from '../../components/subscriptions/CancellationFlow';
-import InlineFormError from '../../components/InlineFormError';
 import CrisisSupportSheet from '../../components/CrisisSupportSheet';
+import MembershipRestoredModal from '../../components/subscriptions/MembershipRestoredModal';
 import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
+import { useTherapists } from '../../hooks/useTherapists';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNetworkStatus } from '../../contexts/NetworkContext';
 import { refreshDashboardForUser } from '../../hooks/useDashboard';
@@ -34,7 +39,9 @@ export default function ProSubscriptionScreen({
   onMembershipVerified?: (owner: string, periodEnd: string | null) => void;
 } = {}) {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
+  const directory = useTherapists(user?.id, 'access');
+  const canDismiss = !membershipRecovery && navigation.canGoBack();
   const route = useRoute();
   const contextualBenefit = (route.params as { context?: string } | undefined)?.context?.trim();
   const presented = useAnalyticsPresentation(user?.id, 'paywall_viewed', { source: upgradeSource((route.params as {source?:string} | undefined)?.source) });
@@ -46,15 +53,16 @@ export default function ProSubscriptionScreen({
   const refreshEntitlement = useCallback(() => {
     if (user?.id) void refreshDashboardForUser(user.id);
   }, [user?.id]);
-  const subscriptions = useNativeSubscriptions(user?.id, refreshEntitlement);
+  const purchaseRecovery = useMemo(() => ({ current: false }), [user?.id]);
+  const subscriptions = useNativeSubscriptions(user?.id, refreshEntitlement, purchaseRecovery);
+  const selectedProduct = subscriptions.products.find((product) => product.plan === selectedPlan);
+  const ui = subscriptionUiState(subscriptions, Boolean(user), isOffline, selectedProduct);
+  const { checking, canManage, linked, blocked, recovery } = ui;
   const focused = useIsFocused();
-  const verified = membershipRecovery && focused && !supportOpen
-    && !isOffline && subscriptions.statusConfirmed
-    && subscriptions.status?.isPro === true
-    && !subscriptions.statusError && !subscriptions.actionError
-    && !subscriptions.statusLoading && !subscriptions.loading
-    && !subscriptions.purchasing && !subscriptions.restoring
-    && !subscriptions.managing;
+  const verified = membershipRecovery && focused && !supportOpen && !subscriptions.restoreConfirmed
+    && !subscriptions.billingPrompt && !subscriptions.notice
+    && ui.verifiedMember && !subscriptions.loading && !ui.busy
+    && (!subscriptions.actionError || subscriptions.actionErrorCode === 'already_linked');
 
   const periodEnd = subscriptions.status?.currentPeriodEnd ?? null;
 
@@ -64,11 +72,10 @@ export default function ProSubscriptionScreen({
     }
   }, [verified, user?.id, periodEnd, onMembershipVerified]);
 
-  const selectedProduct = subscriptions.products.find((product) => product.plan === selectedPlan);
   // Recalculated on every render from the current time; the effect below forces
   // a render when the shown dates expire or the app returns to the foreground.
   const [, refreshTrialTerms] = useReducer((tick: number) => tick + 1, 0);
-  const trialTerms = trialDisclosure(selectedProduct);
+  const trialTerms = ui.trialEligible ? trialDisclosure(selectedProduct) : null;
   const trialAvailable = subscriptions.storeAvailable && Boolean(trialTerms);
   const trialTermsValidUntil = trialTerms?.validUntil ?? null;
   useEffect(() => {
@@ -77,21 +84,30 @@ export default function ProSubscriptionScreen({
     const resume = AppState.addEventListener('change', (next) => { if (next === 'active') refreshTrialTerms(); });
     return () => { clearTimeout(timer); resume.remove(); };
   }, [trialTermsValidUntil]);
-  const optionReady = subscriptions.storeAvailable
-    && Boolean(selectedProduct?.displayPrice.trim())
-    && (trialAvailable || selectedProduct?.trialEligibility === 'ineligible');
+  const optionReady = trialAvailable || ui.paid;
   const providerLabel = providerName(subscriptions.status?.primaryProvider ?? null);
   const manualAccess = subscriptions.status?.primaryProvider === 'manual';
   const trialAccess = subscriptions.status?.status === 'trialing' && !manualAccess;
-  const canManage = subscriptions.status?.primaryProvider === 'apple'
-    || subscriptions.status?.primaryProvider === 'stripe' || subscriptions.status?.primaryProvider === 'google';
   const periodLabel = membershipPeriodLabel(subscriptions.status?.currentPeriodEnd);
   const planLabel = subscriptions.status?.plan === 'monthly' ? 'Monthly'
     : subscriptions.status?.plan === 'annual' ? 'Annual' : null;
   const multipleProviders = new Set(subscriptions.status?.activeProviders ?? []).size > 1;
-  const checking = subscriptions.statusLoading || subscriptions.catalogLoading;
   useNotificationPresentation(!checking && Boolean(subscriptions.status) && !subscriptions.statusError, !checking && Boolean(subscriptions.statusError), 'plan');
-  const displayError = subscriptions.actionError;
+  const feedbackAllowed = focused && !supportOpen && !subscriptions.billingPrompt && !subscriptions.restoreConfirmed;
+  const displayError = linked || !feedbackAllowed ? null : subscriptions.actionError;
+  // Wait for the initial owner-scoped status and catalogue together. A later
+  // background refresh must not hide an already populated plan screen.
+  const showInitialSkeleton = Boolean(user) && (
+    subscriptions.loading
+    || (checking && !subscriptions.status)
+    || (subscriptions.membershipLoading && subscriptions.status?.isPro === true
+      && subscriptions.status.primaryProvider === 'apple'
+      && !multipleProviders
+      && subscriptions.memberships === null
+      && !subscriptions.membershipError
+      && !subscriptions.statusError)
+  );
+  const showPlanOptions = !showInitialSkeleton && (ui.offer || !user);
 
   const showCatalogRecovery = Boolean(user)
     && subscriptions.storeSupported
@@ -120,14 +136,14 @@ export default function ProSubscriptionScreen({
     ? subscriptions.memberships[0] : undefined;
 
   // Keep verified cancellation content visible during background refresh.
-  if (user && subscriptions.status?.isPro === true
+  if (canDismiss && !subscriptions.restoreConfirmed && user && subscriptions.status?.isPro === true
     && isScheduledAppleMembership(scheduledMembership)) return (
     <CancellationScheduled subscription={scheduledMembership!} busy={subscriptions.managing}
-      error={subscriptions.actionError} offline={isOffline} onBack={() => navigation.goBack()}
+      error={subscriptions.actionError} offline={isOffline} onBack={() => { if (navigation.canGoBack()) navigation.goBack(); }}
       onManage={() => void subscriptions.manage(scheduledMembership!.id)} />
   );
 
-  if (user && cancellationOwner === user.id) return (
+  if (!subscriptions.restoreConfirmed && user && cancellationOwner === user.id) return (
     <CancellationFlow key={user.id} owner={user.id} subscriptions={subscriptions.memberships}
       loading={subscriptions.membershipLoading} loadError={subscriptions.membershipError}
       refresh={subscriptions.retryMembership} manage={subscriptions.manage}
@@ -137,8 +153,8 @@ export default function ProSubscriptionScreen({
   return (
     <SafeAreaView onLayout={presented} edges={['top', 'bottom']} className="flex-1 bg-dark">
       <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-[20px] pt-sm pb-lg gap-[16px]">
-        {!membershipRecovery ? <Pressable
-          onPress={() => navigation.goBack()}
+        {canDismiss ? <Pressable
+          onPress={() => { if (navigation.canGoBack()) navigation.goBack(); }}
           accessibilityRole="button"
           accessibilityLabel="Close membership"
           className="h-[44px] w-[44px] items-center justify-center self-start active:opacity-70"
@@ -148,16 +164,11 @@ export default function ProSubscriptionScreen({
           </View>
         </Pressable> : null}
 
-        {user && (
-          ((subscriptions.loading || checking) && !subscriptions.status)
-          || (subscriptions.status?.isPro === true
-            && subscriptions.status.primaryProvider === 'apple'
-            && !multipleProviders
-            && subscriptions.memberships === null
-            && !subscriptions.membershipError
-            && !subscriptions.statusError)
-        ) ? (
-          <SubscriptionSkeleton />
+        {showInitialSkeleton ? (
+          <SubscriptionSkeleton featureCount={new Set([
+            ...(contextualBenefit ? [contextualBenefit] : []),
+            ...THIS_WEEK_FEATURES,
+          ]).size} />
         ) : user && subscriptions.status?.isPro === true
           && subscriptions.status.primaryProvider === 'apple'
           && !multipleProviders
@@ -174,6 +185,17 @@ export default function ProSubscriptionScreen({
                 ? 'Your free trial includes everything in Dad Health.'
                 : 'You have full access to Dad Health.'}
             />
+            {!trialAccess ? (
+              <View style={{ borderCurve: 'continuous' }} className="rounded-[24px] bg-surface p-[20px] flex-row gap-md">
+                <View className="h-[40px] w-[40px] rounded-full bg-olive-tint items-center justify-center">
+                  <Feather name="check" size={20} color={colors.lime} />
+                </View>
+                <View className="flex-1 gap-xs">
+                  <Text className="font-heading text-white text-[22px] leading-[25px] uppercase">Everything is unlocked</Text>
+                  <Text className="font-body text-subtle text-[14px] leading-[21px]">Your membership includes every Dad Health feature.</Text>
+                </View>
+              </View>
+            ) : null}
             <View style={{ borderCurve: 'continuous' }} className="rounded-[24px] bg-surface p-[20px] gap-md">
               <MembershipRow icon="user" label="Membership" value={trialAccess ? 'Free trial' : 'Active'} />
               {manualAccess ? (
@@ -216,19 +238,22 @@ export default function ProSubscriptionScreen({
                 <Feather name="info" size={20} color={colors.lime} />
                 <Text className="font-body text-white text-[14px] leading-[21px] flex-1">All features are included during your trial.</Text>
               </View>
-            ) : (
-              <View style={{ borderCurve: 'continuous' }} className="rounded-[24px] bg-surface p-[20px] flex-row gap-md">
-                <View className="h-[40px] w-[40px] rounded-full bg-olive-tint items-center justify-center">
-                  <Feather name="check" size={20} color={colors.lime} />
-                </View>
-                <View className="flex-1 gap-xs">
-                  <Text className="font-heading text-white text-[22px] leading-[25px] uppercase">Everything is unlocked</Text>
-                  <Text className="font-body text-subtle text-[14px] leading-[21px]">Your membership includes every Dad Health feature.</Text>
-                </View>
-              </View>
-            )}
+            ) : null}
           </>
-        ) : subscriptions.status?.isPro === false || !user ? (
+        ) : linked || recovery || blocked ? (
+          <>
+            <ProHeader title={linked ? 'Already subscribed?' : 'Check your membership'} description={ui.message} />
+            {linked ? (
+              <ProAction label="Switch account" disabled={ui.busy} onPress={() => void signOut()} />
+            ) : !subscriptions.statusError && !isOffline ? (
+              <ProAction
+                label="Check membership"
+                disabled={ui.busy || checking}
+                onPress={() => recovery ? void subscriptions.restore(false) : void subscriptions.retry('membership')}
+              />
+            ) : null}
+          </>
+        ) : showPlanOptions ? (
           <>
             <ProHeader free title="Choose your plan" description="Monthly and annual membership include the same features." />
             <View
@@ -264,18 +289,18 @@ export default function ProSubscriptionScreen({
             </View>
             <View className="gap-sm">
               <PlanRow
+                loading={subscriptions.catalogLoading}
                 title="Annual"
                 price={planCopy.annual.price}
-                loading={subscriptions.catalogLoading}
                 suffix={planCopy.annual.suffix}
                 selected={selectedPlan === 'annual'}
                 disabled={subscriptions.purchasing || subscriptions.restoring || subscriptions.managing}
                 onPress={() => setSelectedPlan('annual')}
               />
               <PlanRow
+                loading={subscriptions.catalogLoading}
                 title="Monthly"
                 price={planCopy.monthly.price}
-                loading={subscriptions.catalogLoading}
                 suffix={planCopy.monthly.suffix}
                 selected={selectedPlan === 'monthly'}
                 disabled={subscriptions.purchasing || subscriptions.restoring || subscriptions.managing}
@@ -295,13 +320,6 @@ export default function ProSubscriptionScreen({
                 loading={subscriptions.purchasing}
                 loadingLabel="Processing…"
                 disabled={checking || Boolean(subscriptions.statusError) || subscriptions.managing || subscriptions.restoring || subscriptions.status?.canPurchase !== true} />
-            ) : null}
-            {user && subscriptions.statusConfirmed && !subscriptions.statusError
-              && subscriptions.status?.canPurchase === false ? (
-              <ProAction outlined label="Manage existing subscription"
-                loading={subscriptions.managing}
-                disabled={checking || subscriptions.purchasing || subscriptions.restoring}
-                onPress={() => isOffline ? showOfflineAction('subscriptions') : void subscriptions.manage()} />
             ) : null}
             {showCatalogRecovery ? (
               <View className="rounded-[20px] bg-surface p-md gap-sm">
@@ -339,8 +357,8 @@ export default function ProSubscriptionScreen({
                 {`${selectedProduct.displayPrice} today, then ${selectedProduct.displayPrice} each ${selectedPlan === 'annual' ? 'year' : 'month'} until you cancel.`}
               </Text>
             ) : null}
-            {!membershipRecovery ? <Pressable
-              onPress={() => navigation.goBack()}
+            {canDismiss ? <Pressable
+              onPress={() => { if (navigation.canGoBack()) navigation.goBack(); }}
               accessibilityRole="button"
               className="min-h-[48px] items-center justify-center active:opacity-70"
             >
@@ -362,24 +380,35 @@ export default function ProSubscriptionScreen({
           />
         )}
 
-        <InlineFormError message={displayError} />
-        {subscriptions.statusError && !isOffline ? (
+        {!showInitialSkeleton && !ui.active && canManage ? (
+          <ProAction outlined label="Manage existing subscription" loading={subscriptions.managing}
+            disabled={checking || ui.busy} onPress={() => void subscriptions.manage()} />
+        ) : null}
+        {(subscriptions.statusError || subscriptions.membershipError
+          || (membershipRecovery && ui.active && subscriptions.actionError)) && !isOffline ? (
           <ProAction label="Try again"
             disabled={checking || subscriptions.purchasing || subscriptions.restoring || subscriptions.managing}
             onPress={() => void subscriptions.retry()} />
         ) : null}
-        {subscriptions.notice && !displayError ? (
-          <Text accessibilityLiveRegion="polite" className="font-body text-lime text-[14px] leading-[20px] text-center">
-            {subscriptions.notice}
-          </Text>
+        {feedbackAllowed && (displayError || subscriptions.notice) ? (
+          <MessageModal title="Membership" message={displayError || subscriptions.notice} onDismissed={subscriptions.dismissNotice} />
         ) : null}
 
-        {membershipRecovery ? (
-          <ProAction outlined label="Account settings"
-            onPress={() => navigation.navigate('Settings')} />
+        {membershipRecovery || linked || (user && ui.active) ? (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="Account settings"
+            className="min-h-[44px] self-center justify-center"
+            onPress={() => navigation.navigate(membershipRecovery ? 'RecoverySettings' : 'Settings')}
+          >
+            <Text className="font-body-semibold text-subtle underline">
+              Account settings
+            </Text>
+          </Pressable>
         ) : null}
         <View className="flex-row flex-wrap items-center justify-center gap-sm">
-                  {user && subscriptions.storeSupported ? (
+
+          {user && subscriptions.storeSupported && !ui.verifiedMember && !recovery ? (
           <Pressable
             onPress={() => isOffline ? showOfflineAction('subscriptions') : void subscriptions.restore()}
             disabled={subscriptions.restoring || subscriptions.purchasing || subscriptions.managing}
@@ -389,22 +418,33 @@ export default function ProSubscriptionScreen({
             <Text className="font-body-semibold text-subtle text-[13px]">
               {subscriptions.restoring ? 'Restoring…' : 'Restore purchases'}
             </Text>
-            {subscriptions.restoring ? <ButtonLoadingLine color={colors.textSecondary} /> : null}
           </Pressable>
         ) : null}
 
-          <Pressable accessibilityRole="button"
-            onPress={() => setSupportOpen(true)}
-            className="min-h-[44px] justify-center px-xs">
-            <Text className="font-body-semibold text-subtle text-[13px]">Crisis support</Text>
-          </Pressable>
+
+        </View>
+        {renderMembershipSupport({
+          setup: false,
+          busy: ui.busy,
+          onDirectory: user && directory.allowed === true
+            ? () => navigation.navigate('TherapistDirectory')
+            : undefined,
+          onSupport: () => setSupportOpen(true),
+        })}
+        <View className="flex-row flex-wrap items-center justify-center gap-sm">
+          {linked || blocked || recovery || subscriptions.statusError || (ui.active && !canManage && !manualAccess) ? (
+            <Pressable accessibilityRole="link" className="min-h-[44px] justify-center"
+              onPress={() => void Linking.openURL(`${webUrl}/support`).catch(() => Alert.alert('Contact support', 'hello@dadhealth.co.uk'))}>
+              <Text className="font-body-semibold text-subtle text-[13px]">Contact support</Text>
+            </Pressable>
+          ) : null}
           {['Terms', 'Privacy'].map((label) => (
-            <Pressable key={label} onPress={() => navigation.navigate('TermsPrivacy')} accessibilityRole="link" className="min-h-[44px] justify-center px-xs">
+            <Pressable key={label} onPress={() => navigation.navigate(membershipRecovery ? 'RecoveryTerms' : 'TermsPrivacy')} accessibilityRole="link" className="min-h-[44px] justify-center px-xs">
               <Text className="font-body-semibold text-subtle text-[13px]">{label}</Text>
             </Pressable>
           ))}
         </View>
-        {subscriptions.status?.isPro === false ? (
+        {showPlanOptions && subscriptions.status?.isPro === false ? (
           <Text className="font-body text-subtle text-[13px] leading-[19px] text-center">
             {trialAvailable ? '7-day free trial for eligible new subscribers. Cancel anytime. ' : ''}
             Subscription renews automatically unless cancelled. You can manage or cancel it in your {Platform.OS === 'ios' ? 'App Store' : 'Google Play'} account.
@@ -412,31 +452,62 @@ export default function ProSubscriptionScreen({
         ) : null}
       </ScrollView>
       {supportOpen ? <CrisisSupportSheet onClose={() => setSupportOpen(false)} /> : null}
+      {subscriptions.billingPrompt && !subscriptions.restoreConfirmed && focused && !supportOpen ? (
+        <MembershipRestoredModal
+          supportUrl={webUrl + '/support'}
+          onDismissed={subscriptions.dismissBillingPrompt}
+        />
+      ) : null}
+      {subscriptions.restoreConfirmed && focused && !supportOpen ? (
+        <MembershipRestoredModal onDismissed={() => {
+          if (subscriptions.dismissRestore() && canDismiss && navigation.canGoBack()) navigation.goBack();
+        }} />
+      ) : null}
     </SafeAreaView>
   );
 }
 
 /**
- * Shown only while access is still unknown: the screen's own layout with section
- * placeholders. No price, no purchase button and no Pro state until the server confirms.
+ * Initial membership and catalogue loading use a single matching layout.
+ * Navigation and essential support links remain available outside this skeleton.
  */
-function SubscriptionSkeleton() {
+function SubscriptionSkeleton({ featureCount }: { featureCount: number }) {
   return (
-    <View accessible accessibilityLabel="Loading your subscription" accessibilityLiveRegion="polite" className="gap-lg">
-      <View className="items-center gap-md pb-sm">
-        <MaterialCommunityIcons name="crown" size={32} color={colors.lime} />
-        <Text className="font-heading-bold text-lime text-[13px] tracking-[2px]">DAD HEALTH MEMBERSHIP</Text>
-        <SkeletonBlock width={220} height={28} radius={8} />
-        <SkeletonBlock width={260} height={16} radius={6} />
+    <View accessible accessibilityLabel="Loading your subscription" accessibilityState={{ busy: true }} accessibilityLiveRegion="polite" className="gap-[16px]">
+      <View className="items-center gap-sm pb-sm">
+        <SkeletonBlock width={64} height={64} radius={32} />
+        <SkeletonBlock width={180} height={14} radius={6} />
+        <SkeletonBlock width={220} height={38} radius={8} />
+        <SkeletonBlock width="85%" height={16} radius={6} />
+        <SkeletonBlock width="65%" height={16} radius={6} />
+      </View>
+      <View style={{ borderCurve: 'continuous', padding: 12, gap: 4 }} className="rounded-[24px] bg-surface">
+        {Array.from({ length: featureCount }, (_, index) => (
+          <View key={index} style={{ paddingHorizontal: 12, paddingVertical: 12, gap: 12 }} className="flex-row items-start">
+            <SkeletonBlock width={24} height={24} radius={12} />
+            <View className="flex-1 gap-xs">
+              <SkeletonBlock width="95%" height={15} radius={6} />
+              <SkeletonBlock width="70%" height={15} radius={6} />
+            </View>
+          </View>
+        ))}
       </View>
       <View className="gap-sm">
-        <SkeletonBlock height={16} radius={6} />
-        <SkeletonBlock height={16} radius={6} />
-        <SkeletonBlock width="80%" height={16} radius={6} />
+        {[0, 1].map(index => (
+          <View key={index} style={{ borderCurve: 'continuous' }} className="min-h-[80px] rounded-[24px] bg-surface flex-row items-center gap-md px-[20px] py-md">
+            <View className="flex-1 gap-xs">
+              <SkeletonBlock width={100} height={27} radius={6} />
+              <SkeletonBlock width="60%" height={15} radius={6} />
+            </View>
+            <SkeletonBlock width={24} height={24} radius={12} />
+          </View>
+        ))}
       </View>
-      <SkeletonBlock height={80} radius={24} />
-      <SkeletonBlock height={80} radius={24} />
-      <SkeletonBlock height={48} radius={24} />
+      <SkeletonBlock height={52} radius={26} />
+      <View className="items-center gap-sm">
+        <SkeletonBlock width="80%" height={14} radius={6} />
+        <SkeletonBlock width="60%" height={14} radius={6} />
+      </View>
     </View>
   );
 }
@@ -468,10 +539,10 @@ function ProAction({ label, accessibilityLabel, onPress, loadingLabel = 'Please 
   );
 }
 
-function PlanRow({ title, price, suffix, selected, onPress, disabled = false, loading = false }: {
+function PlanRow({ title, price, suffix, selected, onPress, loading, disabled = false }: {
+  loading: boolean;
   title: string;
   price: string | null;
-  loading?: boolean;
   suffix: string;
   selected: boolean;
   onPress(): void;
@@ -487,9 +558,7 @@ function PlanRow({ title, price, suffix, selected, onPress, disabled = false, lo
       className={`min-h-[80px] rounded-[24px] flex-row items-center gap-md border px-[20px] py-md active:opacity-80 ${selected ? 'border-lime bg-olive-tint' : 'border-transparent bg-surface'}`}>
       <View className="flex-1 gap-[2px]">
         <Text className={`font-heading text-[24px] leading-[27px] uppercase ${selected ? 'text-lime' : 'text-white'}`}>{title}</Text>
-        {!price && loading ? <SkeletonBlock width={110} height={14} radius={6} /> : (
-          <Text className="font-body text-white text-[15px]">{price ? `${price} / ${suffix === 'per year' ? 'year' : 'month'}` : 'Price unavailable'}</Text>
-        )}
+        {!price && loading ? <SkeletonBlock width={90} height={16} radius={6} /> : <Text className="font-body text-white text-[15px]">{price ? `${price} / ${suffix === 'per year' ? 'year' : 'month'}` : 'Price unavailable'}</Text>}
       </View>
       <View className={`h-[24px] w-[24px] rounded-full border-2 items-center justify-center ${selected ? 'border-lime' : 'border-faint'}`}>
         {selected ? <View className="h-[12px] w-[12px] rounded-full bg-lime" /> : null}
