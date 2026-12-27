@@ -176,6 +176,8 @@ export default function RootNavigator({
             onPress={() => void refreshOnboarding()}
           />
         </View>
+      ) : !session && gateEnabled ? (
+        <AppNavigator key="guest" initialRouteName="GuestTabs" />
       ) : !session ? (
         <>
           <AppNavigator key="tabs" initialRouteName="Tabs" />

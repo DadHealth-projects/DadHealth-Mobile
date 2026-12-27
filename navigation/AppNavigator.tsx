@@ -75,6 +75,12 @@ export type AppStackParamList = {
   NotificationSettings: undefined;
   BlockedAccounts: undefined;
   PrivacySecurity: undefined;
+  GuestTabs: undefined;
+  RecoverySettings: undefined;
+  RecoveryPrivacy: undefined;
+  RecoveryHealth: undefined;
+  RecoveryTerms: undefined;
+  MembershipRecovery: undefined;
   TermsPrivacy: undefined;
   HealthPermissions: undefined;
   WeightUnit: undefined;
@@ -112,7 +118,7 @@ export default function AppNavigator({
     <OnboardingProgressProvider owner={setupOwner}>
     <Stack.Navigator
       layout={stackLayout}
-      initialRouteName={membershipRecovery ? 'ProSubscription' : initialRouteName}
+      initialRouteName={membershipRecovery ? 'MembershipRecovery' : initialRouteName}
       screenOptions={{
         headerShown: false,
         animation: 'slide_from_right',
@@ -121,25 +127,32 @@ export default function AppNavigator({
         },
       }}
     >
-      {membershipRecovery ? (
-        <>
-          <Stack.Screen name="ProSubscription" options={{ gestureEnabled: false }}>
+      {/* Distinct names prevent retained routes surviving a change of access. */}
+      {initialRouteName === 'GuestTabs' ? (
+        <Stack.Group navigationKey="guest">
+          <Stack.Screen name="GuestTabs" component={BottomTabNavigator} />
+          <Stack.Screen name="Login" component={LoginScreen} />
+          <Stack.Screen name="TermsPrivacy" component={TermsPrivacyScreen} />
+        </Stack.Group>
+      ) : membershipRecovery || initialRouteName === 'Welcome' ? (
+        <Stack.Group navigationKey={membershipRecovery ? 'recovery' : 'setup'}>
+          {membershipRecovery ? <Stack.Screen name="MembershipRecovery" options={{ gestureEnabled: false }}>
             {() => <ProSubscriptionScreen membershipRecovery onMembershipVerified={onMembershipVerified} />}
-          </Stack.Screen>
-          <Stack.Screen name="Settings">
+          </Stack.Screen> : (
+            <Stack.Screen name="Welcome" component={OnboardingFlowScreen} options={{ animation: 'none', gestureEnabled: false }} />
+          )}
+          <Stack.Screen name="RecoverySettings">
             {() => <SettingsScreen membershipRecovery />}
           </Stack.Screen>
-          <Stack.Screen name="PrivacySecurity" component={PrivacySecurityScreen} />
-          <Stack.Screen name="HealthPermissions">
+          <Stack.Screen name="RecoveryPrivacy" component={PrivacySecurityScreen} />
+          <Stack.Screen name="RecoveryHealth">
             {() => <HealthPermissionsScreen disconnectOnly />}
           </Stack.Screen>
-          <Stack.Screen name="TermsPrivacy" component={TermsPrivacyScreen} />
-        </>
-      ) : initialRouteName === 'Welcome' ? (
-        <>
-          <Stack.Screen name="Welcome" component={OnboardingFlowScreen} options={{ animation: 'none', gestureEnabled: false }} />
-          <Stack.Screen name="TermsPrivacy" component={TermsPrivacyScreen} options={{ presentation: 'card' }} />
-        </>
+          <Stack.Screen name="RecoveryTerms" component={TermsPrivacyScreen} options={{ presentation: 'card' }} />
+          {user ? <Stack.Screen name="TherapistDirectory">
+            {() => <TherapistDirectoryScreen restricted />}
+          </Stack.Screen> : null}
+        </Stack.Group>
       ) : (
       <>
       <Stack.Screen
@@ -189,11 +202,11 @@ export default function AppNavigator({
         component={JournalScreen}
         options={{ presentation: 'card', animation: 'slide_from_right', gestureEnabled: true }}
       />
-      <Stack.Screen
+      {user ? <Stack.Screen
         name="TherapistDirectory"
         component={TherapistDirectoryScreen}
         options={{ presentation: 'card', animation: 'slide_from_right', gestureEnabled: true }}
-      />
+      /> : null}
       <Stack.Screen
         name="DadDaysSearch"
         component={DadDaysSearchScreen}
@@ -295,8 +308,8 @@ export default function AppNavigator({
         options={{ presentation: 'card', animation: 'slide_from_right', gestureEnabled: true }}
       />
 
-      {/* Authentication */}
-      <Stack.Screen
+      {/* Drop guest login history when a member signs in. */}
+      {!user ? <Stack.Screen
         name="Login"
         component={LoginScreen}
         options={{
@@ -304,7 +317,7 @@ export default function AppNavigator({
           animation: 'slide_from_right',
           gestureEnabled: true,
         }}
-      />
+      /> : null}
 
       {/* Account */}
       <Stack.Screen
