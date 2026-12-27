@@ -6,6 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import AppTopBar from '../../components/AppTopBar';
 import ScreenErrorNotice from '../../components/ScreenErrorNotice';
+import MessageModal from '../../components/ui/MessageModal';
+import StackHeader from '../../components/ui/StackHeader';
 import PillButton from '../../components/ui/PillButton';
 import ScreenHero from '../../components/mockup/ScreenHero';
 import { useAuth } from '../../contexts/AuthContext';
@@ -14,7 +16,7 @@ import { type Therapist, useTherapists } from '../../hooks/useTherapists';
 import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { colors } from '../../theme';
 
-export default function TherapistDirectoryScreen() {
+export default function TherapistDirectoryScreen({ restricted = false }: { restricted?: boolean } = {}) {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const { user } = useAuth();
   const { isOffline } = useNetworkStatus();
@@ -24,7 +26,10 @@ export default function TherapistDirectoryScreen() {
   const blocked = user && !directory.hasData;
   const recovery = (
     <View className="items-center gap-md">
-      {isOffline ? (
+      {directory.allowed === false ? (
+        <MessageModal title="Membership required" message="Find a Therapist is available to active members only."
+          dismissLabel="Back" onDismissed={close} />
+      ) : isOffline ? (
         <Text className="font-body text-muted-text">Reconnect to view the directory.</Text>
       ) : directory.error ? (
         <>
@@ -38,13 +43,13 @@ export default function TherapistDirectoryScreen() {
   return (
     <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: colors.dark }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName={blocked ? 'px-[20px] pt-md' : 'px-[20px] pt-md pb-xl gap-[20px]'} contentContainerStyle={{ flexGrow: 1 }}>
-        <AppTopBar variant="rings"
+        {restricted ? <StackHeader title="Find a Therapist" onBack={close} /> : <AppTopBar variant="rings"
           leftAccessory={
             <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70">
               <Feather name="chevron-left" size={20} color={colors.text} />
             </Pressable>
           }
-        />
+        />}
 
         {blocked ? (
           <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
