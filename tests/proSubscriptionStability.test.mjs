@@ -12,7 +12,7 @@ test('Pro screen keeps native subscription connection callback stable across ren
   ]);
 
   assert.match(screen, /const refreshEntitlement = useCallback\(\(\) => \{\s*if \(user\?\.id\) void refreshDashboardForUser\(user\.id\);\s*\}, \[user\?\.id\]\);/);
-  assert.match(screen, /useNativeSubscriptions\(user\?\.id, refreshEntitlement\)/);
+  assert.match(screen, /useNativeSubscriptions\(user\?\.id, refreshEntitlement, purchaseRecovery\)/);
   assert.doesNotMatch(screen, /useNativeSubscriptions\(\s*user\?\.id,\s*user\?\.id \? \(\) =>/);
 
   // Hook reconnects its store listeners when either callback dependency changes.
