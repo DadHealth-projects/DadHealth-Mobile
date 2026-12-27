@@ -1,3 +1,4 @@
+import MessageModal from '../ui/MessageModal';
 import { FormScrollView as ScrollView, FormKeyboardAvoidingView as KeyboardAvoidingView } from '../FormKeyboard';
 ﻿import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -150,15 +151,7 @@ export default function CommunityActionsMenu({ target, own = false }: { target: 
                     them in Settings.
                   </Text>
                 )}
-                {feedback ? (
-                  <Text
-                    accessibilityRole="alert"
-                    accessibilityLiveRegion="polite"
-                    className="font-body text-[#F87171] text-[14px] leading-[20px]"
-                  >
-                    {feedback}
-                  </Text>
-                ) : null}
+                <MessageModal title="Community" message={feedback} onDismissed={() => setFeedback(null)} />
                 {mode !== 'menu' ? (
                   <LimeButton
                     label={mode === 'report'

@@ -1,3 +1,4 @@
+import MessageModal from '../../components/ui/MessageModal';
 import ButtonLoadingLine from '../../components/ui/ButtonLoadingLine';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -67,7 +68,10 @@ export default function BlockedAccountsScreen() {
   return <StackScreen header={<StackHeader title="Blocked accounts" meta="Settings"
     subtitle="Blocked accounts are labelled privately to protect anonymous authors. Unblocking makes their content visible again."
     onBack={() => navigation.goBack()} />}>
-    {view.owner === owner && view.error ? <Notice tone="error" message={view.error} /> : null}
+    {view.owner === owner && view.error ? (
+      rows.length ? <MessageModal title="Blocked accounts" message={view.error} onDismissed={() => setView(v => v === view ? { ...v, error: null } : v)} />
+      : <Notice tone="error" message={view.error} />
+    ) : null}
     {view.owner === owner && view.loaded && !view.error && !rows.length ? <Notice icon="check-circle" message="No blocked accounts." /> : null}
     {rows.length ? <Surface className="py-xs">
       {rows.map((row, index) => <View key={row.id} className={`min-h-[64px] flex-row flex-wrap items-center justify-between gap-md py-[12px] ${index ? 'border-t border-track' : ''}`}>
