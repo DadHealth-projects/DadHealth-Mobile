@@ -28,7 +28,7 @@ export default function OnboardingFlowScreen() {
     <OnboardingCustodyScreen progress={progress}
       onBack={() => setStep(step === 4 ? 3 : 2)}
       onContinue={step === 3 ? () => setStep(4) : undefined}
-      renderPlan={step === 4 ? props => <OnboardingPlanScreen {...props} purchaseRecovery={purchaseRecovery} onSupport={() => setSupport(true)} /> : undefined}
+      renderPlan={step === 4 ? props => <OnboardingPlanScreen {...props} purchaseRecovery={purchaseRecovery} supportOpen={support} onSupport={() => setSupport(true)} /> : undefined}
     />
   );
 

@@ -1,3 +1,4 @@
+import MessageModal from '../../components/ui/MessageModal';
 import type { OnboardingProgress } from '../../hooks/useOnboardingProgress';
 import { Feather } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
@@ -203,7 +204,7 @@ export default function OnboardingCustodyScreen({ navigation, progress, onBack, 
         ) : null}
       <View className="gap-sm pt-sm">
 
-        {error || progress.error ? (
+        {progress.ready ? <MessageModal title="Account setup" message={error || progress.error} /> : error || progress.error ? (
           <Text className="font-body text-[#F87171] text-[14px] leading-[20px]">{error || progress.error}</Text>
         ) : null}
         <LimeButton
