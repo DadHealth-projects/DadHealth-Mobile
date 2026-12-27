@@ -9,7 +9,7 @@ type StackHeaderProps = {
   subtitle?: string;
   /** Small status beside the back button, e.g. "Apple Health · synced 07:15". */
   meta?: string;
-  onBack: () => void;
+  onBack?: () => void;
   backLabel?: string;
   backDisabled?: boolean;
   /** Optional control pinned top-right (one IconButton). */
@@ -29,7 +29,7 @@ export default function StackHeader({
   return (
     <View className="gap-md">
       <View className="min-h-[48px] flex-row items-center gap-md">
-        <IconButton icon="chevron-left" tone="lime" onPress={onBack} accessibilityLabel={backLabel} disabled={backDisabled} />
+        {onBack ? <IconButton icon="chevron-left" tone="lime" onPress={onBack} accessibilityLabel={backLabel} disabled={backDisabled} /> : null}
         <Text numberOfLines={2} className="flex-1 font-body text-subtle text-[14px] leading-[19px]">
           {meta ?? ''}
         </Text>

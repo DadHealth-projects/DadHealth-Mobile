@@ -51,7 +51,7 @@ export default function SettingsScreen({ membershipRecovery = false }: { members
 
   return (
     <StackScreen
-      header={<StackHeader title="Settings" subtitle="Your preferences" onBack={() => navigation.goBack()} />}
+      header={<StackHeader title="Settings" subtitle="Your preferences" onBack={navigation.canGoBack() ? () => { if (navigation.canGoBack()) navigation.goBack(); } : undefined} />}
       overlay={<AccountPrivacySheet key={`${session?.user.id ?? 'signed-out'}:${privacyKind}`} owner={session?.user.id} kind={session ? privacyKind : null} onClose={() => setPrivacyKind(null)} />}
     >
       <Surface className="py-xs">
@@ -60,8 +60,8 @@ export default function SettingsScreen({ membershipRecovery = false }: { members
         <ListRow divided icon="bell" title="Push notifications" onPress={() => navigation.navigate('NotificationSettings')} />
         <ListRow divided icon="slash" title="Blocked accounts" onPress={() => navigation.navigate('BlockedAccounts')} />
         </> : null}
-        <ListRow divided icon="lock" title="Privacy & security" onPress={() => navigation.navigate('PrivacySecurity')} />
-        <ListRow divided icon="heart" title="Health permissions" onPress={() => navigation.navigate('HealthPermissions')} />
+        <ListRow divided icon="lock" title="Privacy & security" onPress={() => navigation.navigate(membershipRecovery ? 'RecoveryPrivacy' : 'PrivacySecurity')} />
+        <ListRow divided icon="heart" title="Health permissions" onPress={() => navigation.navigate(membershipRecovery ? 'RecoveryHealth' : 'HealthPermissions')} />
         {!membershipRecovery ? <>
         {session ? (
           <ListRow
@@ -74,7 +74,7 @@ export default function SettingsScreen({ membershipRecovery = false }: { members
         ) : null}
         <ListRow divided icon="moon" title="Appearance" value="Future" disabled />
         </> : null}
-        <ListRow divided icon="file-text" title="Terms & privacy" onPress={() => navigation.navigate('TermsPrivacy')} />
+        <ListRow divided icon="file-text" title="Terms & privacy" onPress={() => navigation.navigate(membershipRecovery ? 'RecoveryTerms' : 'TermsPrivacy')} />
       </Surface>
 
 
