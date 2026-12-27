@@ -203,7 +203,14 @@ export default function OnboardingPlanScreen({ onComplete, onBack, saving, saveE
               subscriptions.dismissNotice();
             }} />
         ) : null}
-        {!answersReady ? <Text accessibilityRole="alert" className="font-body text-white">Your setup answers are unavailable. Go Back to review them.</Text> : null}
+        {!answersReady ? (
+          <View>
+            <Text accessibilityRole="alert" className="font-body text-white">Your setup answers are unavailable.</Text>
+            <Pressable accessibilityRole="button" disabled={busy} onPress={onBack} className="min-h-[44px] justify-center">
+              <Text className="font-body text-muted-text underline">Review answers</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         {!showActive && trial && terms ? (
           <Text className="font-body text-muted-text text-[12px] leading-[17px] text-center">
@@ -241,26 +248,7 @@ export default function OnboardingPlanScreen({ onComplete, onBack, saving, saveE
             }
           }}
         /> : null}
-        {linked || blocked || needsRecovery || subscriptions.statusError ? (
-          <>
-            <Pressable
-            accessibilityRole="link"
-            accessibilityLabel="Account settings"
-            className="min-h-[44px] self-center justify-center"
-            onPress={() => navigation.navigate('RecoverySettings')}
-          >
-            <Text className="font-body-semibold text-subtle underline">
-              Account settings
-            </Text>
-          </Pressable>
-            <Pressable accessibilityRole="link" className="min-h-[44px] justify-center self-center"
-              onPress={() => void Linking.openURL(`${webUrl}/support`).catch(() => setLinkError('Email hello@dadhealth.co.uk for help.'))}>
-              <Text className="font-body text-muted-text underline">Contact support</Text>
-            </Pressable>
-          </>
-        ) : null}
         </>}
-        <PillButton label="Back" variant="secondary" disabled={busy} onPress={onBack} />
         {!initialLoading && subscriptions.storeSupported && !active && !recovery ? (
           <Pressable accessibilityRole="button" disabled={busy || checking} className="min-h-[44px] justify-center self-center" onPress={() => confirmPurchase(true)}>
             <Text className="font-heading-bold text-lime text-[14px] uppercase">Restore purchases</Text>
@@ -274,11 +262,14 @@ export default function OnboardingPlanScreen({ onComplete, onBack, saving, saveE
             : undefined,
           onSupport: onSupport,
         })}
-        <View className="flex-row flex-wrap justify-center gap-md">
+        <View className="flex-row flex-wrap justify-center gap-x-sm">
           <Pressable accessibilityRole="link" onPress={() => openLegal('terms')} className="min-h-[44px] justify-center"><Text className="font-body text-muted-text underline">Terms</Text></Pressable>
           <Pressable accessibilityRole="link" onPress={() => openLegal('privacy')} className="min-h-[44px] justify-center"><Text className="font-body text-muted-text underline">Privacy</Text></Pressable>
           <Pressable accessibilityRole="link" onPress={() => openLegal('eula')} className="min-h-[44px] justify-center"><Text className="font-body text-muted-text underline">EULA</Text></Pressable>
-
+          <Pressable accessibilityRole="link" className="min-h-[44px] justify-center"
+            onPress={() => void Linking.openURL(`${webUrl}/support`).catch(() => setLinkError('Email hello@dadhealth.co.uk for help.'))}>
+            <Text className="font-body text-muted-text underline">Contact support</Text>
+          </Pressable>
         </View>
       </ScrollView>
       {subscriptions.billingPrompt && !subscriptions.restoreConfirmed && focused && !supportOpen ? (

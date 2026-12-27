@@ -105,7 +105,7 @@ function plan(overrides = {}, props = {}) {
     '../../lib/webUrl':{webUrl:'https://example.invalid'},
     '../../lib/subscriptionUiState':load('lib/subscriptionUiState.ts',{}),
     '@react-navigation/native':{useIsFocused:()=>state.focused!==false,useNavigation:()=>({navigate:route=>actions.push(route)})},
-    react:h.react, 'react-native': native, 'react-native-safe-area-context':safe,
+    react:h.react, 'react-native': {...native,Linking:{openURL:async url=>actions.push(url)}}, 'react-native-safe-area-context':safe,
     '@expo/vector-icons':{Feather:'Icon'},
     '../../components/LimeButton':'LimeButton', '../../components/ui/PillButton':'PillButton',
     '../../contexts/AuthContext':{useAuth:()=>({user:{id:'owner'},signOut:async()=>actions.push('signout')})},
@@ -252,11 +252,31 @@ test('a failed final save offers Finish setup, never a second native charge', as
   h.button().onPress();
   assert.deepEqual(h.actions,['complete','complete']);
 });
-test('unconfirmed purchase shows Check purchase and Back, without another purchase',()=>{
+test('membership footer groups support with legal links and omits account settings and Back',()=>{
+  for (const state of [{}, {purchaseCheckRequired:true}, {statusError:'Unavailable'}]) {
+    const h=plan(state);
+    const tree=h.render();
+    assert.doesNotMatch(JSON.stringify(tree),/Account settings|"Back"|Review answers/);
+    const footer=nodes(tree,'View').find(view=>view.children.some(child=>child?.props?.accessibilityRole==='link' && JSON.stringify(child).includes('Terms')));
+    assert.ok(footer);
+    const links=nodes(footer,'Pressable');
+    assert.deepEqual(links.map(link=>nodes(link,'Text')[0].children[0]),['Terms','Privacy','EULA','Contact support']);
+    links[3].props.onPress();
+    assert.deepEqual(h.actions,['https://example.invalid/support']);
+  }
+});
+test('missing answers still allow review before payment',()=>{
+  let reviews=0;
+  const h=plan({}, {answersReady:false,onBack:()=>reviews++});
+  assert.equal(h.button().disabled,true);
+  nodes(h.render(),'Pressable').find(n=>JSON.stringify(n).includes('Review answers')).props.onPress();
+  assert.equal(reviews,1);
+});
+test('unconfirmed purchase shows Check purchase without another purchase',()=>{
   for(const state of [{purchaseCheckRequired:true}, {purchaseCheckRequired:true,notice:'Your purchase is pending approval from the store.'}]) {
     const h=plan(state);
     assert.equal(h.button().label,'Check purchase');
-    assert.equal(nodes(h.render(),'PillButton').find(n=>n.props.label==='Back').props.disabled,false);
+    assert.equal(nodes(h.render(),'PillButton').some(n=>n.props.label==='Back'),false);
     h.button().onPress(); assert.deepEqual(h.actions,['restore']);
   }
 });
