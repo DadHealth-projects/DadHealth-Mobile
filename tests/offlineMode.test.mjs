@@ -212,7 +212,7 @@ test('Dad Days remains visible and guards search only when invoked while breathi
   assert.equal(storage.includes('bond_check'), false);
 });
 
-test('feature errors remain inline and stale feature failures are hidden while offline', async () => {
+test('feature errors use their intended surface and stale feature failures are hidden while offline', async () => {
   const [reporter, screenNotice, topBar, fitness, therapist, aiWorkout] = await Promise.all([
     source('components/GlobalErrorToastReporter.tsx'),
     source('components/ScreenErrorNotice.tsx'),
@@ -222,8 +222,8 @@ test('feature errors remain inline and stale feature failures are hidden while o
     source('screens/subscreens/AIWorkoutScreen.tsx'),
   ]);
 
-  assert.ok(reporter.includes('<InlineFormError message={isOffline ? null : message} />'));
-  assert.ok(screenNotice.includes('<InlineFormError message={isOffline ? null : message} />'));
+  assert.ok(reporter.includes('<InlineFormError modalTitle={modalTitle} message={isOffline ? null : message} />'));
+  assert.ok(screenNotice.includes('<InlineFormError onDismissed={onDismissed} modalTitle={modalTitle} message={isOffline ? null : message} />'));
   assert.equal(topBar.includes('text-red'), false);
   assert.ok(fitness.includes('libraryProblem && !fitnessLibrary.isOffline ? ('));
   assert.match(fitness, /\{libraryProblem\}<\/Text>\s*<LimeButton label="Try again" onPress=\{\(\) => void refreshLibrary\(\)\}/);
@@ -271,7 +271,7 @@ test('feature screens keep their normal layout without offline retry screens or 
   assert.equal(files[4].includes('if (recipeData.error)'), false);
   assert.equal(files[5].includes('journal.error ? ('), false);
   assert.ok(files[8].includes('<GlobalErrorToastReporter message={loadError} />'));
-  assert.ok(files[8].includes('<InlineFormError message={isOffline ? null : actionError} />'));
+  assert.ok(files[8].includes('<InlineFormError modalTitle="Weekly challenge" message={isOffline ? null : actionError} />'));
 });
 
 test('Weekly Challenge restores cached display state offline and guards server mutations', async () => {

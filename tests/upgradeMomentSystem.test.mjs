@@ -107,11 +107,12 @@ test('upgrade navigation carries source and context; single top chevron pops the
       React: { createElement: (type, props, ...children) => ({ type, props, children }) },
       Pressable: 'Pressable', Text: 'Text', View: 'View', Feather: 'Icon', colors: { text: '#fff' },
       subscriptions: { status: { isPro } },
-      navigation: { goBack: () => { backCalls++; } },
+      navigation: { canGoBack: () => backCalls === 0, goBack: () => { backCalls++; } },
     });
     assert.equal(button.props.accessibilityLabel, label);
     assert.equal(button.children[0].children[0].props.name, 'chevron-left');
     assert.equal(backCalls, 0, 'render must not navigate');
+    button.props.onPress();
     button.props.onPress();
     assert.equal(backCalls, 1, `${label} uses navigation.goBack()`);
   }
