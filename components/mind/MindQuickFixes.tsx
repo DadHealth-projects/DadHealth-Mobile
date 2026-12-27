@@ -1,3 +1,4 @@
+import MessageModal from '../ui/MessageModal';
 import PillButton from '../ui/PillButton';
 import { FormScrollView as ScrollView, FormKeyboardAvoidingView as KeyboardAvoidingView } from '../FormKeyboard';
 import { useMindResetSession } from '../../hooks/useMindResetSession';
@@ -296,8 +297,8 @@ function QuickFixSession({ kind, onClose, rings = false }: { kind: TimedQuickFix
                     ) : <Button label="Done" onPress={onClose} />}
                   </View>
                 ) : null}
-                <InlineFormError message={error} />
-                {notice ? <Text accessibilityLiveRegion="polite" className="font-body text-muted-text text-[14px] text-center">{notice}</Text> : null}
+                <InlineFormError modalTitle="Quick fixes" message={error} />
+                <MessageModal title="Voice note" message={notice} onDismissed={() => setNotice(null)} />
             </View>
           </ScrollView>
         </KeyboardAvoidingView>

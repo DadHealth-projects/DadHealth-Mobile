@@ -1,3 +1,4 @@
+import MessageModal from './ui/MessageModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -37,7 +38,7 @@ export default function MindResetControls({ navigationRef }: { navigationRef: Na
     <Pressable accessibilityRole="button" accessibilityLabel="Return to Mind Reset" className="flex-1 min-h-[44px] justify-center"
       onPress={() => { if (navigationRef.isReady() && navigationRef.getCurrentRoute()?.name !== 'BreathingSession') navigationRef.navigate('BreathingSession'); }}>
       <Text className="font-heading-bold text-lime text-[16px]">Mind Reset · {Math.floor(session.seconds / 60)}:{String(session.seconds % 60).padStart(2, '0')}</Text>
-      {session.error ? <Text accessibilityRole="alert" className="font-body text-white text-[14px]">{session.error}</Text> : null}
+      <MessageModal title="Mind Reset" message={session.error} />
     </Pressable>
     <Pressable accessibilityRole="button" disabled={session.preparing} onPress={session.running ? session.pause : session.start} className="min-h-[44px] justify-center px-sm">
       <Text className="font-heading-bold text-white text-[16px]">{session.running ? 'Pause' : 'Resume'}</Text>
