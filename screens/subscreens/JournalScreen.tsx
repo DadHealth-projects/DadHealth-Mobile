@@ -1,3 +1,4 @@
+import MessageModal from '../../components/ui/MessageModal';
 import { FormScrollView as ScrollView, FormKeyboardAvoidingView as KeyboardAvoidingView } from '../../components/FormKeyboard';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, Text, View } from 'react-native';
@@ -178,7 +179,7 @@ function JournalContent() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerClassName="px-[20px] pt-md pb-xl gap-[20px]">
           <AppTopBar variant="rings" leftAccessory={<Pressable onPress={() => editorOpen ? closeEditor() : navigation.goBack()} accessibilityRole="button" accessibilityLabel={editorOpen ? 'Back to journal entries' : 'Go back'} hitSlop={8} className="h-[44px] w-[44px] rounded-full border border-track bg-surface-raised items-center justify-center active:opacity-70"><Feather name="chevron-left" size={20} color={colors.text} /></Pressable>} />
-          <GlobalErrorToastReporter message={journal.syncError ?? journal.error} />
+          <GlobalErrorToastReporter modalTitle={journal.syncError ? "Journal sync" : undefined} message={journal.syncError ?? journal.error} />
           {!editorOpen ? (
             <View>
               <Text className="font-heading text-white uppercase text-[42px] leading-[44px]">
@@ -215,7 +216,7 @@ function JournalContent() {
                     {guideIndex < 2 ? <View className="flex-1"><PillButton label="Next prompt" onPress={() => setGuideIndex((index) => index + 1)} /></View> : <View className="flex-1"><PillButton label="Save guided entry" loadingLabel="Saving…" onPress={() => void save()} loading={saving} disabled={!guideAnswers.some((answer) => answer.trim())} /></View>}
                   </View>
                   <Pressable onPress={() => guideIndex < 2 ? setGuideIndex((index) => index + 1) : setGuideIndex(0)} accessibilityRole="button" accessibilityLabel={guideIndex < 2 ? 'Skip this prompt' : 'Review prompts'} className="min-h-[44px] items-center justify-center"><Text className="font-heading-bold text-muted-text text-[11px] uppercase">{guideIndex < 2 ? 'Skip this prompt' : 'Review prompts'}</Text></Pressable>
-                  <InlineFormError message={error} />
+                  <InlineFormError modalTitle="Journal" message={error} />
                 </View>
               ) : (
               <>
@@ -238,7 +239,7 @@ function JournalContent() {
                 accessibilityLabel="Private journal entry"
                 className="min-h-[420px] rounded-[20px] border border-track bg-surface p-md font-body text-white text-[15px] leading-[23px]"
               />
-              <InlineFormError message={error} />
+              <InlineFormError modalTitle="Journal" message={error} />
               <PillButton label={editing ? 'Save changes' : 'Save entry'} loadingLabel="Saving…" onPress={() => void save()} loading={saving} disabled={!content.trim() || Boolean(editing && journal.isOffline)} />
               {editing ? <Pressable onPress={confirmDelete} disabled={saving || journal.isOffline} accessibilityRole="button" accessibilityState={{ disabled: saving || journal.isOffline }} className="min-h-[44px] items-center justify-center disabled:opacity-40"><Text className="font-heading-bold text-red-300 text-[12px] uppercase">Delete entry</Text></Pressable> : null}
               </>
@@ -250,7 +251,7 @@ function JournalContent() {
                 <PillButton label="Write freely" onPress={openNew} />
                 <Pressable onPress={openGuided} accessibilityRole="button" accessibilityLabel="Start guided Journal prompts" className="min-h-[52px] items-center justify-center rounded-full border border-lime px-lg active:opacity-75"><Text className="font-heading-bold text-lime text-[14px] uppercase">Guide me</Text></Pressable>
               </View>
-              {message ? <View accessibilityLiveRegion="polite" className="rounded-button border border-lime/25 bg-lime/5 p-md"><Text className="font-body text-lime text-[14px]">{message}</Text></View> : null}
+              <MessageModal title="Journal" success message={message} onDismissed={() => setMessage(null)} />
               <Text className="font-heading-bold text-white text-[17px] uppercase">Journal history</Text>
               {journal.loading && journal.entries.length === 0 ? (
                 <View className="gap-sm">{[0, 1, 2].map((item) => <View key={item} className="h-[82px] rounded-[20px] bg-surface" />)}</View>

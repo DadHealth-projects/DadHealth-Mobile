@@ -458,7 +458,7 @@ export default function WeeklyChallengeScreen() {
                 </View>
               )}
 
-              <InlineFormError message={isOffline ? null : actionError} />
+              <InlineFormError modalTitle="Weekly challenge" message={isOffline ? null : actionError} />
             </View>
           </>
         ) : null}
