@@ -230,7 +230,11 @@ export default function AIWorkoutScreen() {
           ) : null}
         </View>
 
-        <InlineFormError message={isOffline ? null : error ?? (route.params?.workoutId && !displayedWorkout ? library.error : null) ?? (accessCheckAttempted ? entitlement.verificationMessage : null)} />
+        <InlineFormError modalTitle="AI workout" message={isOffline ? null : error ?? (
+          route.params?.workoutId && !displayedWorkout && library.error
+            ? { inline: library.error }
+            : accessCheckAttempted ? entitlement.verificationMessage : null
+        )} />
 
         {!user ? (
           <LimeButton label="Log in to generate" onPress={openLogin} />

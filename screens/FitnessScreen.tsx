@@ -494,7 +494,7 @@ export default function FitnessScreen({
               onPress={() => void checkEntitlement()}
               loading={loading}
             >
-              <InlineFormError message={accessCheckAttempted ? entitlement.verificationMessage : null} />
+              <InlineFormError modalTitle="Membership" message={accessCheckAttempted ? entitlement.verificationMessage : null} />
             </BodyActionCard>
           )}
         </FadeInView>
@@ -509,7 +509,7 @@ export default function FitnessScreen({
           actionLabel="View health data"
           onPress={() => navigation.navigate('DailyHealthData')}
         >
-          <GlobalErrorToastReporter message={healthSyncError} />
+          <GlobalErrorToastReporter modalTitle="Health sync" message={healthSyncError} />
         </BodyActionCard>
       </FadeInView>
 
@@ -537,7 +537,7 @@ export default function FitnessScreen({
               onPress={() => void checkEntitlement()}
               loading={loading}
             >
-              <InlineFormError message={accessCheckAttempted ? entitlement.verificationMessage : null} />
+              <InlineFormError modalTitle="Membership" message={accessCheckAttempted ? entitlement.verificationMessage : null} />
             </BodyActionCard>
           )}
         </FadeInView>
