@@ -25,6 +25,7 @@ export interface NativeSubscriptionStatus {
   productId: string | null;
   currentPeriodEnd: string | null;
   canPurchase: boolean;
+  managementProvider?: 'apple' | 'google' | 'stripe' | null;
   freezeUsedThisWeek?: boolean;
   freezesRemaining?: number;
 }
@@ -129,7 +130,16 @@ export function nativeSubscriptionUserMessage(error: unknown, fallback: string):
   if (error instanceof NativeSubscriptionError && error.code === 'already_linked') {
     return 'This store subscription is linked to another Dad Health account. Log in to the original account and select Restore purchases. If you need help, contact hello@dadhealth.co.uk.';
   }
-  return error instanceof NativeSubscriptionError ? error.message : fallback;
+  if (error instanceof NativeSubscriptionError) {
+    if (error.code === 'already_subscribed') return 'Check your membership to continue.';
+    if (error.code === 'payment_pending') return 'Check your existing payment before subscribing again.';
+    if (['not_subscribed', 'billing_account_missing', 'managed_by_dad_health'].includes(error.code)) {
+      return 'Subscription management is unavailable. Check your membership or contact support.';
+    }
+    if (error.code === 'verification_failed') return fallback;
+    return error.message;
+  }
+  return fallback;
 }
 
 /** Read-only status checks must not hold a screen open while the server or database is stalled. */
@@ -333,8 +343,26 @@ export async function openSubscriptionManagement(expectedOwner: string, isCurren
     await assertCurrent();
     if (!isCurrent()) return;
 
-    await iap.showManageSubscriptionsIOS();
-    return 'native';
+    try {
+      await iap.showManageSubscriptionsIOS();
+      return 'native';
+    } catch (failure) {
+      const err = failure as {
+        code?: unknown;
+        message?: unknown;
+      } | null;
+
+      const message = String(err?.message ?? failure);
+
+      if (
+        err?.code !== 'service-error' &&
+        !/SKInternalErrorDomain error 12\b|service-error/i.test(message)
+      ) throw failure;
+
+      // Fall back to Apple's validated management URL.
+      await assertCurrent();
+      if (!isCurrent()) return;
+    }
   }
 
   if (!response.url || !(await Linking.canOpenURL(response.url))) {
