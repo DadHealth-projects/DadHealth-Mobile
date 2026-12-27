@@ -1,3 +1,4 @@
+import MessageModal from '../ui/MessageModal';
 import PillarSkeleton from '../skeleton/PillarSkeleton';
 import PillButton from '../ui/PillButton';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -278,7 +279,7 @@ export default function PresentDadMode({ rings = false, userId, onScoreRefresh, 
                 <Text className="font-heading-bold text-white text-[18px] leading-[25px] mt-sm">Your child won’t remember the toys.{ '\n' }They’ll remember the time.</Text>
                 <FocusNote />
                 {introError ? <Text accessibilityRole="alert" className="font-body text-red-300 text-[14px]">{introError}</Text> : null}
-                {mode.error ? <Text accessibilityRole="alert" className="font-body text-red-300 text-[14px]">{mode.error}</Text> : null}
+                <MessageModal title="Present Dad Mode" message={mode.error} />
                 {introError ? <Pressable onPress={() => void open()} className="min-h-[40px] justify-center"><Text className="font-heading-bold text-lime text-[11px] uppercase">Retry loading</Text></Pressable> : null}
                 <Button label="I'm ready. Let's go. →" loadingLabel="Starting session…" onPress={() => void start()} loading={mode.busy} />
               </View>
@@ -289,7 +290,7 @@ export default function PresentDadMode({ rings = false, userId, onScoreRefresh, 
                 <Text className="font-heading-bold text-lime text-[12px] tracking-label uppercase">Present Dad Mode</Text>
                 <Text accessibilityLiveRegion="polite" style={{ fontVariant: ['tabular-nums'], textAlign: 'center' }} className="font-heading text-white text-[70px] leading-[78px]">{`${String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:${String(remainingSeconds % 60).padStart(2, '0')}`}</Text>
                 <Text className="font-body text-muted-text text-[16px] text-center">{timerLine(minutesLeft)}</Text>
-                {mode.error ? <Text accessibilityRole="alert" className="font-body text-red-300 text-[14px] text-center">{mode.error}</Text> : null}
+                <MessageModal title="Present Dad Mode" message={mode.error} />
                 {mode.error || remainingSeconds === 0 ? <Button label="Retry saving session" loadingLabel="Saving session…" onPress={() => void finishSession(mode.session!)} loading={mode.busy} /> : null}
                 <Pressable onPress={endEarly} disabled={mode.busy} accessibilityRole="button" className="min-h-[44px] justify-center px-md">
                   <Text className="font-heading-bold text-muted-text text-[11px] tracking-label uppercase">End session early</Text>
@@ -314,7 +315,7 @@ export default function PresentDadMode({ rings = false, userId, onScoreRefresh, 
                     <Text className="font-body text-muted-text text-[14px]">Sessions under 5 minutes do not affect your Bond score.</Text>
                   </>
                 )}
-                {mode.error ? <Text accessibilityRole="alert" className="font-body text-red-300 text-[14px]">{mode.error}</Text> : null}
+                <MessageModal title="Present Dad Mode" message={mode.error} />
                 <Pressable onPress={() => void dismiss()} accessibilityRole="button" className="min-h-[44px] items-center justify-center">
                   <Text className="font-heading-bold text-lime text-[11px] tracking-label uppercase">Done</Text>
                 </Pressable>
