@@ -1,9 +1,10 @@
+import MessageModal from '../../components/ui/MessageModal';
 import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
 import { FormScrollView as ScrollView } from '../../components/FormKeyboard';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, Switch, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { useNavigation, useRoute, type NavigationProp, type RouteProp } from '@react-navigation/native';
+import { useIsFocused, useNavigation, useRoute, type NavigationProp, type RouteProp } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Crypto from 'expo-crypto';
 
@@ -25,9 +26,15 @@ import { colors } from '../../theme';
 const TAGS = ['FITNESS', 'MIND', 'BOND'] as const;
 
 export default function CreateCommunityPostScreen() {
+  const { user } = useAuth();
+  return <PostForm key={user?.id ?? 'guest'} user={user} />;
+}
+
+function PostForm({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
   const route = useRoute<RouteProp<AppStackParamList, 'CreateCommunityPost'>>();
-  const { user } = useAuth();
+  const isFocused = useIsFocused();
+  const [published, setPublished] = useState(false);
   const { isOffline, showOfflineAction } = useNetworkStatus();
   const [body, setBody] = useState('');
   const [tag, setTag] = useState<(typeof TAGS)[number]>('FITNESS');
@@ -121,7 +128,7 @@ export default function CreateCommunityPostScreen() {
       trackEvent('community_post_created', { tag, anonymous, content_length: content.length }, user.id);
       pendingPost.current = null;
       setSubmissionUncertain(false);
-      navigation.goBack();
+      setPublished(true);
     } catch (requestError) {
       const error = requestError && typeof requestError === 'object'
         ? requestError as Record<string, unknown> : {};
@@ -162,7 +169,7 @@ export default function CreateCommunityPostScreen() {
       if (data) {
         pendingPost.current = null;
         setSubmissionUncertain(false);
-        navigation.goBack();
+        setPublished(true);
       } else {
         setSafeToRetry(true);
         setError('No post was found. You can safely try again.');
@@ -206,12 +213,16 @@ export default function CreateCommunityPostScreen() {
             <Switch value={anonymous} disabled={submissionUncertain} onValueChange={(value) => { setAnonymous(value); setError(null); }} accessibilityLabel="Post anonymously" trackColor={{ false: colors.track, true: colors.lime }} ios_backgroundColor={colors.track} thumbColor={Platform.OS === 'android' ? (anonymous ? colors.dark : colors.textSecondary) : undefined} />
           </View>
           <View className="gap-sm">
-            <InlineFormError message={isOffline ? null : error} />
+            <InlineFormError modalTitle="Community post" message={isOffline ? null : error} />
             {submissionUncertain && !safeToRetry ? <LimeButton label="Check post status" loadingLabel="Checking…" onPress={() => void checkPostStatus()} loading={saving} disabled={isOffline} /> : null}
-            <LimeButton label={user ? safeToRetry ? 'Try again' : 'Start a Post' : 'Log in to post'} loadingLabel="Please wait…" onPress={() => void submit()} loading={saving} disabled={Boolean(user) && (!body.trim() || (Boolean(route.params?.circleId) && !circleId) || (submissionUncertain && !safeToRetry))} />
+            <LimeButton label={user ? safeToRetry ? 'Try again' : 'Start a Post' : 'Log in to post'} loadingLabel="Please wait…" onPress={() => void submit()} loading={saving} disabled={Boolean(user) && (published || !body.trim() || (Boolean(route.params?.circleId) && !circleId) || (submissionUncertain && !safeToRetry))} />
           </View>
         </>
       </ScrollView>
+      {isFocused && published ? (
+        <MessageModal success title="Post published" message="Your post has been shared with the community."
+          dismissLabel="Done" onDismissed={() => { setPublished(false); navigation.goBack(); }} />
+      ) : null}
     </SafeAreaView>
   );
 }
