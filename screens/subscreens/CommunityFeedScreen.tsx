@@ -226,8 +226,8 @@ export default function CommunityFeedScreen() {
           </View>
         ) : null : <View className="mt-xl"><ScreenHero eyebrow="Dad Health Community" headline="Community Conversations" /></View>}
         <ScreenErrorNotice message={circleJoined !== true ? circleError : null} />
-        <ScreenErrorNotice message={membershipError} />
-        {!circleId || circleJoined === true ? <ScreenErrorNotice message={message ?? (
+        <ScreenErrorNotice modalTitle="Dad Circle" message={membershipError} />
+        {!circleId || circleJoined === true ? <ScreenErrorNotice modalTitle={message ? "Community" : undefined} message={message ?? (
           feed.error === 'We could not load the Community feed. Please try again.' ||
           feed.error === 'We could not load all Community activity. Please try again.'
             ? null : feed.error
@@ -263,7 +263,7 @@ export default function CommunityFeedScreen() {
           {(!circleId || (activeCircleTab === 'discussion' && circleJoined === true)) && feed.hasMore && !feed.isOffline && (feed.loadingMore || feed.paginationError) ? <View className="items-center justify-center rounded-[16px] bg-surface" style={{ minHeight: 48, marginTop: 8, padding: 12 }}>
             {feed.loadingMore ? <ActivityIndicator color={colors.lime} size="small" /> : (
               <>
-                <ScreenErrorNotice message={feed.paginationError} />
+                <ScreenErrorNotice modalTitle="More posts" message={feed.paginationError} />
                 <Pressable onPress={() => void feed.loadMore()} accessibilityRole="button" className="min-h-[44px] justify-center">
                   <Text className="font-heading-bold text-lime text-[11px] uppercase">Retry</Text>
                 </Pressable>

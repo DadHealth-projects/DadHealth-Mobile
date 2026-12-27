@@ -1,3 +1,4 @@
+import MessageModal from '../../components/ui/MessageModal';
 import { FormScrollView as ScrollView } from '../../components/FormKeyboard';
 import CommunityActionsMenu from '../../components/community/CommunityActionsMenu';
 import { communityRevision, reconcileCommunityVisibility, subscribeCommunityModeration } from '../../lib/communityModeration';
@@ -66,6 +67,7 @@ export default function CommunityPostThreadScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const canRetryVisibility = Boolean(post) && error === 'We couldn’t confirm your community changes yet.';
   const backgroundReadError =
     error === 'We could not load this conversation. Please try again.' ||
     error === 'We could not load all Community activity. Please try again.';
@@ -453,7 +455,7 @@ if (!postResult.data) {
           <Text accessibilityRole="header" className="font-heading-bold text-white text-[13px] uppercase">Post</Text>
           {owner ? <Pressable onPress={deletePost} disabled={postActionBusy} accessibilityRole="button" accessibilityLabel="Post options" className="h-[44px] w-[44px] items-center justify-center"><Feather name="more-vertical" size={20} color={colors.text} /></Pressable> : post && !post.removed ? <CommunityActionsMenu target={{ kind: 'post', id: post.id }} /> : <View className="h-[44px] w-[44px]" />}
         </View>
-        {moderationResult ? (
+        {moderationResult?.hidden ? (
           <View className="gap-md">
             <Text
               accessibilityRole="alert"
@@ -462,24 +464,23 @@ if (!postResult.data) {
             >
               {moderationResult.message}
             </Text>
-            {moderationResult.hidden ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => navigation.goBack()}
-                className="min-h-[48px] justify-center"
-              >
-                <Text className="font-heading-bold text-lime text-[18px] uppercase">
-                  Back to community
-                </Text>
-              </Pressable>
-            ) : null}
+                        <Pressable
+              accessibilityRole="button"
+              onPress={() => navigation.goBack()}
+              className="min-h-[48px] justify-center"
+            >
+              <Text className="font-heading-bold text-lime text-[18px] uppercase">
+                Back to community
+              </Text>
+            </Pressable>
           </View>
-        ) : null}
-        <InlineFormError message={
+        ) : <MessageModal title="Community" success message={moderationResult?.message} onDismissed={() => setModeration(null)} />}
+        <InlineFormError modalTitle={post ? "Community post" : undefined}
+          onDismissed={() => { if (!canRetryVisibility) setError(null); }} message={
           moderationResult?.hidden || isOffline || (post && backgroundReadError)
             ? null : error
         } />
-        {error === 'We couldn’t confirm your community changes yet.' && post ? <Pressable onPress={() => void load(true)} accessibilityRole="button" className="min-h-[40px] justify-center"><Text className="font-heading-bold text-lime text-[11px] uppercase">Try again</Text></Pressable> : null}
+        {canRetryVisibility ? <Pressable onPress={() => void load(true)} accessibilityRole="button" className="min-h-[40px] justify-center"><Text className="font-heading-bold text-lime text-[11px] uppercase">Try again</Text></Pressable> : null}
         {moderationResult?.hidden ? null :
         loading ? <View className="h-[240px] rounded-[24px] bg-surface" /> : isOffline && !post ? <Text className="font-body text-muted-text text-[14px]">You’re offline. This post isn’t available on this device.</Text> : error && !post ? <View className="gap-md"><Pressable onPress={() => void load()} accessibilityRole="button" className="min-h-[44px] justify-center"><Text className="font-heading-bold text-lime uppercase">Try again</Text></Pressable></View> : post ? <>
           <View className="rounded-[24px] bg-surface" style={{ padding: 18, gap: 14 }}>
@@ -515,7 +516,7 @@ if (!postResult.data) {
           <View style={{ gap: 16 }}><View className="flex-row items-center" style={{ gap: 10 }}><Text className="font-heading-bold text-white text-[17px]">Replies</Text><Text className="font-body text-tertiary-text text-[14px]">{post.replies_count}</Text></View>{roots.length === 0 ? <Text className="font-body text-muted-text">No replies yet.</Text> : roots.map((comment) => <View key={comment.id} className="rounded-[24px] bg-surface" style={{ padding: 18, gap: 14 }}><CommentRow comment={comment} owner={comment.user_id === user?.id} busy={respectBusyId === comment.id} onRespect={() => void toggleRespect(comment)} onDelete={() => remove(comment)} onReply={() => { setReplyTo(comment.id); setDraft(''); setComposerError(null); }} />{(replies.get(comment.id) ?? []).map((reply) => <View key={reply.id} className="rounded-[14px] bg-surface-raised border-l-2 border-l-lime/30" style={{ marginLeft: 12, marginTop: 12, padding: 12 }}><CommentRow comment={reply} owner={reply.user_id === user?.id} busy={respectBusyId === reply.id} onRespect={() => void toggleRespect(reply)} onDelete={() => remove(reply)} /></View>)}</View>)}</View>
           {replyTo ? <View className="flex-row items-center justify-between rounded-[16px] bg-surface" style={{ padding: 12, gap: 10 }}><Text className="flex-1 font-body text-muted-text text-[14px] leading-[20px]">Replying to {comments.find((comment) => comment.id === replyTo)?.author}</Text><Pressable disabled={commentUncertain} onPress={() => { setReplyTo(null); setComposerError(null); }} className="min-h-[44px] min-w-[52px] items-center justify-center"><Text className="font-heading-bold text-lime text-[12px] uppercase">Cancel</Text></Pressable></View> : null}
           <MultilineTextInput value={draft} editable={!commentUncertain} onChangeText={(value) => { setDraft(value); setComposerError(null); }} placeholder={replyTo ? 'Write a reply…' : 'Add a comment…'} placeholderTextColor={colors.tertiaryText} className="rounded-[16px] border border-track bg-surface font-body text-white" style={{ minHeight: 100, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, lineHeight: 22, textAlignVertical: "top" }} />
-          <InlineFormError message={isOffline ? null : composerError} />
+          <InlineFormError modalTitle="Reply" onDismissed={() => setComposerError(null)} message={isOffline ? null : composerError} />
           {commentUncertain && !commentSafeToRetry ? <LimeButton label="Check reply status" loadingLabel="Checking…" onPress={() => void checkCommentStatus()} loading={saving} disabled={isOffline} /> : null}
           <LimeButton label={commentSafeToRetry ? 'Try again' : replyTo ? 'Reply' : 'Post comment'} loadingLabel="Please wait…" onPress={() => void submit()} loading={saving} disabled={!draft.trim() || isOffline || (commentUncertain && !commentSafeToRetry)} />
         </> : null}
