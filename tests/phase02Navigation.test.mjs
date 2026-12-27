@@ -250,7 +250,7 @@ test('Dad Days recognises only confirmed quota errors',()=>{
  assert.doesNotMatch(source,/FREE_LIMIT|requestMoment/);
 });
 test('existing purchase refresh, manual Back, offline and initial-route contracts remain wired',()=>{
- const pro=read('screens/subscreens/ProSubscriptionScreen.tsx');assert.match(pro,/refreshDashboardForUser\(user.id\)/);assert.match(pro,/useNativeSubscriptions\(user\?\.id, refreshEntitlement\)/);assert.match(pro,/onPress=\{\(\) => navigation.goBack\(\)\}/);
+ const pro=read('screens/subscreens/ProSubscriptionScreen.tsx');assert.match(pro,/refreshDashboardForUser\(user.id\)/);assert.match(pro,/useNativeSubscriptions\(user\?\.id, refreshEntitlement, purchaseRecovery\)/);assert.match(pro,/onPress=\{\(\) => \{ if \(navigation\.canGoBack\(\)\) navigation\.goBack\(\); \}\}/);
  assert.match(pro,/isOffline \? showOfflineAction\('subscriptions'\)/);assert.doesNotMatch(read('hooks/useNativeSubscriptions.ts'),/navigation\.(navigate|goBack|dispatch)/);
  assert.match(read('hooks/useDashboard.ts'),/refreshDashboardIfIdle\(userId\)/);assert.doesNotMatch(read('contexts/RootNavigator.tsx'),/initialRouteName=['"]ProSubscription/);
 });

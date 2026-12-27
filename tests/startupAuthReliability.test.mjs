@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {StackRouter,StackActions} from '@react-navigation/routers';
 import ts from 'typescript';
 
 for (const path of ['/auth/v1/token?grant_type=password', '/auth/v1/logout']) {
@@ -52,6 +53,7 @@ function harness() {
  const supabase={rpc:async name=>{assert.equal(name,'privacy_current_account_available');h.availabilityCalls++;return h.availability;},auth:{getSession:async()=>({data:{session:{user:{id:h.currentId}}}}),signOut:async()=>({error:Error('failed')}),onAuthStateChange:f=>{h.auth=f;return {data:{subscription:{unsubscribe(){}}}};}},from:()=>{
   const q={select:()=>q,eq:()=>q,maybeSingle:()=>new Promise(resolve=>h.requests.push(resolve))};return q;
  }};
+ h.authApi=supabase.auth;
  const mod=load('contexts/AuthContext.tsx',{react,
   '../lib/accountPrivacyCleanup':{clearOnboardingDraft:async owner=>(h.cleared??=[]).push(owner)},
   'react-native': {
@@ -305,4 +307,109 @@ test('failed logout resumes only verified same-owner sync and respects deletion 
     await h.value.signOut();
     assert.equal(h.resumed,variant==='same'?'a':undefined,variant);
   }
+});
+
+test('failed logout permits a single retry and confirmed logout removes the session',async()=>{
+ const h=harness();h.signIn('owner-a');await h.flush();
+ await h.value.signOut();await h.flush();
+ assert.equal(h.value.session.user.id,'owner-a');
+ let calls=0;
+ h.authApi.signOut=async()=>{calls++;h.auth('SIGNED_OUT',null);return {error:null};};
+ await Promise.all([h.value.signOut(),h.value.signOut()]);await h.flush();
+ assert.equal(calls,1);assert.equal(h.value.session,null);
+});
+
+test('gated logout unregisters Settings, purchase and protected destinations; legacy guests retain Tabs',()=>{
+ let confirmation,back=true,pops=0;
+ const auth={session:null,user:null,onboardingComplete:null,signOut(){auth.session=auth.user=null;}};
+ const navigation={canGoBack:()=>back,goBack(){pops++;back=false;}};
+ let access=null;
+ const react={useCallback:f=>f,createElement:(type,props,...children)=>({type,props,children}),useEffect(){},useLayoutEffect(){},useRef:current=>({current}),useState:v=>[v===null?null:v,()=>{}]};
+ react.default=react;
+ const mocks=new Proxy({react,
+  'react-native':{Alert:{alert:(_,message,buttons)=>{confirmation=buttons;}}},
+  '@react-navigation/native':{useNavigation:()=>navigation,useFocusEffect(){}},
+  '../../contexts/AuthContext':{useAuth:()=>auth},
+  '../../components/ui/StackHeader':{__esModule:true,default:'Header'},'../theme':{colors:{}},'./AuthContext':{useAuth:()=>auth},'../contexts/AuthContext':{useAuth:()=>auth},
+  '../components/BiometricEnrollmentModal':{BiometricPresentationContext:{Provider:'Provider'}},
+  '../navigation/AppNavigator':{__esModule:true,default:'AppNavigator'},
+  '@react-navigation/native-stack':{createNativeStackNavigator:()=>({Navigator:'Stack',Screen:'Route',Group:'Group'})}
+ },{has:()=>true,get:(o,k)=>o[k]??{}});
+ const settings=load('screens/subscreens/SettingsScreen.tsx',mocks).default;
+ const root=load('contexts/RootNavigator.tsx',mocks).default;
+ const app=load('navigation/AppNavigator.tsx',mocks).default;
+ function nodes(tree){return tree&&typeof tree==='object'?[tree,...tree.children.flatMap(nodes)]:[];}
+ let initial;
+ function render(gateEnabled=true){
+   let slot=0;
+   react.useState=v=>[++slot===6?access:v,()=>{}];
+   const nav=nodes(root({gateEnabled})).find(n=>n.type==='AppNavigator');
+   if(!nav)return [];
+   const stack=nodes(app(nav.props));
+   const routes=stack.filter(n=>n.type==='Route').map(n=>n.props.name);
+   initial=stack.find(n=>n.type==='Stack').props.initialRouteName;
+   assert.ok(routes.includes(initial));
+   return routes;
+ }
+ function stack(previous){
+   const routeNames=render();
+   const options={routeNames,routeParamList:{},routeGetIdList:{},routeKeyChanges:[]};
+   const router=StackRouter({initialRouteName:initial});
+   const state=previous ? router.getStateForRouteNamesChange(previous,options) : router.getInitialState(options);
+   return {state,push:name=>router.getStateForAction(state,StackActions.push(name),options),
+     pop:current=>router.getStateForAction(current,StackActions.pop(1),options)};
+ }
+ function directoryRoundTrip(stack,origin){
+   const opened=stack.push('TherapistDirectory');
+   assert.deepEqual(opened.routes.map(r=>r.name),[origin,'TherapistDirectory']);
+   assert.deepEqual(stack.pop(opened).routes,stack.state.routes,'same route and key after Back');
+ }
+ assert.ok(render(false).includes('Tabs'));
+ assert.ok(!render(false).includes('TherapistDirectory'));
+ assert.deepEqual(render().sort(),['GuestTabs','Login','TermsPrivacy']);
+ const guest=stack();
+ assert.deepEqual(guest.state.routes.map(r=>r.name),['GuestTabs']);
+ const login=guest.push('Login');
+ assert.deepEqual(login.routes.map(r=>r.name),['GuestTabs','Login']);
+ assert.equal(guest.push('TherapistDirectory'),null);
+ assert.equal(guest.push('Settings'),null);
+ assert.equal(guest.push('MembershipRecovery'),null);
+ auth.session={user:auth.user={id:'a'}};auth.onboardingComplete=false;
+ assert.ok(render().includes('Welcome'));assert.ok(!render().includes('Tabs'));
+ directoryRoundTrip(stack(),'Welcome');
+ auth.onboardingComplete=true;
+ assert.deepEqual(render(),[]);
+ access={owner:'a',mode:'recovery'};
+ assert.ok(render().includes('RecoverySettings'));
+ const recovery=stack();
+ directoryRoundTrip(recovery,'MembershipRecovery');
+ assert.equal(recovery.push('Tabs'),null);
+ assert.equal(recovery.push('CommunityPostThread'),null);
+ const history=recovery.push('RecoverySettings');
+ assert.equal(history.routes.at(-1).name,'RecoverySettings');
+ assert.ok(!render().includes('Tabs')&&!render().includes('CommunityPostThread'));
+ const page=settings({membershipRecovery:true});
+ const dismiss=page.props.header.props.onBack;
+ dismiss();dismiss();assert.equal(pops,1);
+ assert.equal(settings({membershipRecovery:true}).props.header.props.onBack,undefined);
+ back=true;
+ nodes(page).find(n=>n.props?.title==='Sign out').props.onPress();
+ assert.equal(auth.user.id,'a');
+ confirmation.find(btn=>btn.style==='destructive').onPress();
+ const loggedOut=stack(history);
+ assert.deepEqual(loggedOut.state.routes.map(r=>r.name),['GuestTabs']);
+ assert.equal(loggedOut.push('RecoverySettings'),null);
+ assert.deepEqual(render().sort(),['GuestTabs','Login','TermsPrivacy']);
+ auth.session={user:auth.user={id:'b'}};
+ assert.deepEqual(render(),[]);
+ access={owner:'b',mode:'recovery'};
+ const restored=stack(loggedOut.push('Login'));
+ assert.equal(restored.state.routes[0].name,'MembershipRecovery');
+ assert.equal(restored.state.routes.length,1);
+ access={owner:'b',mode:'member'};
+ directoryRoundTrip(stack(),'Tabs');
+ assert.deepEqual(stack(restored.state).state.routes.map(r=>r.name),['Tabs']);
+ assert.deepEqual(stack(login).state.routes.map(r=>r.name),['Tabs'],'returning verified member');
+ assert.deepEqual(stack(history).state.routes.map(r=>r.name),['Tabs'],'new owner has no previous Settings route');
+ assert.ok(render().includes('Tabs'));
 });
