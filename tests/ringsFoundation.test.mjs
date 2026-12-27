@@ -173,6 +173,7 @@ test('ListRow is an accessible button with a chevron, lock, or custom trailing a
 });
 
 const HealthSnapshotCard = load('components/dashboard/HealthSnapshotCard.tsx', {
+  '../ui/MessageModal': { __esModule: true, default: 'MessageModal' },
   react: reactMock, 'react-native': { Pressable: 'Pressable', Text: 'Text', View: 'View', useWindowDimensions: () => ({ fontScale: 1 }) },
   '@expo/vector-icons': { Feather: 'Feather', MaterialCommunityIcons: 'MaterialCommunityIcons' },
   '../ui/Surface': { __esModule: true, default: (props) => ({ type: 'Surface', props }) },
@@ -206,6 +207,9 @@ test('health snapshot never shows fabricated zeros for missing data and surfaces
   assert.ok(none.includes("Today's activity"));
   assert.equal(none.filter((t) => t === 'Not recorded').length, 3);
   assert.ok(!none.some((t) => /^0/.test(t)));
+  const cached = HealthSnapshotCard({ rows:[row()], todayDate:'2026-12-13', error:'Refresh failed', onSeeAll(){} });
+  assert.equal(nodes(cached).find(n=>n.type==='MessageModal').props.message,'Refresh failed');
+  assert.ok(!texts(cached).includes('Refresh failed'));
   const unknownDay = texts(HealthSnapshotCard({ rows: [row()], todayDate: null, error: 'Could not update your daily health data. Please try again.', onSeeAll() {} }));
   assert.equal(unknownDay.filter((t) => t === 'Not recorded').length, 3);
   assert.ok(unknownDay.includes('Could not update your daily health data. Please try again.'));

@@ -44,12 +44,13 @@ test('Fitness move counts use correct singular and plural copy', async () => {
   assert.doesNotMatch(activeWorkout, /\$\{moves\.length\} moves/);
 });
 
-test('successful workout log confirmation dismisses after a few seconds', async () => {
+test('successful workout log confirmation waits for acknowledgement and errors never show as success', async () => {
   const source = await readFile(new URL('components/fitness/ActiveWorkout.tsx', root), 'utf8');
 
-  assert.match(source, /messageTone !== 'success'/);
-  assert.match(source, /setTimeout\(\(\) => setMessage\(null\), 3000\)/);
-  assert.match(source, /clearTimeout\(timeout\)/);
+  assert.match(source, /messageTone === 'success' \? message : null/);
+  assert.match(source, /!isOffline && messageTone === 'error' \? message : null/);
+  assert.match(source, /onDismissed=\{\(\) => setMessage\(null\)\}/);
+  assert.doesNotMatch(source, /setTimeout\(\(\) => setMessage/);
 });
 
 test('Fitness replaces missing-data zeros with useful onboarding prompts', async () => {
