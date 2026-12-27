@@ -1,3 +1,4 @@
+import MessageModal from '../../components/ui/MessageModal';
 import { useNotificationPresentation } from '../../contexts/NotificationInboxContext';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, Text, View } from 'react-native';
@@ -113,11 +114,7 @@ export default function BreathingSessionScreen() {
     One minute of 4-4-4 breathing, then four minutes of guided reset.
   </Text>
 
-  {preference.error ? (
-    <Text accessibilityRole="alert" className="font-body text-white text-[14px]">
-      Sound preference could not be saved or loaded on this device.
-    </Text>
-  ) : null}
+  <MessageModal title="Sound preference" message={preference.error ? "Sound preference could not be saved or loaded on this device." : null} />
 </View>
 
         <View className="items-center justify-center flex-1 py-xl">
@@ -147,8 +144,7 @@ export default function BreathingSessionScreen() {
         </View>
 
         <View className="gap-md">
-          {session.error ? <Text accessibilityRole="alert" className="font-body text-white text-[14px]">{session.error}</Text> : null}
-          {saveProblem ? <Text accessibilityRole="alert" className="font-body text-white text-[14px]">{saveProblem}</Text> : null}
+          <MessageModal title="Mind Reset" message={saveProblem || session.error} />
           {phase === 'complete' ? (
             <>
               <PillButton label="Done" onPress={finishHere} />

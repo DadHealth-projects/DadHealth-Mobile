@@ -1,3 +1,4 @@
+import MessageModal from '../ui/MessageModal';
 import PillButton from '../ui/PillButton';
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
@@ -51,7 +52,10 @@ export default function PersonalisedMindPlanSheet({ rings = false, visible, view
           <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="gap-lg pb-lg">
             {result?.state === 'locked' ? <MindPlanLockedCard rings={rings} userId={userId} onUnlock={onUnlock} /> : null}
             {!result && !view?.error && !offline ? <MindPlanSkeleton /> : null}
-            {offline ? <Text className={body}>Your plan is temporarily unavailable.</Text> : view?.error ? <Text accessibilityRole="alert" className={body}>{view.error}</Text> : null}
+            {offline ? <Text className={body}>Your plan is temporarily unavailable.</Text> : view?.error ? (
+              view.verified && result ? <MessageModal title="Mind Plan" message={visible ? view.error : null} />
+                : <Text accessibilityRole="alert" className={body}>{view.error}</Text>
+            ) : null}
             {view?.verified && result?.state === 'not_started' ? <>
               <Text className={body}>A seven-day plan shaped around your goals.</Text>
               <Button label="Start my plan" onPress={onStart} disabled={blocked} />
