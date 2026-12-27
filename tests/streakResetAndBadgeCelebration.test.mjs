@@ -59,7 +59,8 @@ test('celebration never treats a failed badge read as "no badges" and is private
   const screen = read('screens/DashboardScreen.tsx'), hook = read('hooks/useDashboard.ts');
   const component = read('components/dashboard/BadgeCelebration.tsx'), storage = read('lib/offlineStorage.ts');
   assert.match(hook, /badgesReadFailed: Boolean\(badgesResult\.error\),/);
-  assert.match(screen, /\{!isOffline \? <BadgeCelebration userId=\{user\.id\} badges=\{data\.badgesReadFailed \? null : data\.badges\} \/> : null\}/);
+  assert.match(screen, /\{!isOffline \? <BadgeCelebration deferred=\{feedbackDeferred\} userId=\{user\.id\} badges=\{data\.badgesReadFailed \? null : data\.badges\} \/> : null\}/);
+  assert.match(component, /<MessageModal title="New badge" success deferred=\{deferred\} message=\{message\}/);
   assert.match(component, /if \(!badges \|\| names === null\) return;/);
   assert.match(component, /if \(!active \|\| owner\.current !== userId \|\| seen === undefined\) return;/);
   assert.match(component, /useEffect\(\(\) => \{ setFresh\(\[\]\); \}, \[userId\]\);/);
