@@ -1,3 +1,4 @@
+import MessageModal from '../../components/ui/MessageModal';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Platform,
@@ -8,9 +9,9 @@ import {
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Feather } from '@expo/vector-icons';
-import { useNavigation, type NavigationProp } from '@react-navigation/native';
+import { useIsFocused, useNavigation, type NavigationProp } from '@react-navigation/native';
 
-import InlineFormError from '../../components/InlineFormError';
+import InlineFormError, { type FormMessage } from '../../components/InlineFormError';
 import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
 import Notice from '../../components/ui/Notice';
 import PillButton from '../../components/ui/PillButton';
@@ -64,8 +65,10 @@ function ManualStepsForm({
   const [source, setSource] = useState<string | null>(null);
   const [loadedDate, setLoadedDate] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const isFocused = useIsFocused();
+  const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FormMessage>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [retry, setRetry] = useState(0);
 
@@ -107,7 +110,7 @@ function ManualStepsForm({
         setDate(accountDate);
       } catch {
         if (active) {
-          setError('Could not load your account date. Please try again.');
+          setError({ inline: 'Could not load your account date. Please try again.' });
           setLoading(false);
         }
       }
@@ -137,7 +140,7 @@ function ManualStepsForm({
         setLoadedDate(date);
       } catch {
         if (active) {
-          setError('Could not load your steps. Please try again.');
+          setError({ inline: 'Could not load your steps. Please try again.' });
         }
       } finally {
         if (active) setLoading(false);
@@ -150,7 +153,7 @@ function ManualStepsForm({
   const submit = async () => {
     if (
       !userId || !date || isOffline || loading
-      || loadedDate !== date || saveLock.current
+      || loadedDate !== date || confirmed || saveLock.current
     ) return;
 
     const steps = Number(stepsText);
@@ -161,7 +164,7 @@ function ManualStepsForm({
       || steps < 0
       || steps > MAX_MANUAL_STEPS
     ) {
-      setError('Enter a whole number between 0 and 100,000.');
+      setError({ inline: 'Enter a whole number between 0 and 100,000.' });
       return;
     }
 
@@ -182,15 +185,10 @@ function ManualStepsForm({
         return;
       }
 
+      setConfirmed(true);
       notifyManualActivityChanged();
-
-      try {
-        await refreshDashboardForUser(userId);
-      } catch {
-        // The saved entry remains valid if dashboard refresh fails.
-      }
-
-      if (mounted.current) navigation.goBack();
+      // A dashboard read is independent of the confirmed write.
+      void refreshDashboardForUser(userId).catch(() => undefined);
     } catch {
       if (mounted.current) {
         setError('Could not save your steps. Check your connection and try again.');
@@ -301,7 +299,7 @@ function ManualStepsForm({
             ) : null}
           </Surface>
 
-          <InlineFormError message={error} />
+          <InlineFormError modalTitle="Steps" message={error} />
 
           {!loading && error && loadedDate !== date ? (
             <PillButton
@@ -316,13 +314,17 @@ function ManualStepsForm({
             loadingLabel="Saving…"
             loading={saving}
             disabled={
-              loading || saving || !date || loadedDate !== date
+              loading || saving || confirmed || !date || loadedDate !== date
               || !stepsText.trim()
             }
             onPress={() => void submit()}
           />
         </>
       )}
+      {isFocused && confirmed ? (
+        <MessageModal success title="Steps saved" message="Your daily step total has been saved."
+          dismissLabel="Done" onDismissed={() => { setConfirmed(false); navigation.goBack(); }} />
+      ) : null}
     </StackScreen>
   );
 }

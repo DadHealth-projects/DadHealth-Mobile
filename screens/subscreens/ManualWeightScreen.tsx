@@ -1,3 +1,4 @@
+import MessageModal from '../../components/ui/MessageModal';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -11,11 +12,12 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { Feather } from '@expo/vector-icons';
 import * as Crypto from 'expo-crypto';
 import {
+  useIsFocused,
   useNavigation,
   type NavigationProp,
 } from '@react-navigation/native';
 
-import InlineFormError from '../../components/InlineFormError';
+import InlineFormError, { type FormMessage } from '../../components/InlineFormError';
 import SkeletonBlock from '../../components/skeleton/SkeletonBlock';
 import Notice from '../../components/ui/Notice';
 import PillButton from '../../components/ui/PillButton';
@@ -109,9 +111,11 @@ function WeightForm({ userId }: { userId?: string }) {
   const [poundsText, setPoundsText] = useState('');
   const [unit, setUnit] = useState<WeightUnit | null>(null);
   const [loading, setLoading] = useState(true);
+  const isFocused = useIsFocused();
+  const [receipt, setReceipt] = useState<{ action: 'saved' | 'updated' | 'removed'; synchronized: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FormMessage>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [retry, setRetry] = useState(0);
   const [needsReload, setNeedsReload] = useState(false);
@@ -168,7 +172,7 @@ function WeightForm({ userId }: { userId?: string }) {
       } catch {
         if (active) {
           setNeedsReload(true);
-          setError('Could not load your weight. Please try again.');
+          setError({ inline: 'Could not load your weight. Please try again.' });
         }
       } finally {
         if (active) setLoading(false);
@@ -185,7 +189,7 @@ function WeightForm({ userId }: { userId?: string }) {
     : null;
 
   const ready = !!userId && !!calendar && !!today && !!unit
-    && !loading && !saving && !isOffline && !needsReload;
+    && !loading && !saving && !receipt && !isOffline && !needsReload;
 
   const startEdit = () => {
     if (!ready || latest?.source !== 'manual'
@@ -233,7 +237,7 @@ function WeightForm({ userId }: { userId?: string }) {
 
     if (pendingCreate.current && code === '22023') {
       pendingCreate.current = null;
-      setError('This weight entry could not be saved. Check the weight and date.');
+      setError({ inline: 'This weight entry could not be saved. Check the weight and date.' });
       return;
     }
 
@@ -267,9 +271,9 @@ function WeightForm({ userId }: { userId?: string }) {
       : parseWeightInput(weightText, poundsText, unit);
 
     if (weightKg === null) {
-      setError(unit === 'st'
+      setError({ inline: unit === 'st'
         ? 'Enter whole stones and pounds between 0 and 13.9, with a total greater than zero.'
-        : 'Enter a valid weight greater than zero.');
+        : 'Enter a valid weight greater than zero.' });
       return;
     }
 
@@ -316,17 +320,8 @@ function WeightForm({ userId }: { userId?: string }) {
           setPickerOpen(false);
           setLoading(true);
           setRetry(value => value + 1);
-        } else {
-          navigation.goBack();
         }
-
-        if (!synchronized) {
-          Alert.alert(
-            'Weight saved in Dad Health',
-            'Your change is saved. To finish syncing with your health app, check your permissions and use Sync Now in Health Permissions.',
-            [{ text: 'OK' }],
-          );
-        }
+        setReceipt({ action: editing ? 'updated' : 'saved', synchronized });
       }
     } catch (cause) {
       if (mounted.current) handleWriteError(cause);
@@ -356,13 +351,7 @@ function WeightForm({ userId }: { userId?: string }) {
         setLoading(true);
         setRetry(value => value + 1);
 
-        if (!synchronized) {
-          Alert.alert(
-            'Weight removed from Dad Health',
-            'Your change is saved. To finish syncing with your health app, check your permissions and use Sync Now in Health Permissions.',
-            [{ text: 'OK' }],
-          );
-        }
+        setReceipt({ action: 'removed', synchronized });
       }
     } catch (cause) {
       if (mounted.current) handleWriteError(cause);
@@ -556,7 +545,7 @@ function WeightForm({ userId }: { userId?: string }) {
             </Surface>
           ) : null}
 
-          <InlineFormError message={error} />
+          <InlineFormError modalTitle="Weight" message={error} />
 
           {!loading && !isOffline
             && (!calendar || needsReload) ? (
@@ -615,6 +604,16 @@ function WeightForm({ userId }: { userId?: string }) {
       }
     >
       {content}
+      {isFocused && receipt ? (
+        <MessageModal success={receipt.synchronized} title={`Weight ${receipt.action}`}
+          message={receipt.synchronized
+            ? `Your weight entry has been ${receipt.action} in Dad Health.`
+            : 'Your change is saved in Dad Health. To finish syncing with your health app, check your permissions and use Sync Now in Health Permissions.'}
+          dismissLabel="Done" onDismissed={() => {
+            setReceipt(null);
+            if (receipt.action === 'saved') navigation.goBack();
+          }} />
+      ) : null}
     </StackScreen>
   );
 }
