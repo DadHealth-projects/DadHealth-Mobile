@@ -126,7 +126,7 @@ test('the Mind Reset screen shows the honest save problem only for this account 
   assert.match(ui, /if \(event\.userId !== user\?\.id \|\| event\.kind !== 'mind_reset_complete'\) return;/);
   assert.match(ui, /if \(event\.status === 'failed'\) setSaveProblem\(event\.message \?\? null\);/);
   assert.match(ui, /if \(event\.status === 'synced' \|\| event\.status === 'cleared'\) setSaveProblem\(null\);/);
-  assert.match(ui, /\{saveProblem \? <Text accessibilityRole="alert"/);
+  assert.match(ui, /<MessageModal title="Mind Reset" message=\{saveProblem \|\| session\.error\}/);
   assert.doesNotMatch(ui, /saved to your Mind score|counted toward/i, 'never claims credit before the server confirms');
 });
 

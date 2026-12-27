@@ -167,10 +167,19 @@ test('dashboard unknown plan entry opens verification sheet instead of an upgrad
  assert.match(card,/Build my plan/);assert.match(card,/A seven-day plan shaped around your goals\./);
  assert.doesNotMatch(card,/Checking|Loading|temporarily unavailable|Retry/);
 });
-function sheetHarness(){const h=harness();const Sheet=load('components/mind/PersonalisedMindPlanSheet.tsx',{react:h.react,
+function sheetHarness(){const h=harness();const Sheet=load('components/mind/PersonalisedMindPlanSheet.tsx',{react:h.react,'../ui/MessageModal':{__esModule:true,default:'MessageModal'},
  'react-native':{ActivityIndicator:'Spinner',Modal:'Modal',Platform:{OS:'ios'},Pressable:'Pressable',ScrollView:'Scroll',Text:'Text',View:'View'},
  'react-native-safe-area-context':{SafeAreaView:'Safe'},'@expo/vector-icons':{Feather:'Icon'},'../LimeButton':{__esModule:true,default:'LimeButton'},'../ui/PillButton':{__esModule:true,default:'LimeButton'},'../skeleton/SkeletonBlock':{__esModule:true,default:'SkeletonBlock'},'./MindPlanLockedCard':{__esModule:true,default:'Locked'},'../../theme':{colors:{}}}).default;
  return {...h,show:props=>h.render(()=>Sheet({visible:true,userId:'a',onClose(){},onDismiss(){},onShow(){},...props}))};}
+test('Mind Plan keeps initial recovery inline and presents an uncertain action over a verified plan',()=>{
+ const h=sheetHarness();
+ const view={verified:true,result:fixture(),error:api.PLAN_UNCERTAIN};
+ assert.equal(walk(h.show({view})).find(n=>n.type==='MessageModal').props.message,api.PLAN_UNCERTAIN);
+ assert.equal(walk(h.show({view,offline:true})).some(n=>n.type==='MessageModal'),false);
+ const failed=h.show({view:{result:null,verified:false,error:api.PLAN_UNAVAILABLE}});
+ assert.ok(walk(failed).some(n=>n.type==='Text'&&n.props.accessibilityRole==='alert'));
+ assert.equal(walk(failed).some(n=>n.type==='MessageModal'),false);
+});
 test('actual sheet renders locked/unknown/start states without personal content or Retry',()=>{
  const h=sheetHarness();for(const result of [null,{state:'locked'},{state:'not_started'}]){
  const view={result,verified:result?.state==='not_started',error:null};const tree=h.show({view});const str=JSON.stringify(tree);
@@ -207,7 +216,7 @@ function journalHarness() {
  '../../hooks/useDashboard':{useDashboard:()=>({data:{moodLogs:[]}})},'../../hooks/useJournalEntries':{useJournalEntries:()=>({entries:[],createEntry:(...args)=>saved.push(args)})},
  '../../lib/mindExperienceContent':{localDateKey:()=>'',selectMindJournalPrompts:()=>['One','Two','Three']},'../../theme':{colors:{}}};
   mocks['../../components/ui/PillButton']={__esModule:true,default:'PillButton'};
- for(const name of ['AppTopBar','GlobalErrorToastReporter','InlineFormError','LimeButton','MultilineTextInput'])mocks['../../components/'+name]={__esModule:true,default:name};
+ for(const name of ['AppTopBar','GlobalErrorToastReporter','ui/MessageModal','InlineFormError','LimeButton','MultilineTextInput'])mocks['../../components/'+name]={__esModule:true,default:name};
  const Wrapper=load('screens/subscreens/JournalScreen.tsx',mocks).default;
  const Inner=Wrapper().type;
  return {...h,route,alerts,saved,user,show:()=>h.render(()=>Inner())};
