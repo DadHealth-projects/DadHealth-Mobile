@@ -6,7 +6,7 @@ import { useNavigation, type NavigationProp } from '@react-navigation/native';
 
 import ScreenErrorNotice from '../../components/ScreenErrorNotice';
 import ListRow from '../../components/ui/ListRow';
-import Notice from '../../components/ui/Notice';
+import MessageModal from '../../components/ui/MessageModal';
 import SectionLabel from '../../components/ui/SectionLabel';
 import StackHeader from '../../components/ui/StackHeader';
 import StackScreen from '../../components/ui/StackScreen';
@@ -17,7 +17,8 @@ import { useNetworkStatus } from '../../contexts/NetworkContext';
 import { useNotificationSettings, type NotificationType } from '../../hooks/useNotificationSettings';
 import type { AppStackParamList } from '../../navigation/AppNavigator';
 import { colors } from '../../theme';
-import { REMINDER_TIMES } from '../../lib/reminderTime';
+import Notice from '../../components/ui/Notice';
+import { REMINDER_TIMES, REMINDER_RANGE_MESSAGE, REMINDER_STEP_MESSAGE } from '../../lib/reminderTime';
 import { requestPushPermission } from '../../lib/pushNotifications';
 
 const TYPES: Array<{ type: NotificationType; title: string; description: string; linkLabel: string; needsTime?: boolean; timeHint?: string }> = [
@@ -144,7 +145,11 @@ export default function NotificationSettingsScreen() {
       {pickerType === 'morning_checkin' ? <ScrollView nestedScrollEnabled className="max-h-[240px]">{REMINDER_TIMES.map((time) => {
         return <Pressable key={time} accessibilityRole="button" onPress={() => { setPickerType(null); void saveTime('morning_checkin', timeToDate(time)); }} className="min-h-[48px] justify-center border-b border-track active:opacity-70"><Text className="font-body text-white text-[16px]" style={{ fontVariant: ['tabular-nums'] }}>{time.slice(0, 5)}</Text></Pressable>;
       })}</ScrollView> : <View><DateTimePicker value={pickerValue} mode="time" display={Platform.OS === 'ios' ? 'spinner' : 'default'} themeVariant="dark" onChange={onPickerChange} />{Platform.OS === 'ios' ? <Pressable onPress={() => { const type = pickerType; setPickerType(null); void saveTime(type, pickerValue); }} accessibilityRole="button" className="min-h-[48px] items-center justify-center rounded-full bg-lime active:opacity-85"><Text className="font-heading-bold text-dark text-[15px] tracking-[2px] uppercase">Done</Text></Pressable> : null}</View>}</Surface> : null}
-      {!isOffline && message ? <View accessibilityRole="alert"><Notice message={message} /></View> : null}
+      {!isOffline && message ? (
+        message === REMINDER_RANGE_MESSAGE || message === REMINDER_STEP_MESSAGE
+          ? <Notice message={message} />
+          : <MessageModal title="Notifications" message={message} onDismissed={() => setMessage(null)} />
+      ) : null}
     </StackScreen>
   );
 }

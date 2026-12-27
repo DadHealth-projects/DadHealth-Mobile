@@ -1,3 +1,4 @@
+import MessageModal from './ui/MessageModal';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, Text, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -110,7 +111,7 @@ if (alive.current && owner.current === id) close();
             <SectionLabel>Settings</SectionLabel>
             <Text accessibilityRole="header" className="font-heading text-white text-[44px] leading-[46px] uppercase">Push notifications</Text>
             <Text className="font-body text-subtle text-[17px] leading-[25px]">Get a daily check-in reminder and a few timely updates.</Text>
-            {error ? <Text accessibilityRole="alert" className="font-body text-danger text-[15px] leading-[22px]">{error}</Text> : null}
+            <MessageModal title="Notifications" message={error} onDismissed={() => setError(null)} />
           </View>
           <View className="gap-sm">
             <PillButton label="Allow notifications" onPress={() => void allow()} loading={busy} />
