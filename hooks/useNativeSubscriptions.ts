@@ -483,6 +483,17 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
       scope.purchaseAwaitingOutcome = false;
       scope.operation = null;
       setPurchasing(false);
+      if (Platform.OS === 'android' && purchaseError && typeof purchaseError === 'object') {
+        const { code, responseCode } = purchaseError as { code?: string; responseCode?: number };
+        if (typeof __DEV__ !== 'undefined' && __DEV__) console.info('[Play checkout]', code, responseCode);
+        if ((code === 'item-unavailable' || code === 'E_ITEM_UNAVAILABLE' || responseCode === 4)
+          && !scope.queued.size && ![...scope.transactions.values()].some(t => t.work)) {
+          markPurchaseRecovery(false);
+          setError(null);
+          setNotice('Google Play could not find this plan. Check your Play Store account and try again.');
+          return;
+        }
+      }
       const message = purchaseErrorMessage(purchaseError);
       if (!message) markPurchaseRecovery(false);
       setError(message);
@@ -564,6 +575,26 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
         returned = await (purchaseRecovery ? boundedStoreWait(request, 45000) : request);
 
       } else {
+        const rows = await readStoreCatalog(() =>
+          iap.fetchProducts({ skus: [product.productId], type: 'subs' }));
+        if (!isCurrent() || scope.operation !== operation || operation.processing) return;
+        const options = await resolveNativePlanEligibility(
+          (rows ?? []) as ProductSubscription[], group => iap.isEligibleForIntroOfferIOS(group));
+        if (!isCurrent() || scope.operation !== operation || operation.processing) return;
+        const fresh = options.find(p => p.plan === plan && p.productId === product.productId);
+        if (typeof __DEV__ !== 'undefined' && __DEV__) console.info('[Play refresh]', plan,
+          fresh?.basePlanId, fresh?.trialOfferId ?? 'base', fresh?.displayPrice,
+          fresh?.offerToken === product.offerToken ? 'same' : 'changed');
+        if (!fresh?.offerToken || fresh.basePlanId !== product.basePlanId ||
+            fresh.displayPrice !== product.displayPrice || fresh.trialOfferId !== product.trialOfferId ||
+            fresh.trialEligibility !== product.trialEligibility || fresh.hasSevenDayTrial !== product.hasSevenDayTrial) {
+          scope.operation = null;
+          scope.purchaseAwaitingOutcome = false;
+          setPurchasing(false);
+          setProducts(options);
+          setNotice('Google Play updated the available plans. Review them before subscribing.');
+          return;
+        }
         if (product.basePlanId !== preparation.basePlanId || !product.offerToken
           || (product.hasSevenDayTrial && (!product.trialOfferId || product.trialOfferId !== preparation.trialOfferId))) {
           throw new Error('This subscription offer is not available right now.');
@@ -573,7 +604,7 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
           type: 'subs',
           request: { google: {
             skus: [product.productId],
-            subscriptionOffers: [{ sku: product.productId, offerToken: product.offerToken }],
+            subscriptionOffers: [{ sku: product.productId, offerToken: fresh.offerToken }],
             obfuscatedAccountId: preparation.obfuscatedAccountId,
           } },
         });
@@ -617,6 +648,17 @@ export function useNativeSubscriptions(userId: string | undefined, onEntitlement
       scope.purchaseAwaitingOutcome = false;
       scope.operation = null;
       setPurchasing(false);
+      if (Platform.OS === 'android' && purchaseError && typeof purchaseError === 'object') {
+        const { code, responseCode } = purchaseError as { code?: string; responseCode?: number };
+        if (typeof __DEV__ !== 'undefined' && __DEV__) console.info('[Play checkout]', code, responseCode);
+        if ((code === 'item-unavailable' || code === 'E_ITEM_UNAVAILABLE' || responseCode === 4)
+          && !scope.queued.size && ![...scope.transactions.values()].some(t => t.work)) {
+          markPurchaseRecovery(false);
+          setError(null);
+          setNotice('Google Play could not find this plan. Check your Play Store account and try again.');
+          return;
+        }
+      }
       const message = purchaseErrorMessage(purchaseError);
       if (!message) markPurchaseRecovery(false);
       else if (purchaseRecovery?.current) scope.purchaseAwaitingOutcome = true;
